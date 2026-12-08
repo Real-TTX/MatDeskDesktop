@@ -37,7 +37,7 @@ internal sealed class FakeDeskHostServer : IAsyncDisposable
 
     public List<QuickRequest> Registrations { get; } = [];
 
-    /// <summary>The next registrations are refused with 409 id_in_use (another program of this PC holds the ID); counts down.</summary>
+    /// <summary>The next registrations WITH a PC key are refused with 409 id_in_use (another program of this PC holds the fixed ID); counts down. One without the key gets a random ID, as at the real server.</summary>
     public int IdInUseFor { get; set; }
 
     /// <summary>The answer says the ID is this PC's fixed one (the host sent a key and the server keeps it).</summary>
@@ -56,7 +56,7 @@ internal sealed class FakeDeskHostServer : IAsyncDisposable
         {
             var request = await context.Request.ReadFromJsonAsync<QuickRequest>(DeskApi.Json);
             self!.Registrations.Add(request!);
-            if (self.IdInUseFor > 0)
+            if (self.IdInUseFor > 0 && request!.PcKey is not null)
             {
                 self.IdInUseFor--;
                 return Results.Json(new { error = QuickErrors.IdInUse }, statusCode: StatusCodes.Status409Conflict);
@@ -64,7 +64,7 @@ internal sealed class FakeDeskHostServer : IAsyncDisposable
 
             return self.Refuse is { } word
                 ? Results.Json(new { error = word }, statusCode: StatusCodes.Status403Forbidden)
-                : Results.Json(new QuickResponse("123456789", "mdq_fake", 120) { PcId = self.PcId && request!.PcKey is not null, KeptDays = self.PcId ? 90 : null }, DeskApi.Json);
+                : Results.Json(new QuickResponse("123456789", "mdq_fake", 120) { PcId = self.PcId && request!.PcKey is not null, KeptDays = self.PcId && request!.PcKey is not null ? 90 : null }, DeskApi.Json);
         });
         app.Map(DeskApi.AttachPath, async (HttpContext context) =>
         {

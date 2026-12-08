@@ -393,7 +393,7 @@ public sealed class QuickDeskWindow : MatWindow
             QuickDeskPhase.Stopped => "Beendet.",
             _ => "",
         };
-        _fixedNote.Text = state.IdIsFixed && online ? $"Das ist die ID dieses Computers: bei jedem Start dieselbe, solange {state.IdKeptDays ?? 90} Tage nicht ohne Nutzung vergehen. Das Kennwort ist bei jedem Start neu." : "";
+        _fixedNote.Text = state.FixedIdBusy && online ? QuickDeskInfo.FixedIdBusyText : state.IdIsFixed && online ? $"Das ist die ID dieses Computers: bei jedem Start dieselbe, solange {state.IdKeptDays ?? 90} Tage nicht ohne Nutzung vergehen. Das Kennwort ist bei jedem Start neu." : "";
         _fixedNote.IsVisible = _fixedNote.Text.Length > 0;
         _revoke.IsVisible = state.Phase == QuickDeskPhase.Watching && state.ViewerMode != DeskModes.View;
         _problem.Text = state.Problem ?? "";

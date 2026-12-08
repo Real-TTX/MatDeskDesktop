@@ -82,7 +82,7 @@ public sealed class QuickDeskHostModeTests
     }
 
     [Fact]
-    public async Task AnotherProgramOfThisPcHoldsTheIdQuickDeskSaysSoAndKeepsTrying()
+    public async Task AnotherProgramOfThisPcHoldsTheFixedIdQuickDeskIsOnlineAtOnceWithARandomIdForThisStart()
     {
         await using var server = await FakeDeskHostServer.StartAsync();
         server.PcId = true;
@@ -90,17 +90,16 @@ public sealed class QuickDeskHostModeTests
         var host = HostFor(server, _ => Task.FromResult(false));
 
         host.Start();
-        await Until(() => server.Registrations.Count >= 2, "tries again");
 
-        // while the other holds it: connecting, with the reason in words - not failed, not online
-        Assert.Equal(QuickDeskPhase.Connecting, host.State.Phase);
-        Assert.Contains("bereits mit diesem Server verbunden", host.State.Problem);
-        Assert.Contains("versucht es weiter", host.State.Problem);
-
-        // the other is gone: the same ID, online
-        await Until(() => host.State.Phase == QuickDeskPhase.Online, "online after the other went");
-        Assert.True(server.Registrations.Count >= 4);
+        // no waiting: the host asks again without the key and is online with an ID that is good for this start only
+        await Until(() => host.State.Phase == QuickDeskPhase.Online, "online with a random ID");
+        Assert.True(host.State.FixedIdBusy);
+        Assert.False(host.State.IdIsFixed);
+        Assert.Null(host.State.IdKeptDays);
         Assert.Null(host.State.Problem);
+        Assert.Equal(2, server.Registrations.Count);
+        Assert.NotNull(server.Registrations[0].PcKey);
+        Assert.Null(server.Registrations[1].PcKey);
         host.Stop();
     }
 

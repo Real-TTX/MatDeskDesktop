@@ -140,24 +140,44 @@ public sealed partial class ShareThisPcTests
     }
 
     [Fact]
-    public async Task ASecondProgramOfThisPcHoldsTheIdTheShareSaysSoInWordsAndKeepsTrying()
+    public async Task ASecondProgramOfThisPcHoldsTheFixedIdTheShareIsOnlineAtOnceWithARandomIdForThisStart()
     {
         using var data = new TestData();
         Quick();
         await using var server = await FakeShareServer.StartAsync();
+        server.PcId = true;
         server.IdInUseFor = 3;
 
         await ShareThisPc.StartAsync((await AccountAsync(server)).Id);
-        await Until(() => server.Registrations.Count >= 2, "tries again");
 
-        var waiting = ShareThisPc.State;
-        Assert.Equal(SharePhase.Connecting, waiting.Phase);
-        Assert.Equal(ShareThisPc.IdInUseText, waiting.Problem);
-        Assert.Contains("bereits mit diesem Server verbunden", waiting.Problem);
-        Assert.Contains("versucht es weiter", waiting.Problem);
+        // No waiting: the host asks again without the key and is online with an ID that is good for this start only.
+        await Until(() => ShareThisPc.State.Phase == SharePhase.Online, "online with a random ID");
+        var state = ShareThisPc.State;
+        Assert.True(state.FixedIdBusy);
+        Assert.False(state.IdIsFixed);
+        Assert.Null(state.IdKeptDays);
+        Assert.Null(state.Problem);
+        Assert.Equal("123 456 789", state.FormattedId);
+        Assert.Equal(2, server.Registrations.Count);
+        Assert.NotNull(server.Registrations[0].PcKey);
+        Assert.Null(server.Registrations[1].PcKey);
+        Assert.Contains("gerade belegt", ShareThisPc.FixedIdBusyText);
+        Assert.Contains("nur für diesen Start", ShareThisPc.FixedIdBusyText);
+    }
 
-        await Until(() => ShareThisPc.State.Phase == SharePhase.Online, "online after the other went");
-        Assert.Null(ShareThisPc.State.Problem);
+    [Fact]
+    public async Task AFixedIdThatIsFreeIsNotReportedAsBusy()
+    {
+        using var data = new TestData();
+        Quick();
+        await using var server = await FakeShareServer.StartAsync();
+        server.PcId = true;
+
+        await ShareThisPc.StartAsync((await AccountAsync(server)).Id);
+        await Until(() => ShareThisPc.State.Phase == SharePhase.Online, "online");
+
+        Assert.True(ShareThisPc.State.IdIsFixed);
+        Assert.False(ShareThisPc.State.FixedIdBusy);
     }
 
     private static UnattendedAccessState Agent(DeskServerAccount account) =>

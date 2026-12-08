@@ -133,6 +133,7 @@ public sealed class QuickDeskHost : IQuickDeskHost
                 ControlRequested = _host.ControlRequested || asked is { Kind: DeskRequestKind.ControlRequest },
                 IdIsFixed = _host.IdIsFixed,
                 IdKeptDays = _host.IdKeptDays,
+                FixedIdBusy = _host.FixedIdBusy,
             };
         }
     }

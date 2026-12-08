@@ -62,6 +62,9 @@ public sealed record ShareState(SharePhase Phase, Guid? ServerId, string ServerN
     /// <summary>How many days without use the server keeps the fixed ID (90).</summary>
     public int? IdKeptDays { get; init; }
 
+    /// <summary>The PC's fixed ID is held right now (another program, another user of this PC, the installed agent): this start got a random ID that is good for this start only (<see cref="IdIsFixed"/> is false).</summary>
+    public bool FixedIdBusy { get; init; }
+
     /// <summary>"View": somebody is let in and only watches; the person can let them steer again only by a request, and can take the control back with <see cref="ShareThisPc.RevokeControlAsync"/>.</summary>
     public bool IsViewing => ViewerMode == DeskModes.View;
 
@@ -409,7 +412,7 @@ public static class ShareThisPc
 
     /// <summary>
     /// The unattended access of this PC on this server, when its agent is connected right now (the server says so): it holds this PC's ID. Null: no unattended access on this server, the agent is off, or the
-    /// server could not be asked (then a host is tried - and if the server says <c>id_in_use</c> after all, the page says so and ThixDesk goes on trying).
+    /// server could not be asked (then a host is tried - and if the server says <c>id_in_use</c> after all, the host takes a random ID for this start: <see cref="ShareState.FixedIdBusy"/>).
     /// </summary>
     private static async Task<UnattendedAccessState?> AgentHoldingTheIdAsync(DeskServerAccount account, CancellationToken cancellationToken)
     {
@@ -755,6 +758,7 @@ public static class ShareThisPc
                 ControlRequested = Host.ControlRequested || asked is { Kind: DeskRequestKind.ControlRequest },
                 IdIsFixed = Host.IdIsFixed,
                 IdKeptDays = Host.IdKeptDays,
+                FixedIdBusy = Host.FixedIdBusy,
             };
         }
 
@@ -844,8 +848,8 @@ public static class ShareThisPc
     private static string ServerAddress(string serverUrl) =>
         Uri.TryCreate(serverUrl, UriKind.Absolute, out var uri) ? (uri.IsDefaultPort ? uri.IdnHost : $"{uri.IdnHost}:{uri.Port}") : serverUrl;
 
-    /// <summary>What to say when the server refuses a second host with this PC's ID (<c>409 id_in_use</c>).</summary>
-    public const string IdInUseText = "Dieser PC ist bereits mit diesem Server verbunden (anderes Programm, zum Beispiel QuickDesk oder der unbeaufsichtigte Zugriff, oder eine alte Verbindung, die der Server noch nicht bemerkt hat) – ThixDesk versucht es weiter.";
+    /// <summary>What to say under the ID when the PC's fixed ID is held by another connection (<c>409 id_in_use</c>) and this start took a random one (<see cref="ShareState.FixedIdBusy"/>).</summary>
+    public const string FixedIdBusyText = "Die feste ID dieses PCs ist gerade belegt (anderes Programm, anderer Benutzer oder der installierte Agent) – diese ID gilt nur für diesen Start.";
 
     /// <summary>The server's word for why it turned this computer away, in the person's words.</summary>
     internal static string? ProblemText(string? problem) => problem switch
@@ -854,7 +858,6 @@ public static class ShareThisPc
         "quickdesk_off" => "Der Server erlaubt es nicht, dass sich ein PC selbst anmeldet (QuickDesk ist dort ausgeschaltet).",
         "invite_required" => "Der Server nimmt nur PCs mit einer Einladung an.",
         "invite_unknown" => "Die Einladung dieses PCs ist abgelaufen oder dem Server unbekannt.",
-        QuickErrors.IdInUse => IdInUseText,
         QuickErrors.BadPcKey => "Der Server hat den Schlüssel dieses PCs nicht angenommen; ThixDesk versucht es weiter.",
         _ => problem,
     };

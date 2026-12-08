@@ -56,6 +56,9 @@ public sealed record QuickDeskState(
     public bool IdIsFixed { get; init; }
 
     public int? IdKeptDays { get; init; }
+
+    /// <summary>The fixed ID of this computer is held right now (another program, another user, the installed agent): this start got a random ID that is good for this start only.</summary>
+    public bool FixedIdBusy { get; init; }
 }
 
 /// <summary>What the person lets the support do besides looking and steering (all allowed to begin with; every use is shown).</summary>

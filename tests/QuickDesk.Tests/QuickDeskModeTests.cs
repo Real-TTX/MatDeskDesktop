@@ -152,7 +152,7 @@ public sealed class QuickDeskModeTests
     }
 
     [AvaloniaFact]
-    public void TheWindowShowsThatTheIdIsThisComputersAndAnIdInUseInWords()
+    public void TheWindowShowsThatTheIdIsThisComputersAndThatTheFixedIdIsBusyInWords()
     {
         var (window, host) = Open(Target);
 
@@ -167,11 +167,15 @@ public sealed class QuickDeskModeTests
         window.Render(Online(host) with { IdIsFixed = false });
         Assert.Equal("", window.FixedIdNote);
 
-        // a second program of the same PC holds the ID: the server says 409 and QuickDesk keeps trying - in words
-        Assert.Contains("bereits mit diesem Server verbunden", QuickDeskInfo.ProblemText(QuickErrors.IdInUse, QuickDeskPhase.Connecting));
-        Assert.Contains("versucht es weiter", QuickDeskInfo.ProblemText(QuickErrors.IdInUse, QuickDeskPhase.Connecting));
-        window.Render(host.State with { Phase = QuickDeskPhase.Connecting, DeskId = null, Problem = QuickDeskInfo.ProblemText(QuickErrors.IdInUse, QuickDeskPhase.Connecting) });
-        Assert.Contains("bereits mit diesem Server verbunden", window.ProblemText);
+        // the fixed ID is held by another program (409): this start is online with a random ID and the window says so - no "keeps trying", no problem line
+        window.Render(Online(host) with { IdIsFixed = false, FixedIdBusy = true });
+        Assert.Equal("482 915 307", window.IdText);
+        Assert.Contains("Die feste ID dieses Computers ist gerade belegt", window.FixedIdNote);
+        Assert.Contains("anderes Programm, anderer Benutzer oder der installierte Agent", window.FixedIdNote);
+        Assert.Contains("nur für diesen Start", window.FixedIdNote);
+        Assert.DoesNotContain("bei jedem Start dieselbe", window.FixedIdNote);
+        Assert.Equal("", window.ProblemText);
+        Save(window, "fixed-id-busy-light");
         window.Close();
     }
 }

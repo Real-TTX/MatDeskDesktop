@@ -450,9 +450,16 @@ public sealed partial class UiTests
         Save(window, "share-agent");
         SettingsService.UpdateShare(settings => settings with { Unattended = null });
 
-        // A second program holds the ID: the host waits and says so in words.
-        ShareThisPc.UseSampleState(new ShareState(SharePhase.Connecting, SampleData.OfficeServerId, "Support Büro", "desk.example.com", null, "", null, ShareThisPc.IdInUseText));
-        WaitFor(() => panel.HintText.Contains("bereits mit diesem Server verbunden"), window);
+        // A second program holds the fixed ID: this start is online with a random ID and the note under the ID says so (no waiting, no "es wird weiter versucht").
+        ShareThisPc.UseSampleState(new ShareState(SharePhase.Online, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "739104826", "x7k2pq", null, null) { FixedIdBusy = true });
+        WaitFor(() => panel.FixedIdNote.Contains("gerade belegt"), window);
+        Assert.Equal("739 104 826", panel.IdText.Text);
+        Assert.Contains("Die feste ID dieses PCs ist gerade belegt", panel.FixedIdNote);
+        Assert.Contains("anderes Programm, anderer Benutzer oder der installierte Agent", panel.FixedIdNote);
+        Assert.Contains("nur für diesen Start", panel.FixedIdNote);
+        Assert.DoesNotContain("bei jedem Start dieselbe", panel.FixedIdNote);
+        Assert.DoesNotContain("weiter versucht", panel.HintText);
+        Assert.Contains("Bereit", panel.ShareState.Text);
 
         ShareThisPc.UseSampleState(null);
         window.Close();

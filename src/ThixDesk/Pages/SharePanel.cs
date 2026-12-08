@@ -390,6 +390,7 @@ public sealed class SharePanel : UserControl
         _password.Text = showCode && !agent ? string.Join(' ', state.Password.ToCharArray()) : agent ? "kein Kennwort" : "– – – – – –";
         _fixedNote.Text = agent
             ? "Diese ID gehört dem unbeaufsichtigten Zugriff dieses PCs: sein Agent läuft und hält sie."
+            : state.FixedIdBusy ? ShareThisPc.FixedIdBusyText
             : state.IdIsFixed ? $"Das ist die ID dieses PCs: bei jedem Start dieselbe, solange {state.IdKeptDays ?? 90} Tage nicht ohne Nutzung vergehen. Das Kennwort ist bei jedem Start neu." : "";
         _fixedNote.IsVisible = showCode && _fixedNote.Text.Length > 0;
         _id.Use(TextBlock.ForegroundProperty, showCode ? "Mat.Text" : "Mat.TextFaint");
