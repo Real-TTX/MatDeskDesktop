@@ -76,6 +76,9 @@ public sealed class UnattendedAccessTests
         };
     }
 
+    /// <summary>A server keeps 60 characters of a device's name (a Mac's host name is often longer).</summary>
+    private static string KeptByServer(string name) => name.Length > 60 ? name[..60].Trim() : name;
+
     private sealed record Rig(FakeDeskServer Server, FakeRelease Release, FakeElevation Elevation, DeskServerAccount Account, string InstalledProgram);
 
     private static async Task<Rig> SetUpAsync(TestData data, bool unattended = true, bool installed = false)
@@ -162,7 +165,7 @@ public sealed class UnattendedAccessTests
     {
         using var data = new TestData();
         var rig = await SetUpAsync(data);
-        rig.Server.Devices.Add(new DeviceEntry("111222333", AppInfo.MachineName.ToLowerInvariant(), Os, false, DeviceAssignment.User, null));
+        rig.Server.Devices.Add(new DeviceEntry("111222333", KeptByServer(AppInfo.MachineName).ToLowerInvariant(), Os, false, DeviceAssignment.User, null));
         rig.Server.Devices.Add(new DeviceEntry("444555666", "ANDERER-PC", Os, false, DeviceAssignment.User, null));
 
         await UnattendedAccess.EnableAsync(rig.Account.Id, null);
@@ -176,7 +179,7 @@ public sealed class UnattendedAccessTests
     {
         using var data = new TestData();
         var rig = await SetUpAsync(data);
-        rig.Server.Devices.Add(new DeviceEntry("111222333", AppInfo.MachineName, Os, true, DeviceAssignment.User, null));
+        rig.Server.Devices.Add(new DeviceEntry("111222333", KeptByServer(AppInfo.MachineName), Os, true, DeviceAssignment.User, null));
 
         await UnattendedAccess.EnableAsync(rig.Account.Id, null);
 
