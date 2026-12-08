@@ -6,9 +6,8 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
 using MatDesktop;
-using QuickDesk.Business;
 
-namespace QuickDesk.Windows;
+namespace ThixDesk.Share;
 
 /// <summary>
 /// What the person sees while somebody watches: a red frame around every screen and a bar on top - "Name sieht Ihren Bildschirm" with "Beenden", which closes
@@ -25,12 +24,14 @@ public sealed class SessionOverlay
 
     private readonly Func<IReadOnlyList<Screen>> _screens;
     private readonly Action _end;
+    private readonly string _product;
+    private readonly string _endDescription;
     private readonly List<Window> _windows = [];
-    private readonly Action<QuickDeskShare>? _shareChanged;
+    private readonly Action<ShareSwitches>? _shareChanged;
     private ToggleButton _clipboard = new();
     private ToggleButton _files = new();
     private ToggleButton _audio = new();
-    private QuickDeskShare _share = QuickDeskShare.All;
+    private ShareSwitches _share = ShareSwitches.All;
     private TextBlock? _text;
     private TextBlock? _notice;
     private string _noticeText = "";
@@ -38,13 +39,22 @@ public sealed class SessionOverlay
     private bool _hiding;
 
     /// <param name="screens">the screens of this computer</param>
-    /// <param name="end">what "Beenden" does: ends QuickDesk</param>
+    /// <param name="end">what "Beenden" does: ends QuickDesk altogether, or in ThixDesk the session alone</param>
     /// <param name="shareChanged">the person switched clipboard, files or sound in the bar</param>
-    public SessionOverlay(Func<IReadOnlyList<Screen>> screens, Action end, Action<QuickDeskShare>? shareChanged = null)
+    /// <param name="product">the name of the windows ("QuickDesk", "ThixDesk")</param>
+    /// <param name="endDescription">what a screen reader says of "Beenden"</param>
+    public SessionOverlay(
+        Func<IReadOnlyList<Screen>> screens,
+        Action end,
+        Action<ShareSwitches>? shareChanged = null,
+        string product = "QuickDesk",
+        string endDescription = "Sitzung beenden und QuickDesk schließen")
     {
         _screens = screens;
         _end = end;
         _shareChanged = shareChanged;
+        _product = product;
+        _endDescription = endDescription;
     }
 
     /// <summary>The windows that are up (tests): four per screen and the bar.</summary>
@@ -65,7 +75,7 @@ public sealed class SessionOverlay
     public (ToggleButton Clipboard, ToggleButton Files, ToggleButton Audio) Switches => (_clipboard, _files, _audio);
 
     /// <summary>The switches show what is allowed (the person may have switched in the window).</summary>
-    public void ShowShare(QuickDeskShare share)
+    public void ShowShare(ShareSwitches share)
     {
         _share = share;
         _setting = true;
@@ -96,7 +106,7 @@ public sealed class SessionOverlay
         {
             if (!_setting)
             {
-                _shareChanged?.Invoke(new QuickDeskShare(_clipboard.IsChecked == true, _files.IsChecked == true, _audio.IsChecked == true));
+                _shareChanged?.Invoke(new ShareSwitches(_clipboard.IsChecked == true, _files.IsChecked == true, _audio.IsChecked == true));
             }
         };
         return button;
@@ -182,7 +192,7 @@ public sealed class SessionOverlay
             Width = area.Width / scaling,
             Height = area.Height / scaling,
             WindowStartupLocation = WindowStartupLocation.Manual,
-            Title = "QuickDesk",
+            Title = _product,
         };
         window.Use(Window.BackgroundProperty, "Mat.Danger");
 
@@ -217,9 +227,9 @@ public sealed class SessionOverlay
         _text.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
         _notice = new TextBlock { Text = _noticeText, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = _noticeText.Length > 0 };
         _notice.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
-        var end = Ui.Button("power", "Beenden");
+        var end = ShareUi.Button("power", "Beenden");
         end.Click += (_, _) => _end();
-        Avalonia.Automation.AutomationProperties.SetName(end, "Sitzung beenden und QuickDesk schließen");
+        Avalonia.Automation.AutomationProperties.SetName(end, _endDescription);
         var content = new DockPanel { Margin = new Thickness(16, 0, 8, 0), LastChildFill = true };
         DockPanel.SetDock(end, Dock.Right);
         content.Children.Add(end);

@@ -84,6 +84,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The question before an access and the red frame with its bar of "Diesen PC freigeben": the same windows QuickDesk shows. -->
+    <Compile Include="..\Shared\Share\*.cs" Link="Share\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AvaloniaResource Include="Assets\thixdesk.ico" />
     <AvaloniaResource Include="Assets\tray-windows.ico" />
     <AvaloniaResource Include="Assets\tray-macos.png" />

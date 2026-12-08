@@ -96,6 +96,13 @@ internal static class CloudSyncItems
 
         if (item.IsDeleted || item.Data is null)
         {
+            if (DeskServers.IsUnattendedThrough(id))
+            {
+                // Another computer removed the account, but the unattended access of THIS one hangs on it: it must not vanish silently (the device would stay on the server and the agent here).
+                Log.Warning("Sync: the server account was removed on another computer, but this one's unattended access runs through it - it stays here.");
+                return;
+            }
+
             if (local is { IsSignedIn: true })
             {
                 TokenStore.Delete(id.ToString("D"), SecretKind.Server);

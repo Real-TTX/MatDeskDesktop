@@ -24,9 +24,26 @@ internal sealed class TestData : IDisposable
         DeskClient.DownloadsFolderForTests = Path.Combine(Folder, "Downloads");
         ServerSocket.ConnectForTests = null;
         Ui.OpenExternalForTests = Opened.Add;
+        ResetSharing();
         // No test fetches Cisco's decoder from the network: a session that wants H.264 finds the fetch failing and uses tiles (a test that wants more sets its own).
         H264Codec.ResetForTests();
         H264Codec.FetchForTests = (_, _) => throw new HttpRequestException("offline in tests");
+    }
+
+    // Sharing is static (one host per program): every test starts and ends with it off, with nobody asking and no agent, elevation or installed program of a test left behind.
+    private static void ResetSharing()
+    {
+        ShareThisPc.StopForExit();
+        ShareThisPc.Ask = null;
+        ShareThisPc.RetryDelayForTests = null;
+        ShareThisPc.PasswordForTests = null;
+        AgentPackage.HandlerForTests = null;
+        ElevatedAgent.RunnerForTests = null;
+        ElevatedAgent.InstalledProgramForTests = null;
+        UnattendedAccess.OnlineWaitForTests = null;
+        UnattendedAccess.PollForTests = TimeSpan.FromSeconds(1);
+        MachineIdentity.ForTests = "test-machine-1";
+        Environment.SetEnvironmentVariable("MATGATE_AGENT_SCREEN_TEST", "1");
     }
 
     public string Folder { get; }
@@ -36,6 +53,7 @@ internal sealed class TestData : IDisposable
 
     public void Dispose()
     {
+        ResetSharing();
         Ui.OpenExternalForTests = null;
         H264Codec.ResetForTests();
         DeskServers.HandlerForTests = null;

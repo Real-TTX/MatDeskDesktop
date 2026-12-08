@@ -57,6 +57,35 @@ internal sealed class FakeDeskServer : HttpMessageHandler
 
     public HttpStatusCode QuickDeskStatus { get; set; } = HttpStatusCode.OK;
 
+
+    // ---- devices of "Unbeaufsichtigter Zugriff" ----
+
+    /// <summary>The features the info lists: Matgate 0.68 says "unattended".</summary>
+    public static IReadOnlyList<string> UnattendedFeatures { get; } = [DeskApi.FeatureScreen, DeskApi.FeatureUnattended];
+
+    public List<DeskGroupEntry> Groups { get; set; } = [];
+
+    public List<DeviceEntry> Devices { get; } = [];
+
+    public List<DeviceRequest> DeviceRequests { get; } = [];
+
+    /// <summary>The ids of the devices that were taken away (DELETE).</summary>
+    public List<string> RemovedDevices { get; } = [];
+
+    /// <summary>When set, registering a device is refused with this status and error word.</summary>
+    public (HttpStatusCode Status, string Error)? DeviceRefusal { get; set; }
+
+    /// <summary>A registered device shows as online at once (the agent attached itself) - what a working agent does.</summary>
+    public bool DevicesComeOnline { get; set; } = true;
+
+    /// <summary>The next Desk-ID the server gives.</summary>
+    public string NextDeskId { get; set; } = "246813579";
+
+    /// <summary>Set: removing a device fails as if the server were unreachable.</summary>
+    public bool RemoveUnreachable { get; set; }
+
+    public string LastAgentToken { get; private set; } = "";
+
     public List<DeskSessionEntry> Sessions { get; set; } =
     [
         new("482915307", "MUELLER-PC", "windows", "quick", DateTimeOffset.UtcNow.AddMinutes(-2), "K7Q2", false),
@@ -121,6 +150,18 @@ internal sealed class FakeDeskServer : HttpMessageHandler
             return new HttpResponseMessage(HttpStatusCode.Unauthorized);
         }
 
+        if (path.StartsWith(DeskApi.DevicesPath + "/", StringComparison.Ordinal) && request.Method == HttpMethod.Delete)
+        {
+            if (RemoveUnreachable)
+            {
+                throw new HttpRequestException("no route to host");
+            }
+
+            var id = path[(DeskApi.DevicesPath.Length + 1)..];
+            RemovedDevices.Add(id);
+            return Devices.RemoveAll(entry => entry.DeskId == id) > 0 ? new HttpResponseMessage(HttpStatusCode.NoContent) : new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+
         switch (path)
         {
             case DeskApi.SessionsPath:
@@ -139,6 +180,29 @@ internal sealed class FakeDeskServer : HttpMessageHandler
                     ["macos"] = "/desk/quick/K7Q2/macos",
                     ["macos-x64"] = "/desk/quick/K7Q2/macos-x64",
                 }));
+            case DeskApi.GroupsPath:
+                return Json(Groups);
+            case DeskApi.DevicesPath when request.Method == HttpMethod.Get:
+                return Json(Devices);
+            case DeskApi.DevicesPath:
+                var device = (await request.Content!.ReadFromJsonAsync<DeviceRequest>(DeskApi.Json, cancellationToken))!;
+                DeviceRequests.Add(device);
+                if (DeviceRefusal is { } refusal)
+                {
+                    return new HttpResponseMessage(refusal.Status) { Content = JsonContent.Create(new { error = refusal.Error }) };
+                }
+
+                if (device.GroupId is { } groupId && Groups.All(group => group.Id != groupId))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = JsonContent.Create(new { error = "unknown_group" }) };
+                }
+
+                var group = Groups.FirstOrDefault(candidate => candidate.Id == device.GroupId);
+                var deskId = device.ReplaceDeskId ?? NextDeskId;
+                Devices.RemoveAll(entry => entry.DeskId == deskId);
+                Devices.Add(new DeviceEntry(deskId, device.Name!, device.Os ?? "", DevicesComeOnline, group is null ? DeviceAssignment.User : DeviceAssignment.Group, group?.Name, device.InstallId));
+                LastAgentToken = "agent-token-" + Guid.NewGuid().ToString("N");
+                return Json(new DeviceResponse(deskId, LastAgentToken, device.Name!, group is null ? DeviceAssignment.User : DeviceAssignment.Group, group?.Name));
             case "/app/api/logout":
                 LogoutCalls++;
                 return new HttpResponseMessage(HttpStatusCode.NoContent);

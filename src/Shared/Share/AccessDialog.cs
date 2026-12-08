@@ -6,7 +6,7 @@ using MatDesktop;
 using Matgate.Agent.Desk;
 using ThixDesk.Core.Business;
 
-namespace QuickDesk.Windows;
+namespace ThixDesk.Share;
 
 /// <summary>
 /// The question that is always asked before anybody sees the screen: who wants to, through which server, "Zulassen" or "Ablehnen". It stands on top of every
@@ -15,12 +15,12 @@ namespace QuickDesk.Windows;
 public sealed class AccessDialog : MatWindow
 {
     private readonly TaskCompletionSource<bool> _answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly Button _allow = Ui.Button("check", "Zulassen", "MatButton.Primary");
-    private readonly Button _decline = Ui.Button("x", "Ablehnen");
+    private readonly Button _allow = ShareUi.Button("check", "Zulassen", "MatButton.Primary");
+    private readonly Button _decline = ShareUi.Button("x", "Ablehnen");
 
-    public AccessDialog(DeskRequest request, string serverAddress)
+    public AccessDialog(DeskRequest request, string serverAddress, string product = "QuickDesk", string endWhere = "in der roten Leiste")
     {
-        Title = "QuickDesk – Zugriff erlauben?";
+        Title = $"{product} – Zugriff erlauben?";
         Width = 480;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
@@ -35,9 +35,9 @@ public sealed class AccessDialog : MatWindow
         var heading = new TextBlock { Text = "Darf jemand Ihren Bildschirm sehen?", FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
         var asking = new SelectableTextBlock { Text = who, FontSize = 22, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0) };
         asking.Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
-        var from = Ui.Colored($"über {serverAddress}" + (claimed is not null && !claimed.Equals(serverAddress, StringComparison.OrdinalIgnoreCase) ? $" (nennt sich „{claimed}“)" : "") + (request.Invited ? " – mit der Einladung dieses Programms" : ""), "Mat.TextMuted", wrap: true);
-        var text = Ui.Colored(
-            "möchte Ihren Bildschirm sehen und Maus und Tastatur benutzen. Erlauben Sie das nur, wenn Sie diese Person kennen und sie Sie darum gebeten hat. Sie können die Sitzung jederzeit mit „Beenden“ in der roten Leiste beenden.",
+        var from = ShareUi.Colored($"über {serverAddress}" + (claimed is not null && !claimed.Equals(serverAddress, StringComparison.OrdinalIgnoreCase) ? $" (nennt sich „{claimed}“)" : "") + (request.Invited ? " – mit der Einladung dieses Programms" : ""), "Mat.TextMuted", wrap: true);
+        var text = ShareUi.Colored(
+            $"möchte Ihren Bildschirm sehen und Maus und Tastatur benutzen. Erlauben Sie das nur, wenn Sie diese Person kennen und sie Sie darum gebeten hat. Sie können die Sitzung jederzeit mit „Beenden“ {endWhere} beenden.",
             "Mat.Text");
         text.Margin = new Thickness(0, 8, 0, 20);
 

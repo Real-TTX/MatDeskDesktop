@@ -17,8 +17,8 @@ using ThixDesk.Sessions;
 namespace ThixDesk.Pages;
 
 /// <summary>
-/// The start page, in two columns like TeamViewer. Left, "Diesen PC freigeben": the ID and the password of this computer - not yet there (the
-/// plan's steps 6 and 9), so a note says so. Right, "Anderen PC steuern": the server to go through, the Desk-ID of the other computer
+/// The start page, in two columns like TeamViewer. Left, "Diesen PC freigeben" (<see cref="SharePanel"/>: the ID and the password of this computer, the question before every access, and
+/// "Unbeaufsichtigter Zugriff"). Right, "Anderen PC steuern": the server to go through, the Desk-ID of the other computer
 /// (Verbinden; "Merken" keeps it as a favourite, which ThixCloud carries to every computer), the waiting sessions of that server (hosts that started a QuickDesk with this user's invitation, devices this user may
 /// connect to) and "QuickDesk erstellen" (an invitation: its code and where the program is loaded from).
 /// </summary>
@@ -46,6 +46,7 @@ public sealed class StartPage : UserControl
     private readonly ContentControl _invite = new();
     private readonly DispatcherTimer _timer = new() { Interval = SessionsEvery };
     private readonly MatFormField _idField = new() { Label = "Desk-ID des anderen PCs" };
+    private readonly SharePanel _share;
     private CancellationTokenSource? _loading;
 
     public StartPage()
@@ -128,7 +129,8 @@ public sealed class StartPage : UserControl
         _sessionsHint.Themed("MatText.Muted");
 
         // Two columns like TeamViewer where there is room; in a narrower window one under the other (the working column first).
-        var share = BuildShareColumn();
+        _share = new SharePanel();
+        var share = _share;
         var control = BuildControlColumn();
         var columns = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
         void Arrange(double width)
@@ -149,7 +151,7 @@ public sealed class StartPage : UserControl
         page.Children.Add(new TextBlock { Text = "ThixDesk" }.Themed("MatText.PageTitle"));
         page.Children.Add(new TextBlock
         {
-            Text = "Einen anderen PC über seine ID und sein Kennwort sehen und steuern – und später den eigenen PC freigeben. Verbunden wird über deinen Server.",
+            Text = "Einen anderen PC über seine ID und sein Kennwort sehen und steuern – oder den eigenen PC freigeben. Verbunden wird über deinen Server.",
             TextWrapping = TextWrapping.Wrap,
             MaxWidth = 900,
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -169,6 +171,9 @@ public sealed class StartPage : UserControl
             _timer.Stop();
         }, Refresh);
     }
+
+    /// <summary>The left column: "Diesen PC freigeben" and "Unbeaufsichtigter Zugriff".</summary>
+    public SharePanel Share => _share;
 
     public ComboBox ServerChoice => _server;
 
@@ -196,23 +201,6 @@ public sealed class StartPage : UserControl
     public void ShowMessage(string text, InfoSeverity severity) => _message.Show(text, severity);
 
     // ---- the columns ----
-
-    private Control BuildShareColumn()
-    {
-        var id = new TextBlock { Text = "––– ––– –––", FontSize = 30, FontWeight = FontWeight.SemiBold, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") }
-            .Use(TextBlock.ForegroundProperty, "Mat.TextFaint");
-        var password = new TextBlock { Text = "– – – – – –", FontSize = 22, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") }
-            .Use(TextBlock.ForegroundProperty, "Mat.TextFaint");
-        var note = new InfoBar();
-        note.Show("Kommt mit einer der nächsten Versionen (Schritt 9 des Plans): dann steht hier die ID dieses PCs mit dem Kennwort, und wer sie kennt, kann nach deinem Ja deinen Bildschirm sehen. Bis dahin gibt es QuickDesk für den, den du unterstützen willst: rechts „QuickDesk erstellen“, die Datei schicken – der PC erscheint dann unter „Wartende Sitzungen“.", InfoSeverity.Info);
-        return Card(
-            "monitor", "Diesen PC freigeben", "Zeig deinen Bildschirm jemandem, dem du die ID und das Kennwort gibst.",
-            [
-                new StackPanel { Spacing = 4, Children = { Ui.Colored("Deine ID", "Mat.TextMuted", 12), id } },
-                new StackPanel { Spacing = 4, Margin = new Thickness(0, 12, 0, 0), Children = { Ui.Colored("Kennwort", "Mat.TextMuted", 12), password } },
-                new Border { Margin = new Thickness(0, 18, 0, 0), Child = note },
-            ]);
-    }
 
     private Control BuildControlColumn()
     {
@@ -243,7 +231,7 @@ public sealed class StartPage : UserControl
             ]);
     }
 
-    private static Border Card(string icon, string title, string subtitle, IEnumerable<Control> content)
+    internal static Border Card(string icon, string title, string subtitle, IEnumerable<Control> content)
     {
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 16) };
         head.Children.Add(Ui.Docked(Ui.IconTile(icon, 44, 22), Dock.Left));
