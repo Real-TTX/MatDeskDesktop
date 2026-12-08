@@ -24,6 +24,22 @@ internal sealed class TestData : IDisposable
         DeskClient.DownloadsFolderForTests = Path.Combine(Folder, "Downloads");
         ServerSocket.ConnectForTests = null;
         Ui.OpenExternalForTests = Opened.Add;
+        ResetSharing();
+    }
+
+    // Sharing is static (one host per program): every test starts and ends with it off, with nobody asking and no agent, elevation or installed program of a test left behind.
+    private static void ResetSharing()
+    {
+        ShareThisPc.StopForExit();
+        ShareThisPc.Ask = null;
+        ShareThisPc.RetryDelayForTests = null;
+        ShareThisPc.PasswordForTests = null;
+        AgentPackage.HandlerForTests = null;
+        ElevatedAgent.RunnerForTests = null;
+        ElevatedAgent.InstalledProgramForTests = null;
+        UnattendedAccess.OnlineWaitForTests = null;
+        UnattendedAccess.PollForTests = TimeSpan.FromSeconds(1);
+        Environment.SetEnvironmentVariable("MATGATE_AGENT_SCREEN_TEST", "1");
     }
 
     public string Folder { get; }
@@ -33,6 +49,7 @@ internal sealed class TestData : IDisposable
 
     public void Dispose()
     {
+        ResetSharing();
         Ui.OpenExternalForTests = null;
         DeskServers.HandlerForTests = null;
         DeskClient.DownloadsFolderForTests = null;

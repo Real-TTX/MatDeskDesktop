@@ -14,9 +14,9 @@ namespace ThixDesk.Tests;
 /// </summary>
 public sealed class DeskTests
 {
-    private const string Server = "https://matgate.test";
+    internal const string Server = "https://matgate.test";
 
-    private static DeskServerAccount Add(FakeDeskServer? server = null, string name = "Support")
+    internal static DeskServerAccount Add(FakeDeskServer? server = null, string name = "Support")
     {
         if (server is not null)
         {
@@ -27,7 +27,7 @@ public sealed class DeskTests
     }
 
     // The browser: reads the question's address, "allows" and goes back to ThixDesk's address on this computer.
-    private static Action<string> Browser(FakeDeskServer server, Func<IReadOnlyDictionary<string, string>, string>? answer = null) => url =>
+    internal static Action<string> Browser(FakeDeskServer server, Func<IReadOnlyDictionary<string, string>, string>? answer = null) => url =>
     {
         var query = LoopbackCallback.ParseQuery(new Uri(url).Query.TrimStart('?'));
         Assert.Equal("thixdesk", query["client_id"]);
@@ -334,7 +334,7 @@ public sealed class DeskTests
 
     // ---- the screen socket ----
 
-    private static async Task<DeskServerAccount> SignedInAsync(FakeDeskServer fake)
+    internal static async Task<DeskServerAccount> SignedInAsync(FakeDeskServer fake)
     {
         var account = Add(fake);
         return await DeskServers.SignInAsync(account.Id, Browser(fake));

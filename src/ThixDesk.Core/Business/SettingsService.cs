@@ -51,6 +51,14 @@ public static class SettingsService
     /// <summary>The servers, favourites and sync marks (only <see cref="DeskServers"/>, <see cref="DeskFavorites"/> and the sync, after their checks).</summary>
     internal static AppSettings UpdateServers(Func<AppSettings, AppSettings> change) => Save(change);
 
+    /// <summary>What sharing this computer keeps (only <see cref="ShareThisPc"/> and <see cref="UnattendedAccess"/>, after their checks).</summary>
+    internal static AppSettings UpdateShare(Func<AppSettings, AppSettings> change) =>
+        Save(settings =>
+        {
+            var next = change(settings);
+            return settings with { ShareThisPc = next.ShareThisPc, ShareServerId = next.ShareServerId, Unattended = next.Unattended };
+        });
+
     /// <summary>The cloud part (only <see cref="CloudSyncService"/>).</summary>
     internal static AppSettings UpdateCloud(Func<CloudSettings, CloudSettings> change) =>
         Save(settings => settings with { Cloud = change(settings.Cloud) });

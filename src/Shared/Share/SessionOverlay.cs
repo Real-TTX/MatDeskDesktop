@@ -5,7 +5,7 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using MatDesktop;
 
-namespace QuickDesk.Windows;
+namespace ThixDesk.Share;
 
 /// <summary>
 /// What the person sees while somebody watches: a red frame around every screen and a bar on top - "Name sieht Ihren Bildschirm" with "Beenden", which closes
@@ -22,16 +22,22 @@ public sealed class SessionOverlay
 
     private readonly Func<IReadOnlyList<Screen>> _screens;
     private readonly Action _end;
+    private readonly string _product;
+    private readonly string _endDescription;
     private readonly List<Window> _windows = [];
     private TextBlock? _text;
     private bool _hiding;
 
     /// <param name="screens">the screens of this computer</param>
-    /// <param name="end">what "Beenden" does: ends QuickDesk</param>
-    public SessionOverlay(Func<IReadOnlyList<Screen>> screens, Action end)
+    /// <param name="end">what "Beenden" does: ends QuickDesk altogether, or in ThixDesk the session alone</param>
+    /// <param name="product">the name of the windows ("QuickDesk", "ThixDesk")</param>
+    /// <param name="endDescription">what a screen reader says of "Beenden"</param>
+    public SessionOverlay(Func<IReadOnlyList<Screen>> screens, Action end, string product = "QuickDesk", string endDescription = "Sitzung beenden und QuickDesk schließen")
     {
         _screens = screens;
         _end = end;
+        _product = product;
+        _endDescription = endDescription;
     }
 
     /// <summary>The windows that are up (tests): four per screen and the bar.</summary>
@@ -123,7 +129,7 @@ public sealed class SessionOverlay
             Width = area.Width / scaling,
             Height = area.Height / scaling,
             WindowStartupLocation = WindowStartupLocation.Manual,
-            Title = "QuickDesk",
+            Title = _product,
         };
         window.Use(Window.BackgroundProperty, "Mat.Danger");
 
@@ -156,9 +162,9 @@ public sealed class SessionOverlay
         var window = NewOverlayWindow(area, scaling);
         _text = new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         _text.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
-        var end = Ui.Button("power", "Beenden");
+        var end = ShareUi.Button("power", "Beenden");
         end.Click += (_, _) => _end();
-        Avalonia.Automation.AutomationProperties.SetName(end, "Sitzung beenden und QuickDesk schließen");
+        Avalonia.Automation.AutomationProperties.SetName(end, _endDescription);
         var content = new DockPanel { Margin = new Thickness(16, 0, 8, 0), LastChildFill = true };
         DockPanel.SetDock(end, Dock.Right);
         content.Children.Add(end);

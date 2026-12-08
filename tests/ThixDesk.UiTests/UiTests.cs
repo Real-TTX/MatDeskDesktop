@@ -610,6 +610,8 @@ public sealed partial class UiTests
         Assert.Equal($"ThixDesk {AppInfo.Version}", entries[0].Text);
         Assert.Contains(entries, entry => entry.Role == MatTrayRole.Own && entry.Text == "Server: Support Büro (angemeldet)" && !entry.IsEnabled);
         Assert.Contains(entries, entry => entry.Role == MatTrayRole.Own && entry.Text == "Anderen PC steuern …" && entry.IsEnabled);
+        Assert.Contains(entries, entry => entry.Role == MatTrayRole.Own && entry.Text == "Freigabe: aus" && !entry.IsEnabled);
+        Assert.Contains(entries, entry => entry.Role == MatTrayRole.Own && entry.Text == "Diesen PC freigeben …" && entry.IsEnabled);
         Assert.Equal("Beenden", entries[^1].Text);
 
         tray.SetUpdateAvailable(true);

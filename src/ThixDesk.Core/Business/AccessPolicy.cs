@@ -19,6 +19,8 @@ namespace ThixDesk.Core.Business;
 ///   DisableUpdates        no update check, no update installation
 ///   DisableServers        no new servers, no sign-in (sessions through known servers keep working) - and nothing is taken over from ThixCloud
 ///   DisableCloud          no connection to ThixCloud (the servers and favourites are not synced)
+///   DisableSharing        "Diesen PC freigeben" is not possible (neither with the question nor unattended)
+///   DisableUnattended     no "Unbeaufsichtigter Zugriff" (installing the agent as a service); sharing with the question stays
 /// </summary>
 public static class AccessPolicy
 {
@@ -40,12 +42,33 @@ public static class AccessPolicy
 
     public static bool IsCloudDisabled => _readPolicy("DisableCloud");
 
+    public static bool IsSharingDisabled => _readPolicy("DisableSharing");
+
+    public static bool IsUnattendedDisabled => _readPolicy("DisableUnattended");
+
 
     public static void EnsureServersAllowed()
     {
         if (AreServersDisabled)
         {
             throw new BusinessException("Server einzurichten und sich anzumelden wurde von einem Administrator deaktiviert (Richtlinie DisableServers).");
+        }
+    }
+
+    public static void EnsureSharingAllowed()
+    {
+        if (IsSharingDisabled)
+        {
+            throw new BusinessException("Diesen PC freizugeben wurde von einem Administrator deaktiviert (Richtlinie DisableSharing).");
+        }
+    }
+
+    public static void EnsureUnattendedAllowed()
+    {
+        EnsureSharingAllowed();
+        if (IsUnattendedDisabled)
+        {
+            throw new BusinessException("Unbeaufsichtigten Zugriff einzurichten wurde von einem Administrator deaktiviert (Richtlinie DisableUnattended).");
         }
     }
 

@@ -11,10 +11,24 @@ handshake and the nine steps, is `docs/thixdesk-plan.md` in Real-TTX/Matgate). T
 default); ThixDesk finds out what it is by `GET /app/api/desk/info` and refuses one without `api >= 1`. UI language German; code, comments and
 identifiers English. Accent `#9333EA`, ThixCloud app id `desk`, picture format of v1 `tiles`.
 
-**State (step 6 of the plan):** the scaffold and the **viewer** are built - servers, sign-in, the waiting sessions, invitations (QuickDesk
-links, "Herunterladen" into the Downloads folder), the session (password, question at the other computer, picture, mouse, keys) - and **QuickDesk**
-(`src/QuickDesk`, see below). **Not yet:** "Diesen PC freigeben" (the left column of the start page is a note; step 9), the history list, H.264,
-clipboard and sound (steps 9.x).
+**State (step 9.3 of the plan):** the scaffold and the **viewer** are built - servers, sign-in, the waiting sessions, invitations (QuickDesk
+links, "Herunterladen" into the Downloads folder), the session (password, question at the other computer, picture, mouse, keys) - **QuickDesk**
+(`src/QuickDesk`, see below) and **"Diesen PC freigeben"** (the left column of the start page: attended share with ID, password and the question before every access, and
+"Unbeaufsichtigter Zugriff" = the Matgate agent installed as a service for the signed-in account, see below). **Not yet:** the history list, H.264, clipboard and sound (steps 9.x).
+
+**Diesen PC freigeben (step 9.3a)** - `ShareThisPc` (Core, static): the host of QuickDesk (`DeskHost` of Mat.Agent, the handshake, three tries, 30 s lock and one viewer at a time are its) behind the server of the user's choice,
+only while ThixDesk runs and the switch is on (`AppSettings.ShareThisPc`/`ShareServerId`: remembered, `ResumeAsync` at the start, `StopForExit` at the end, `Stop` = switched off). A server set to "invite" needs the sign-in: ThixDesk
+makes an invitation of its own for this computer; "off" cannot be shared through. The question is `ShareThisPc.Ask` = `ShareCoordinator` (UI, `src/ThixDesk/Sharing`): `AccessDialog` (always on top, default "Ablehnen"), the red frame and
+bar `SessionOverlay` while `SharePhase.Watching` ("Beenden" = `DeskHost.EndSessionAsync`: the session, not ThixDesk). **Both windows are shared with QuickDesk**: `src/Shared/Share/` (namespace `ThixDesk.Share`, linked into both projects,
+parametrised by the product name). Log: who asked, through which server, let in or not - never the password. Tray: "Dieser PC ist freigegeben", red "Jemand sieht deinen Bildschirm", menu lines "Freigabe: ...".
+
+**Unbeaufsichtigter Zugriff (step 9.3b)** - `UnattendedAccess` (Core, static): `EnableAsync` = (1) `DeskClient.RegisterDeviceAsync` (`POST /app/api/desk/devices`: the server assigns the device to the user or one of their groups,
+fixed Desk-ID, the agent's token - a device of this computer that is offline there is reused by `ReplaceDeskId`), (2) `AgentPackage.EnsureAsync` (the agent from the public rolling release `agent-latest` of Real-TTX/Matgate, manifest version >= 0.18.0,
+sha256 and size checked, kept in `<data>/agent/<version>/`; `THIXDESK_AGENT_FEED` = another address), (3) `ElevatedAgent.RunAsync` = `matgate-agent setup --desk --matgate-url <server> --name <PC> --token-file <file>` with administrator rights (Windows `runas`/UAC,
+macOS `osascript ... with administrator privileges`; the program file is held open for reading meanwhile so it cannot be swapped; the token is in a file only this user reads - `ElevatedAgent.WriteTokenFile` - which the agent and ThixDesk delete, NEVER on the command line),
+(4) state `AppSettings.Unattended` (`UnattendedAccessState`) and a wait until the server sees the agent online. Everything that fails takes the device on the server away again. `DisableAsync` runs `uninstall --desk` with the INSTALLED program (`ElevatedAgent.InstalledProgram`:
+Program Files / `/usr/local/lib/matgate-agent`, writable only by administrators), then DELETEs the device; an agent that somebody set up by hand answers exit code 4 and stays; a server that cannot be reached leaves `ServerRemovalPending` and `ResumeAsync` finishes it at the next start.
+Policies `DisableSharing` and `DisableUnattended` (+ `LockConfiguration`) hold both back. The UI is `SharePanel` (left column of `StartPage`): says what it does and asks (`ConfirmDialog`) before it installs. The server side is Matgate 0.68 (`Mat.Desk.Server`, `IDeskDirectory`); the agent side Matgate agent 0.18 (`setup --desk`).
 
 **QuickDesk** is the program without installation for the supported person: one window (the server's ADDRESS large - host and port, punycode for letters of other scripts, no path -, under it small "nennt sich ..." with what the
 server or the file name calls itself, cleaned by `QuickDeskName.CleanDisplayName`: 60 characters, no control or formatting characters; ID, password, status; a typed address is
@@ -45,6 +59,9 @@ session view cut down to what the "tiles" picture needs.
     the server form, **a whole session through the fake**: connecting, password dialog, "Warte auf Bestätigung am anderen PC …", picture, mouse, keys,
     Strg+Alt+Entf, status, "Getrennt"; "Abgelehnt"; tabs, undock/dock; the snapshot, the tray menu, key map, the copy of MatDesktop unchanged, no window
     writes a colour of its own; `THIXDESK_SCREENSHOTS=<folder>` keeps screenshots).
+  - **Share this PC** (`ShareThisPcTests` in ThixDesk.Tests against `FakeShareServer`, a Kestrel desk server: ID/password, the question, wrong password never asks, invitation mode, off/exit/resume, end session, policies, the log has no password;
+    `UnattendedAccessTests` with `FakeRelease` (agent-latest) and a fake elevated process that sees the arguments and the token file: token in the file and not on the command line, checksum/version, group, reuse of an offline device, failures take the device away,
+    `uninstall --desk` with the installed program, a server that is away, the status; `ShareUiTests` in UiTests: the panel, the question on top, the frame and the bar, "Beenden", the confirmation before installing). Nothing installs anything: the elevated process is `ElevatedAgent.RunnerForTests`.
   - `tests/QuickDesk.Tests`: `QuickDeskHostTests` (the host against a Kestrel fake server with the handshake: registration with the invitation, the question,
     yes, no, invitation without password but with the question, a wrong password never reaches the person, the server's refusals in words, unreachable), `QuickDeskWindowTests`
     (the window in light/dark, the address that is typed, the question, the frame and the bar, "Beenden", no colour of its own). Own project: QuickDesk carries its own copy of
@@ -77,7 +94,7 @@ session view cut down to what the "tiles" picture needs.
 - **MatDesktop** (`src/ThixDesk/MatDesktop/`) is a COPY from MatDesign: never edit it here.
 - **Mat.Remote(.Contracts)** is Matgate's: change it in Matgate, push there, then move the submodule (`cd external/Matgate && git fetch && git checkout <commit>`;
   commit the new pointer here). ThixDesk uses `Mat.Remote.Contracts/Desk/` (the Desk-API types, `ScreenTiles`) and the screen interfaces of `Mat.Remote`
-  (`IScreenBackend`, `IScreenHost`, `IScreenMeter`, `FrameReader`) so that the session view stays the one of ThixGate. Submodule now: Matgate main from 49a96e0 (QuickDesk uses `agent/Mat.Agent` of it, `DeskHost`; Directory.Build.props silences two warnings of that project that Matgate's own build shows).
+  (`IScreenBackend`, `IScreenHost`, `IScreenMeter`, `FrameReader`) so that the session view stays the one of ThixGate. Submodule now: Matgate branch feature/desk-unattended (477fc81: Desk-API devices, `DeskHost.EndSessionAsync`, agent 0.18; after the merge point it at main) (QuickDesk and the share use `agent/Mat.Agent` of it, `DeskHost`; Directory.Build.props silences two warnings of that project that Matgate's own build shows).
 - Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixDesk/Assets` (Playwright's headless
   shell, not Edge: every Edge start with a fresh profile counts as a failed Windows logon).
 - `THIXDESK_DATA_DIR=<folder>` runs an own instance with its own data.
@@ -96,29 +113,31 @@ src/ThixDesk.Core       (no UI) models, business layer (static classes), infrast
                         must pass the typed-in rule), SyncLedger (pending rows by UpdateDate vs. marks, tombstones; all in settings.json), DeskFavorites
                         (save/delete/list per server), DeskServers (the accounts: SaveAsync checks /app/api/desk/info and refuses api < 1, address rules - https, http only for this
                         computer -, default, delete; SignInAsync = browser sign-in with PKCE, client_id=thixdesk, back to 127.0.0.1; SignOutAsync;
-                        MarkSignedOut on a 401), DeskClient (sessions, invites, the download address), DeskScreen (IScreenBackend + IScreenMeter of
+                        MarkSignedOut on a 401), DeskClient (sessions, invites, the download address, groups and devices of the unattended access), ShareThisPc (attended share: DeskHost, state, question hook), UnattendedAccess (device + agent service, see above), DeskScreen (IScreenBackend + IScreenMeter of
                         /app/api/desk/<id>/screen?picture=tiles: the handshake desk.hello/auth/password/accepted/denied - DeskPhase, DeskPasswordPrompt,
                         DeskDeniedException -, then screen.ready/tiles/cursor; input as screen.input, Strg+Alt+Entf as screen.sas; DeskWire =
                         the 4-byte-header frame of the server), SampleData, SettingsService, AccessPolicy (LockConfiguration, DisableUpdates,
-                        DisableServers, DisableCloud), AutostartService, InstallService, InstallerOptions, UpdateService, MacAppBundle
-  Infrastructure/       ServerSocket (WebSocket with the device token on a TCP connection of its own: round trip), LoopbackCallback (the browser comes
+                        DisableServers, DisableCloud, DisableSharing, DisableUnattended), AutostartService, InstallService, InstallerOptions, UpdateService, MacAppBundle
+  Infrastructure/       AgentPackage (the Matgate agent from agent-latest, checked), ElevatedAgent (setup/uninstall with administrator rights, the token file), ServerSocket (WebSocket with the device token on a TCP connection of its own: round trip), LoopbackCallback (the browser comes
                         back to 127.0.0.1), SettingsStore, TokenStore (DPAPI / Keychain, SecretKind.Server and .Cloud), CloudClient (the HTTP calls to ThixCloud on the copied contract), AtomicFile, Http (user agent), AppPaths,
                         AppInfo, AppClock, Log, ProblemReports
   Platform/             WindowActivation, Windows/ShellLink, Windows/EnvironmentChange
 src/QuickDesk            the program without installation (Avalonia; Business/ QuickDeskHost = DeskHost of Mat.Agent as a state, QuickDeskInfo = own name, typed address, the server's words;
-                        Windows/ QuickDeskWindow, AccessDialog, SessionOverlay; SelfTest; Program --server/--invite/--name for tries). Links QuickDeskName.cs and MatDesktop/ from the other projects.
+                        Windows/ QuickDeskWindow (AccessDialog and SessionOverlay are src/Shared/Share, linked); SelfTest; Program --server/--invite/--name for tries). Links QuickDeskName.cs and MatDesktop/ from the other projects.
+src/Shared/Share         AccessDialog, SessionOverlay, ShareUi: the question and the red frame, linked into ThixDesk and QuickDesk (namespace ThixDesk.Share)
 src/ThixDesk            (Avalonia app)
   App / Program         start-up, setup mode, single instance, tray; the end closes the sessions
   MainWindow            MatTitleBar (open sessions in the middle), MatNav (Start | Einstellungen; foot: the default server and the ThixCloud state, version = About;
                         folded a rail), tabs of the docked sessions above the page; forms on top with a back stack (Zurück/Esc). Ctrl/Cmd+1, +, +B
   Pages/                StartPage (two columns, stacked below 1000 px: "Anderen PC steuern" = server choice, Desk-ID, Verbinden, waiting sessions,
-                        QuickDesk erstellen -> invitation card with the links; "Merken" + the favourites of the chosen server; "Diesen PC freigeben" = placeholder), ServerPages (ServersPanel in
+                        QuickDesk erstellen -> invitation card with the links; "Merken" + the favourites of the chosen server; "Diesen PC freigeben" = SharePanel), ServerPages (ServersPanel in
                         Einstellungen › Server, ServerForm), SettingsPage (Allgemein | Sitzungen | Server | ThixCloud | Updates | Erweitert), AboutPage
   Sessions/             SessionView (IScreenHost: draws the tiles into a WriteableBitmap on demand, pointer, keys as scancodes - flags are JSON booleans
                         as Matgate's page sends them, the agent fails on numbers -, states as an overlay: Verbinde / Kennwort nötig / Warte auf Bestätigung
                         am anderen PC / Abgelehnt / Getrennt); partial .Status (status bar: chips, graph, details, numbers in the picture),
                         .FullScreen (floating bar); SessionHub (tab or window, Abdocken/Andocken, one session per computer), SessionWindow, KeyMap,
                         StatusGraph, NullScreenHost
+  Sharing/              ShareCoordinator: the question (AccessDialog) and the red frame + bar (SessionOverlay) of "Diesen PC freigeben"; Pages/SharePanel = its switches (share, unattended access)
   Controls/ Dialogs/ Setup/ Tray/  ActionBar, EditLayout (THE create/update page), FormFields, InfoBar, StatePill, IconLabel; ConfirmDialog, PromptDialog,
                         PasswordDialog, ProblemReportDialog; ThixDeskSetup (Windows); TrayIcon (the default server, "Anderen PC steuern …")
 tests/ThixDesk.Tests    core against the fakes (FakeDesk.cs is compiled into the UI tests too), platform

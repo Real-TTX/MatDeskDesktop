@@ -58,6 +58,17 @@ public sealed record AppSettings
     /// <summary>The computers kept as favourites (a Desk-ID on one of the servers).</summary>
     public IReadOnlyList<DeskFavorite> Favorites { get; init; } = [];
 
+    // ---- Share this computer ----
+
+    /// <summary>"Diesen PC freigeben" is on: ThixDesk shows ID and password and lets somebody in after the question - as long as it runs.</summary>
+    public bool ShareThisPc { get; init; }
+
+    /// <summary>The server the share goes through; null: the default server.</summary>
+    public Guid? ShareServerId { get; init; }
+
+    /// <summary>"Unbeaufsichtigter Zugriff" as set up on this computer; null: not set up.</summary>
+    public UnattendedAccessState? Unattended { get; init; }
+
     // ---- ThixCloud ----
 
     /// <summary>The connection to ThixCloud (the servers and favourites of every device of the account).</summary>

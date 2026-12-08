@@ -116,6 +116,48 @@ internal static class SelfTest
             return Task.FromResult("");
         });
 
+        await Check("devices of the unattended access (JSON, state, agent version)", () =>
+        {
+            var response = JsonSerializer.Deserialize<DeviceResponse>("""{"deskId":"246813579","agentToken":"x","name":"PC","assigned":"group","groupName":"Büro"}""", DeskApi.Json);
+            Ensure(response is { DeskId: "246813579", Assigned: DeviceAssignment.Group, GroupName: "Büro" }, "the device was not read");
+            var written = JsonSerializer.Serialize(new DeviceRequest("PC", "windows", "0.1.0", Guid.Empty, null), DeskApi.Json);
+            Ensure(written.Contains("\"groupId\"", StringComparison.Ordinal) && !written.Contains("replaceDeskId", StringComparison.Ordinal), "the request was: " + written);
+            var entries = JsonSerializer.Deserialize<List<DeviceEntry>>("""[{"deskId":"1","name":"n","os":"windows","online":true,"assigned":"user"}]""", DeskApi.Json);
+            Ensure(entries is [{ Online: true }], "the list was not read");
+            SettingsService.UpdateShare(settings => settings with { Unattended = new UnattendedAccessState { DeskId = "246813579", AgentVersion = "0.18.0.1", InstalledAt = DateTimeOffset.UtcNow } });
+            SettingsStore.Reset();
+            Ensure(UnattendedAccess.Current is { DeskId: "246813579", Assigned: "user" }, "the state did not survive a save");
+            SettingsService.UpdateShare(settings => settings with { Unattended = null });
+            Ensure(Core.Infrastructure.AgentPackage.IsNewEnough("0.18.0.57") && !Core.Infrastructure.AgentPackage.IsNewEnough("0.17.0.1"), "the agent version check");
+            return Task.FromResult("");
+        });
+
+        await Check("share this PC (host of Mat.Agent, registration at a server)", async () =>
+        {
+            using var server = new StandInServer();
+            DeskServers.HandlerForTests = null;
+            var account = await DeskServers.SaveAsync(new DeskServerAccount { Name = "Stand-in", ServerUrl = server.Address });
+            try
+            {
+                await ShareThisPc.StartAsync(account.Id);
+                var deadline = DateTime.UtcNow.AddSeconds(15);
+                while (ShareThisPc.State.DeskId is null && DateTime.UtcNow < deadline)
+                {
+                    await Task.Delay(50);
+                }
+
+                var state = ShareThisPc.State;
+                Ensure(state.DeskId == "123456789" && state.Password.Length == 6, "no ID and password: " + state.Phase + " " + state.Problem);
+                Ensure(server.LastQuick.Contains(AppInfo.MachineName, StringComparison.Ordinal), "the request was: " + server.LastQuick);
+                return $"ID {state.FormattedId}";
+            }
+            finally
+            {
+                ShareThisPc.Stop();
+                DeskServers.Delete(account.Id);
+            }
+        });
+
         if (OperatingSystem.IsWindows())
         {
             await Check("shortcut (COM)", () =>
@@ -193,6 +235,115 @@ internal static class SelfTest
         {
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             await Task.Delay(30);
+        }
+    }
+
+    /// <summary>The two ways of the Desk-API that a host needs without a WebSocket (info and registration), over a TCP socket on this computer.</summary>
+    private sealed class StandInServer : IDisposable
+    {
+        private readonly System.Net.Sockets.TcpListener _listener = new(System.Net.IPAddress.Loopback, 0);
+        private readonly CancellationTokenSource _stop = new();
+
+        public StandInServer()
+        {
+            _listener.Start();
+            _ = Task.Run(AcceptAsync);
+        }
+
+        public string Address => $"http://127.0.0.1:{((System.Net.IPEndPoint)_listener.LocalEndpoint).Port}";
+
+        public string LastQuick { get; private set; } = "";
+
+        private async Task AcceptAsync()
+        {
+            try
+            {
+                while (!_stop.IsCancellationRequested)
+                {
+                    var client = await _listener.AcceptTcpClientAsync(_stop.Token);
+                    _ = Task.Run(() => AnswerAsync(client));
+                }
+            }
+            catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException or System.Net.Sockets.SocketException)
+            {
+            }
+        }
+
+        private async Task AnswerAsync(System.Net.Sockets.TcpClient client)
+        {
+            using (client)
+            {
+                try
+                {
+                    var stream = client.GetStream();
+                    var buffer = new byte[16384];
+                    var text = "";
+                    while (!text.Contains("\r\n\r\n", StringComparison.Ordinal))
+                    {
+                        var read = await stream.ReadAsync(buffer);
+                        if (read == 0)
+                        {
+                            return;
+                        }
+
+                        text += Encoding.UTF8.GetString(buffer, 0, read);
+                    }
+
+                    var split = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                    var head = text[..split];
+                    var body = text[(split + 4)..];
+                    var length = 0;
+                    foreach (var line in head.Split("\r\n"))
+                    {
+                        if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                        {
+                            length = int.Parse(line[15..].Trim());
+                        }
+                    }
+
+                    while (Encoding.UTF8.GetByteCount(body) < length)
+                    {
+                        var read = await stream.ReadAsync(buffer);
+                        if (read == 0)
+                        {
+                            break;
+                        }
+
+                        body += Encoding.UTF8.GetString(buffer, 0, read);
+                    }
+
+                    string json;
+                    var status = "200 OK";
+                    if (head.StartsWith("GET " + DeskApi.InfoPath, StringComparison.Ordinal))
+                    {
+                        json = JsonSerializer.Serialize(new DeskInfo(1, DeskApi.KindMatgate, "Stand-in", "0.0.0", true, DeskApi.Features), DeskApi.Json);
+                    }
+                    else if (head.StartsWith("POST " + DeskApi.QuickPath, StringComparison.Ordinal))
+                    {
+                        LastQuick = body;
+                        json = JsonSerializer.Serialize(new QuickResponse("123456789", "mdq_selftest", 120), DeskApi.Json);
+                    }
+                    else
+                    {
+                        json = "{}";
+                        status = "404 Not Found";
+                    }
+
+                    var bytes = Encoding.UTF8.GetBytes(json);
+                    var header = Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n");
+                    await stream.WriteAsync(header);
+                    await stream.WriteAsync(bytes);
+                }
+                catch (Exception exception) when (exception is IOException or System.Net.Sockets.SocketException or ObjectDisposedException)
+                {
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            _stop.Cancel();
+            _listener.Stop();
         }
     }
 }

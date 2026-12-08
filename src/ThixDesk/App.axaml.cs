@@ -106,8 +106,12 @@ public partial class App : Application
 
         _mainWindow = new MainWindow();
         _trayIcon = new TrayIcon(this);
+        Sharing.ShareCoordinator.Install();
 
         CloudSyncService.Start();
+        // "Diesen PC freigeben" was on when ThixDesk ended: it shares again; a device that is still to be taken away on the server is taken away now.
+        _ = Task.Run(() => ShareThisPc.ResumeAsync());
+        _ = Task.Run(() => UnattendedAccess.ResumeAsync());
         _ = ConnectFromLauncherAsync();
 
         var startHidden = args.Contains(TrayArgument) || args.Contains(AutostartService.StartupArgument);
@@ -214,6 +218,11 @@ public partial class App : Application
 
         Step("cloud sync", CloudSyncService.Stop);
         Step("sessions", Sessions.SessionHub.CloseAll);
+        Step("sharing", () =>
+        {
+            ShareThisPc.StopForExit();
+            Sharing.ShareCoordinator.Uninstall();
+        });
         Step("tray icon", () => _trayIcon?.Dispose());
         if (_mainWindow is not null)
         {
