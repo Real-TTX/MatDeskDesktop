@@ -123,6 +123,8 @@ public sealed partial class SessionView
             _backend?.SecureAttention();
             _surface.Focus();
         }, compact: true);
+        Button? shareButton = null;
+        shareButton = BarButton("sliders", "Austausch: Zwischenablage, Ton, Dateien", () => (_share.Flyout as FlyoutBase)?.ShowAt(shareButton!), compact: true);
         var minimize = BarButton("minus", "Minimieren", () => MinimizeRequested?.Invoke(this, EventArgs.Empty), compact: true);
         var leave = BarButton("zoom-out", "Vollbild beenden", ToggleFullScreen);
         var disconnect = BarButton("power", "Trennen", () => Stop("Getrennt."));
@@ -133,7 +135,7 @@ public sealed partial class SessionView
         {
             Orientation = Orientation.Horizontal,
             Spacing = 10,
-            Children = { _pin, dot, title, route, _fullSpark, _fullStatus, separator, secureAttention, minimize, leave, disconnect },
+            Children = { _pin, dot, title, route, _fullSpark, _fullStatus, separator, shareButton, secureAttention, minimize, leave, disconnect },
         };
         _fullBar.Padding = new Thickness(8, 6, 8, 6);
         _fullBar.Margin = new Thickness(12, 10, 12, 0);

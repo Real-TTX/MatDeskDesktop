@@ -11,10 +11,9 @@ handshake and the nine steps, is `docs/thixdesk-plan.md` in Real-TTX/Matgate). T
 default); ThixDesk finds out what it is by `GET /app/api/desk/info` and refuses one without `api >= 1`. UI language German; code, comments and
 identifiers English. Accent `#9333EA`, ThixCloud app id `desk`, picture format of v1 `tiles`.
 
-**State (step 6 of the plan):** the scaffold and the **viewer** are built - servers, sign-in, the waiting sessions, invitations (QuickDesk
+**State (step 6 and 9.2 / 9.5 of the plan):** the scaffold and the **viewer** are built - servers, sign-in, the waiting sessions, invitations (QuickDesk
 links, "Herunterladen" into the Downloads folder), the session (password, question at the other computer, picture, mouse, keys) - and **QuickDesk**
-(`src/QuickDesk`, see below). **Not yet:** "Diesen PC freigeben" (the left column of the start page is a note; step 9), the history list, H.264,
-clipboard and sound (steps 9.x).
+(`src/QuickDesk`, see below) - and **clipboard, sound and files in a session** (step 9.2 / 9.5, see "Austausch" below). **Not yet:** "Diesen PC freigeben" (the left column of the start page is a note; step 9), the history list, H.264.
 
 **QuickDesk** is the program without installation for the supported person: one window (the server's ADDRESS large - host and port, punycode for letters of other scripts, no path -, under it small "nennt sich ..." with what the
 server or the file name calls itself, cleaned by `QuickDeskName.CleanDisplayName`: 60 characters, no control or formatting characters; ID, password, status; a typed address is
@@ -25,6 +24,15 @@ service or administrator rights. One signed file serves every server: the server
 `QuickDesk_<code>.app`), the code is base64url of `{"v":1,"u":"<server>","i":"<invitation>"}` and QuickDesk reads it from its own file name (`QuickDeskName`
 in ThixDesk.Core, **compiled into QuickDesk as a link** - it has no dependencies, the rest of ThixDesk.Core would bring Mat.Remote's 20 MB along). The host is
 `DeskHost` of `Mat.Agent` (Matgate submodule); `QuickDeskHost` turns it into the state the window shows.
+
+**Austausch (clipboard, sound, files; step 9.2 / 9.5):** in the session bar the button "Austausch" opens three switches per session (start values: Einstellungen › Sitzungen - `SessionClipboard`
+on, `SessionSound` off, `SessionFiles` on) and "Datei senden ..." (a file can also be dropped on the picture). What the session may do is what the HOST allows (`screen.desk.features` = `DeskSessionFeatures`, sent when the picture opens
+and whenever the person at the host switches something) AND the server carries (`/app/api/desk/info` `features`, asked while the socket opens): `DeskScreen.Capabilities`; a switch that is not allowed is off and says why, an older host that never says
+shows none. **Clipboard:** text (`screen.clip.set` / `screen.clip`) and pictures (PNG; `screen.clip.begin/chunk/end` with `kind: image`) both ways, synced when the picture gets the focus, the window comes to the front or the switch goes on
+(`SessionView.Share`; the fingerprint keeps both sides from echoing); files of the host's clipboard are not offered. **Sound:** `screen.audio {on, codec: "pcm"}` as a JSON boolean, 48 kHz stereo 16-bit PCM into `AudioPlayer` (waveOut / AudioQueue). **Files:**
+`DeskScreen.SendFilesAsync` = `screen.clip.begin { id, to: "downloads", files }`, 128 KB pieces, `screen.clip.end`; the host saves into ITS Downloads folder only (plain names, never over a file, all or nothing, internet zone mark on Windows) and answers
+`screen.file.done` (the names as saved) or `screen.file.failed` (`DeskFileRefusals`); no folders, one transfer at a time, a bar over the picture shows progress and "Abbrechen". The host side is `DeskGate` / `DeskPolicy` / `DeskFiles` in Mat.Agent
+(Matgate): QuickDesk shows every use (`QuickDeskNotices`: a line in the bar and in the window's list) and has the same three switches in its window and in the red bar (`QuickDeskShare`, `IQuickDeskHost.SetShare`).
 
 **ThixCloud (step 9.6):** the servers (without any sign-in) and the favourites go through the general sync (app `desk`, contract 1.24.0).
 
@@ -41,6 +49,8 @@ session view cut down to what the "tiles" picture needs.
   - `tests/ThixDesk.Tests` (no UI): `DeskTests` - the servers against a fake (`FakeDeskServer`: info, a server without `api >= 1`, PKCE sign-in, sessions,
     invitations, a signed-out device) and the screen socket with its handshake (`FakeDeskScreenServer` plays Matgate's `DeskRelay`: password wrong then right,
     no password, every refusal, giving up, the refusals of the socket, tiles, input, `screen.ended`); `PlatformTests` - setup, autostart, updates.
+  - `DeskTests.Share.cs`: the session's capabilities against the fake host (what the host allows, the server takes away, clipboard both ways, sound as PCM and as a JSON boolean, files in pieces / refused / cancelled / session ended);
+    `UiTests.Share.cs`: the switches of a session, the settings as start values, the transfer bar, the clipboard in the headless window.
   - `tests/ThixDesk.UiTests`: the UI headless (every page light/dark, the start page without a server / not signed in / with sessions and an invitation,
     the server form, **a whole session through the fake**: connecting, password dialog, "Warte auf Bestätigung am anderen PC …", picture, mouse, keys,
     Strg+Alt+Entf, status, "Getrennt"; "Abgelehnt"; tabs, undock/dock; the snapshot, the tray menu, key map, the copy of MatDesktop unchanged, no window
@@ -61,6 +71,7 @@ session view cut down to what the "tiles" picture needs.
     `QuickDesk.exe` and a `quickdesk.json` (version, `windows: { file, sha256, size }`) -> ThixDesk makes an invitation, loads the file (the name is read), starts it (`MATGATE_AGENT_SCREEN_TEST=1`:
     a generated picture), it appears in the waiting sessions, connect without an ID, "Ablehnen" -> "Abgelehnt", "Zulassen" -> picture; frame and bar (6 windows) during, 1 after. Nobody sits at the
     other computer, so `Press-Button.ps1` presses QuickDesk's buttons through UI Automation.
+  - In `DeskEndToEndTests` (test mode host, `THIXDESK_E2E_SEND_INPUT=1`) the host's capabilities, the sound wish and a file into the host's TEST Downloads folder (`%TEMP%Matgate AgentDownloads (Test)`) are checked too.
   Tests never touch real data, the Keychain, the registry or LaunchAgents (`TestData`; the Downloads folder is a test folder, `DeskClient.DownloadsFolderForTests`).
 - **Snapshots:** `dotnet run --project src/ThixDesk -- --snapshot docs/images` draws every window headless (light, dark, 1x) from `SampleData`
   (Core: two servers - a Matgate this computer is signed in to, a MatDesk it is not - and three waiting hosts, served by `SampleData.Server`, an HTTP
@@ -77,7 +88,7 @@ session view cut down to what the "tiles" picture needs.
 - **MatDesktop** (`src/ThixDesk/MatDesktop/`) is a COPY from MatDesign: never edit it here.
 - **Mat.Remote(.Contracts)** is Matgate's: change it in Matgate, push there, then move the submodule (`cd external/Matgate && git fetch && git checkout <commit>`;
   commit the new pointer here). ThixDesk uses `Mat.Remote.Contracts/Desk/` (the Desk-API types, `ScreenTiles`) and the screen interfaces of `Mat.Remote`
-  (`IScreenBackend`, `IScreenHost`, `IScreenMeter`, `FrameReader`) so that the session view stays the one of ThixGate. Submodule now: Matgate main from 49a96e0 (QuickDesk uses `agent/Mat.Agent` of it, `DeskHost`; Directory.Build.props silences two warnings of that project that Matgate's own build shows).
+  (`IScreenBackend`, `IScreenHost`, `IScreenMeter`, `FrameReader`) so that the session view stays the one of ThixGate. Submodule now: Matgate branch `feature/desk-clipboard-files` (03dcf2f; **after its merge move it to the main commit**) - before that main from 49a96e0 (QuickDesk uses `agent/Mat.Agent` of it, `DeskHost`; Directory.Build.props silences two warnings of that project that Matgate's own build shows).
 - Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixDesk/Assets` (Playwright's headless
   shell, not Edge: every Edge start with a fresh profile counts as a failed Windows logon).
 - `THIXDESK_DATA_DIR=<folder>` runs an own instance with its own data.
@@ -88,7 +99,7 @@ session view cut down to what the "tiles" picture needs.
 ```
 external/Matgate        submodule: Matgate; ThixDesk uses Mat.Remote.Contracts/ (Desk-API v1 types, ScreenTiles) and the screen interfaces of Mat.Remote/
 src/ThixDesk.Core       (no UI) models, business layer (static classes), infrastructure
-  Models/               AppSettings (+ OpenSessionIn, Servers, DefaultServerId, Favorites, Cloud, Sync), DeskServerAccount (name, address, kind, version, quick mode,
+  Models/               AppSettings (+ OpenSessionIn, SessionClipboard/SessionSound/SessionFiles, Servers, DefaultServerId, Favorites, Cloud, Sync), DeskServerAccount (name, address, kind, version, quick mode,
                         user, device, protected token, UpdateDate), DeskFavorite (server, Desk-ID, name), CloudModels (CloudSettings, SyncBook with marks and
                         tombstones, SyncCollections servers/favorites), DeskTarget (server, Desk-ID, names), InstallerConfig, BusinessException
   Business/             CloudSyncService (sign-in to ThixCloud in the browser / with a password / from ThixLauncher's hand-over, one background loop: push -> pull ->
@@ -105,7 +116,7 @@ src/ThixDesk.Core       (no UI) models, business layer (static classes), infrast
                         back to 127.0.0.1), SettingsStore, TokenStore (DPAPI / Keychain, SecretKind.Server and .Cloud), CloudClient (the HTTP calls to ThixCloud on the copied contract), AtomicFile, Http (user agent), AppPaths,
                         AppInfo, AppClock, Log, ProblemReports
   Platform/             WindowActivation, Windows/ShellLink, Windows/EnvironmentChange
-src/QuickDesk            the program without installation (Avalonia; Business/ QuickDeskHost = DeskHost of Mat.Agent as a state, QuickDeskInfo = own name, typed address, the server's words;
+src/QuickDesk            the program without installation (Avalonia; Business/ QuickDeskHost = DeskHost of Mat.Agent as a state (+ Share, SetShare, Notice), QuickDeskNotices = what the support did in words, QuickDeskInfo = own name, typed address, the server's words;
                         Windows/ QuickDeskWindow, AccessDialog, SessionOverlay; SelfTest; Program --server/--invite/--name for tries). Links QuickDeskName.cs and MatDesktop/ from the other projects.
 src/ThixDesk            (Avalonia app)
   App / Program         start-up, setup mode, single instance, tray; the end closes the sessions
@@ -117,7 +128,8 @@ src/ThixDesk            (Avalonia app)
   Sessions/             SessionView (IScreenHost: draws the tiles into a WriteableBitmap on demand, pointer, keys as scancodes - flags are JSON booleans
                         as Matgate's page sends them, the agent fails on numbers -, states as an overlay: Verbinde / Kennwort nötig / Warte auf Bestätigung
                         am anderen PC / Abgelehnt / Getrennt); partial .Status (status bar: chips, graph, details, numbers in the picture),
-                        .FullScreen (floating bar); SessionHub (tab or window, Abdocken/Andocken, one session per computer), SessionWindow, KeyMap,
+                        .FullScreen (floating bar), .Share (Austausch: clipboard, sound, files - switches, "Datei senden", drop, the transfer bar); AudioPlayer (PCM out: waveOut / AudioQueue);
+                        SessionHub (tab or window, Abdocken/Andocken, one session per computer), SessionWindow, KeyMap,
                         StatusGraph, NullScreenHost
   Controls/ Dialogs/ Setup/ Tray/  ActionBar, EditLayout (THE create/update page), FormFields, InfoBar, StatePill, IconLabel; ConfirmDialog, PromptDialog,
                         PasswordDialog, ProblemReportDialog; ThixDeskSetup (Windows); TrayIcon (the default server, "Anderen PC steuern …")

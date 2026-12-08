@@ -191,10 +191,26 @@ internal sealed class FakeDeskScreenServer : IDisposable
 
     public static async Task<(string Op, JsonObject Data)> Receive(WebSocket socket)
     {
-        var buffer = new byte[64 * 1024];
-        var result = await socket.ReceiveAsync(buffer, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
-        var (op, data, _) = DeskWire.Decode(buffer.AsMemory(0, result.Count));
+        var (op, data, _) = await ReceiveWithPayload(socket);
         return (op, data);
+    }
+
+    /// <summary>The next message with its bytes (a piece of a file is bigger than one read).</summary>
+    public static async Task<(string Op, JsonObject Data, byte[] Payload)> ReceiveWithPayload(WebSocket socket)
+    {
+        var buffer = new byte[64 * 1024];
+        using var message = new MemoryStream();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        ValueWebSocketReceiveResult result;
+        do
+        {
+            result = await socket.ReceiveAsync(buffer.AsMemory(), timeout.Token);
+            message.Write(buffer, 0, result.Count);
+        }
+        while (!result.EndOfMessage);
+
+        var (op, data, payload) = DeskWire.Decode(message.GetBuffer().AsMemory(0, (int)message.Length));
+        return (op, data, payload.ToArray());
     }
 
     public void Dispose()

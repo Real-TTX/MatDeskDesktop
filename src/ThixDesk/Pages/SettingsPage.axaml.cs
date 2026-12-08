@@ -54,6 +54,9 @@ public partial class SettingsPage : UserControl
         ConfirmCloseSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { ConfirmCloseSession = ConfirmCloseSwitch.IsChecked == true }));
         FullBarChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { FullScreenBar = FullBarChoice.SelectedIndex == 1 ? "always" : "edge" }));
         StatusSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { ShowSessionStatus = StatusSwitch.IsChecked == true }));
+        ClipboardSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SessionClipboard = ClipboardSwitch.IsChecked == true }));
+        SoundSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SessionSound = SoundSwitch.IsChecked == true }));
+        FilesSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SessionFiles = FilesSwitch.IsChecked == true }));
         SyncServersSwitch.IsCheckedChanged += (_, _) => Apply(() => CloudSyncService.SetParts(SyncServersSwitch.IsChecked == true, SyncFavoritesSwitch.IsChecked == true));
         SyncFavoritesSwitch.IsCheckedChanged += (_, _) => Apply(() => CloudSyncService.SetParts(SyncServersSwitch.IsChecked == true, SyncFavoritesSwitch.IsChecked == true));
         CheckUpdatesSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { CheckForUpdates = CheckUpdatesSwitch.IsChecked == true }));
@@ -120,6 +123,9 @@ public partial class SettingsPage : UserControl
             OpenInChoice.SelectedIndex = (int)settings.OpenSessionIn;
             ConfirmCloseSwitch.IsChecked = settings.ConfirmCloseSession;
             StatusSwitch.IsChecked = settings.ShowSessionStatus;
+            ClipboardSwitch.IsChecked = settings.SessionClipboard;
+            SoundSwitch.IsChecked = settings.SessionSound;
+            FilesSwitch.IsChecked = settings.SessionFiles;
             FullBarChoice.SelectedIndex = settings.FullScreenBar == "always" ? 1 : 0;
             SyncServersSwitch.IsChecked = settings.Cloud.SyncServers;
             SyncFavoritesSwitch.IsChecked = settings.Cloud.SyncFavorites;

@@ -12,8 +12,11 @@ namespace ThixDesk.Tests;
 /// </summary>
 internal sealed class TestData : IDisposable
 {
+    public static TestData Current { get; private set; } = null!;
+
     public TestData()
     {
+        Current = this;
         Folder = Path.Combine(Path.GetTempPath(), "thixdesk-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Folder);
         AppPaths.UseDirectoryForTests(Folder);

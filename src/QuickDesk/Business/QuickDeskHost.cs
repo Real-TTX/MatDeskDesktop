@@ -17,6 +17,15 @@ public interface IQuickDeskHost
     /// <summary>A new password: the one before opens nothing any more.</summary>
     void NewPassword();
 
+    /// <summary>What the person lets the support do besides looking and steering; changes (<see cref="SetShare"/>) raise <see cref="Changed"/>.</summary>
+    QuickDeskShare Share { get; }
+
+    /// <summary>Switches the clipboard, files or sound (null: unchanged) - also while somebody watches.</summary>
+    void SetShare(bool? clipboard = null, bool? files = null, bool? audio = null);
+
+    /// <summary>The support used the clipboard or the sound, or sent a file; raised on any thread.</summary>
+    event Action<DeskNotice>? Notice;
+
     void Stop();
 }
 
@@ -58,9 +67,17 @@ public sealed class QuickDeskHost : IQuickDeskHost
         };
         _host = new DeskHost(hostOptions);
         _host.Changed += OnHostChanged;
+        _host.Policy.Changed += () => Changed?.Invoke();
+        _host.Notice += notice => Notice?.Invoke(notice);
     }
 
     public event Action? Changed;
+
+    public event Action<DeskNotice>? Notice;
+
+    public QuickDeskShare Share => new(_host.Policy.Clipboard, _host.Policy.Files, _host.Policy.Audio);
+
+    public void SetShare(bool? clipboard = null, bool? files = null, bool? audio = null) => _host.Policy.Set(clipboard, files, audio);
 
     public QuickDeskState State
     {
@@ -91,7 +108,10 @@ public sealed class QuickDeskHost : IQuickDeskHost
                 _host.Password,
                 viewer,
                 QuickDeskInfo.ProblemText(_host.Problem, phase),
-                _target.Invite is not null);
+                _target.Invite is not null)
+            {
+                Share = Share,
+            };
         }
     }
 

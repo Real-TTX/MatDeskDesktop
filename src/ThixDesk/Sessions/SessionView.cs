@@ -91,7 +91,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         }.Use(Border.BackgroundProperty, "Mat.AccentSoft");
         ToolTip.SetTip(route, RouteText());
         var bar = new DockPanel { Margin = new Thickness(12, 7), LastChildFill = true };
-        bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
+        bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, BuildShare(), _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
         bar.Children.Add(Ui.Docked(new Border { Margin = new Thickness(0, 0, 12, 0), Child = _pill, VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
         bar.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true, Children = { title, route } });
 
@@ -102,7 +102,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _overlay.Child = new StackPanel { Spacing = 10, Children = { _overlayIcon, _overlayTitle, _overlayText } };
         _overlay.IsVisible = false;
         _surface.Background = Brushes.Black;
-        _surface.Child = new Panel { Children = { _image, _perf, _overlay, BuildFullBar() } };
+        _surface.Child = new Panel { Children = { _image, _perf, _overlay, _transferBar, BuildFullBar() } };
 
         var root = new DockPanel();
         _barHost = new Border { Child = bar, BorderThickness = new Thickness(0, 0, 0, 1) }.Use(Border.BackgroundProperty, "Mat.Surface").Use(Border.BorderBrushProperty, "Mat.Border");
@@ -139,10 +139,23 @@ public sealed partial class SessionView : UserControl, IScreenHost
         AddHandler(KeyDownEvent, (_, e) => Key(e, down: true), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, (_, e) => Key(e, down: false), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _surface.LostFocus += (_, _) => ReleaseAll();
-        DetachedFromVisualTree += (_, _) => SettingsService.Changed -= SettingsChanged;
-        AttachedToVisualTree += (_, _) =>
+        _surface.GotFocus += (_, _) => _ = SyncClipboardAsync();
+        DetachedFromVisualTree += (_, e) =>
+        {
+            SettingsService.Changed -= SettingsChanged;
+            if (e.Root is Window window)
+            {
+                window.Activated -= WindowActivated;
+            }
+        };
+        AttachedToVisualTree += (_, e) =>
         {
             SettingsService.Changed += SettingsChanged;
+            if (e.Root is Window window)
+            {
+                window.Activated += WindowActivated;
+            }
+
             ApplyOverlaySettings();
 
             // The first time it is shown the session starts; moving between a tab and a window only shows it elsewhere.
@@ -241,10 +254,12 @@ public sealed partial class SessionView : UserControl, IScreenHost
             {
                 AskPassword = AskPasswordAsync,
                 PhaseChanged = phase => Ui.Post(() => ShowPhase(phase)),
+                CapabilitiesChanged = capabilities => Ui.Post(() => ApplyCapabilities(capabilities)),
             });
             _backend = backend;
             await backend.ConnectAsync(token);
             _isConnected = true;
+            backend.SoundEnabled(_soundOn);
 
             // The first picture is whatever the other computer showed when it opened: drawn at once, not only after the next change.
             RequestDraw();
@@ -253,6 +268,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 ShowState("Verbunden", "check", Tone.Success, null);
                 StartStatus();
                 _surface.Focus();
+                ApplyCapabilities(backend.Capabilities);
             });
             var reason = await backend.RunAsync(token);
             Ui.Post(() => Ended(reason is { Length: > 0 } ? $"Die Sitzung wurde beendet: {reason}" : "Die Sitzung wurde beendet."));
@@ -314,6 +330,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
     {
         _isConnected = false;
         StopStatus();
+        EndShare();
         ShowState("Getrennt", "x-circle", Tone.Muted, "Getrennt", message, "x-circle");
         _reconnect.IsVisible = true;
     }
@@ -323,6 +340,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
     {
         _isConnected = false;
         StopStatus();
+        EndShare();
         var (word, title) = exception.Reason switch
         {
             DeskDeniedReasons.Declined => ("Abgelehnt", "Abgelehnt"),
@@ -372,7 +390,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _image.Opacity = title is null ? 1 : 0.35;
 
         // Strg+Alt+Entf and Vollbild only mean something while the picture runs (the bar has no room for more than the way back otherwise).
-        _secureAttention.IsVisible = _fullScreen.IsVisible = title is null;
+        _secureAttention.IsVisible = _fullScreen.IsVisible = _share.IsVisible = title is null;
     }
 
     private void ToggleFullScreen()
@@ -509,7 +527,11 @@ public sealed partial class SessionView : UserControl, IScreenHost
 
     void IScreenHost.Event(string op, JsonObject data, ReadOnlyMemory<byte> payload)
     {
-        // Nothing of the clipboard or the sound yet (docs/thixdesk-plan.md, step 9).
+        // What was copied on the other computer (SessionView.Share); nothing else needs an answer here.
+        if (op == "screen.clip")
+        {
+            RemoteClipboard(data, payload);
+        }
     }
 
     void IScreenHost.Status(string state, string? message)
@@ -524,9 +546,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
     Task<ScreenCredentials?> IScreenHost.AskAsync(string[] need, string userName, string domain, bool failed, CancellationToken cancellationToken) =>
         Task.FromResult<ScreenCredentials?>(null);
 
-    void IScreenHost.Audio(ReadOnlySpan<byte> pcm, int rate, int channels)
-    {
-    }
+    void IScreenHost.Audio(ReadOnlySpan<byte> pcm, int rate, int channels) => PlayAudio(pcm, rate, channels);
 
     (int Width, int Height) IScreenHost.WantedSize() => (0, 0);
 

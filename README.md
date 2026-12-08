@@ -23,7 +23,8 @@ Konzept und Plan: [Matgate/docs/thixdesk-plan.md](https://github.com/Real-TTX/Ma
 - **Sitzung**: das Bild als Kacheln, Maus, Tastatur mit Scancodes, Strg+Alt+Entf, Vollbild mit schwebender Leiste, Statusleiste (Bilder/s, Latenz, Datenrate), als Tab oder eigenes Fenster.
 - **Favoriten**: „Merken“ neben dem Verbinden-Knopf behält einen Computer mit Name und Desk-ID; die Liste steht je Server auf der Startseite.
 - **ThixCloud** (Einstellungen › ThixCloud, App-ID `desk`): gleicht die **Server** (ohne Anmeldung) und die **Favoriten** zwischen allen Computern eines Kontos ab – nie ein Geräte-Token oder Kennwort. Anmelden im Browser oder mit Benutzername und Passwort, oder gleich bei der Installation durch ThixLauncher. Beides lässt sich einzeln abschalten.
-- **Noch nicht**: „Diesen PC freigeben“ (Schritt 9 des Plans), H.264, Zwischenablage, Ton.
+- **Austausch** (Knopf „Austausch“ in der Leiste der Sitzung; Standardwerte unter Einstellungen › Sitzungen): **Zwischenablage** (Text und Bilder, in beide Richtungen), **Ton** des anderen PCs und **Dateien senden** („Datei senden …“ oder auf das Bild ziehen). Jeder Schalter gilt nur für die Sitzung und nur, solange der andere PC es erlaubt – er sagt es beim Öffnen und wenn seine Person etwas umschaltet; sonst steht der Schalter aus und nennt den Grund. Dateien landen **nur im Ordner Downloads** des anderen PCs (nie überschrieben, ganz oder gar nicht), und die Person dort sieht jede Datei, jeden Zugriff auf die Zwischenablage und den Ton – QuickDesk zeigt es in der roten Leiste und im Fenster und lässt alles einzeln abschalten.
+- **Noch nicht**: „Diesen PC freigeben“ (Schritt 9 des Plans), H.264.
 
 
 ## QuickDesk

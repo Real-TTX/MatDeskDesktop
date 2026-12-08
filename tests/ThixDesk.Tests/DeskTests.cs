@@ -12,7 +12,7 @@ namespace ThixDesk.Tests;
 /// ThixDesk against a desk server (Desk-API v1) as a fake: finding a server (<c>/app/api/desk/info</c>), the sign-in in the browser with PKCE,
 /// the waiting sessions, the invitations, and the screen socket with its handshake - the fake plays Matgate's side.
 /// </summary>
-public sealed class DeskTests
+public sealed partial class DeskTests
 {
     private const string Server = "https://matgate.test";
 
@@ -577,9 +577,11 @@ public sealed class DeskTests
         {
         }
 
-        public void Event(string op, JsonObject data, ReadOnlyMemory<byte> payload = default)
-        {
-        }
+        public List<(string Op, JsonObject Data, byte[] Payload)> Events { get; } = [];
+
+        public List<(byte[] Pcm, int Rate, int Channels)> Played { get; } = [];
+
+        public void Event(string op, JsonObject data, ReadOnlyMemory<byte> payload = default) => Events.Add((op, data, payload.ToArray()));
 
         public void Status(string state, string? message = null)
         {
@@ -588,9 +590,7 @@ public sealed class DeskTests
         public Task<Matgate.Display.ScreenCredentials?> AskAsync(string[] need, string userName, string domain, bool failed, CancellationToken cancellationToken) =>
             Task.FromResult<Matgate.Display.ScreenCredentials?>(null);
 
-        public void Audio(ReadOnlySpan<byte> pcm, int rate, int channels)
-        {
-        }
+        public void Audio(ReadOnlySpan<byte> pcm, int rate, int channels) => Played.Add((pcm.ToArray(), rate, channels));
 
         public (int Width, int Height) WantedSize() => (0, 0);
 

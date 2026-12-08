@@ -47,6 +47,15 @@ public sealed record AppSettings
     /// <summary>The bar of a session in full screen: "edge" comes down at the top edge of the screen, "always" stays.</summary>
     public string FullScreenBar { get; init; } = "edge";
 
+    /// <summary>A new session shares the clipboard with the other computer (text and pictures, both ways) - if the other computer allows it. Switchable per session.</summary>
+    public bool SessionClipboard { get; init; } = true;
+
+    /// <summary>A new session plays the other computer's sound - if the other computer allows it. Off by default: nobody is startled by a sound from far away. Switchable per session.</summary>
+    public bool SessionSound { get; init; }
+
+    /// <summary>A new session may send files to the other computer (its Downloads folder) - if the other computer allows it. Switchable per session.</summary>
+    public bool SessionFiles { get; init; } = true;
+
     // ---- Servers ----
 
     /// <summary>The desk servers this computer knows (Matgate, MatDesk, MatRemote); the token of each is in the vault, not in here.</summary>

@@ -52,6 +52,9 @@ public sealed class DeskScreenCallbacks
 
     /// <summary>The session moved on (any thread).</summary>
     public Action<DeskPhase>? PhaseChanged { get; init; }
+
+    /// <summary>What the other computer allows besides the picture changed (any thread): it said so when the picture opened, or its person switched something.</summary>
+    public Action<DeskCapabilities>? CapabilitiesChanged { get; init; }
 }
 
 /// <summary>
@@ -66,6 +69,9 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
 {
     /// <summary>The largest message accepted: a whole 4096 x 2304 screen that did not compress at all.</summary>
     private const int MaxMessageBytes = 48 * 1024 * 1024;
+
+    /// <summary>One piece of a file on its way to the other computer.</summary>
+    private const int TransferPiece = 128 * 1024;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -88,6 +94,12 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
     private int _width;
     private int _height;
     private bool _askedBefore;
+    private DeskCapabilities _capabilities = DeskCapabilities.None;
+    private IReadOnlyList<string>? _serverFeatures;
+    private bool _soundWanted;
+    private bool _soundSent;
+    private readonly SemaphoreSlim _sendingFiles = new(1, 1);
+    private PendingTransfer? _transfer;
 
     private DeskScreen(Uri uri, string token, DeskTarget target, string session, IScreenHost host, DeskScreenCallbacks callbacks)
     {
@@ -123,11 +135,16 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
 
     public string Name => _target.Title;
 
-    public bool ClipImages => false;
+    /// <summary>What the other computer allows besides the picture - and the server carries: clipboard, sound, files. None until the other computer says.</summary>
+    public DeskCapabilities Capabilities => _capabilities;
 
+    /// <summary>Pictures go through the clipboard (as PNG) when the clipboard is allowed.</summary>
+    public bool ClipImages => _capabilities.Clipboard;
+
+    /// <summary>Files on the other computer's clipboard are never offered (the desk wire cannot read them); files go the other way, see <see cref="SendFilesAsync"/>.</summary>
     public bool ClipFiles => false;
 
-    public bool Sound => false;
+    public bool Sound => _capabilities.Audio;
 
     public int ColorDepth => 0;
 
@@ -136,6 +153,9 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
     public async Task ConnectAsync(CancellationToken cancellationToken)
     {
         SetPhase(DeskPhase.Connecting);
+
+        // Asked while the socket is being opened.
+        var features = ServerFeaturesAsync(cancellationToken);
         try
         {
             _socket = await ServerSocket.ConnectAsync(_uri, _token, cancellationToken);
@@ -150,6 +170,7 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
             throw new BusinessException(RefusalText(exception.Status));
         }
 
+        _serverFeatures = await features;
         _reading = Task.Run(ReadAsync, CancellationToken.None);
         SetPhase(DeskPhase.Greeting);
         await SendAsync(DeskOps.Hello, ToData(new DeskHello(_session)));
@@ -190,20 +211,180 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         // The "tiles" picture is the other computer's screen as it is.
     }
 
+    /// <summary>
+    /// The clipboard of this computer to the other one: <c>screen.clip.set</c> (text) or a picture as <c>screen.clip.begin / chunk / end</c>
+    /// (<c>kind: image</c>, PNG). Only when the other computer allows the clipboard - it drops it otherwise anyway.
+    /// </summary>
     public void Clip(string op, JsonObject data, ReadOnlyMemory<byte> payload)
     {
-        // The clipboard of a desk session comes with a later version of ThixDesk (docs/thixdesk-plan.md, step 9).
+        if (_capabilities.Clipboard)
+        {
+            Post(op, data, payload);
+        }
     }
 
     public Task<ClipPiece> ClipReadAsync(string token, int index, long offset, CancellationToken cancellationToken) =>
-        Task.FromException<ClipPiece>(new ScreenException("Die Zwischenablage gibt es in Desk-Sitzungen noch nicht."));
+        Task.FromException<ClipPiece>(new ScreenException("Dateien aus der Zwischenablage des anderen PCs gibt es in Desk-Sitzungen nicht."));
 
     public void SecureAttention() => Post("screen.sas", []);
 
+    /// <summary>
+    /// The other computer's sound (16-bit PCM, 48 kHz stereo) on or off. It is only asked for when the other computer allows sound; when it
+    /// allows it later (or again), a wish that was made before is sent then.
+    /// </summary>
     public void SoundEnabled(bool on)
     {
-        // Sound comes with a later version of ThixDesk (docs/thixdesk-plan.md, step 9).
+        _soundWanted = on;
+        SendSoundWish();
     }
+
+    private void SendSoundWish()
+    {
+        var wanted = _soundWanted && _capabilities.Audio;
+        if (wanted == _soundSent)
+        {
+            return;
+        }
+
+        _soundSent = wanted;
+        Post("screen.audio", new JsonObject { ["on"] = wanted, ["codec"] = "pcm" });
+    }
+
+    /// <summary>
+    /// Sends files to the Downloads folder of the other computer: <c>screen.clip.begin</c> with <c>to: downloads</c>, the pieces, <c>screen.clip.end</c>.
+    /// The other computer saves them under plain names (never over a file that is there) and says so; its person sees every one. Returns the
+    /// names as they were saved. One transfer at a time; folders are not sent. Throws <see cref="BusinessException"/> with what to tell the user.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> SendFilesAsync(IReadOnlyList<string> paths, IProgress<DeskTransferProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var capabilities = _capabilities;
+        if (!capabilities.Files)
+        {
+            throw new BusinessException("Dieser PC nimmt keine Dateien an.");
+        }
+
+        if (paths.Count == 0)
+        {
+            return [];
+        }
+
+        if (paths.Count > capabilities.MaxFiles)
+        {
+            throw new BusinessException($"Es lassen sich höchstens {capabilities.MaxFiles} Dateien auf einmal senden.");
+        }
+
+        var files = new List<FileInfo>();
+        foreach (var path in paths)
+        {
+            if (Directory.Exists(path))
+            {
+                throw new BusinessException($"„{Path.GetFileName(path.TrimEnd('/', '\\'))}“ ist ein Ordner – Ordner lassen sich nicht senden (bitte Dateien wählen oder den Ordner packen).");
+            }
+
+            var file = new FileInfo(path);
+            if (!file.Exists)
+            {
+                throw new BusinessException($"„{file.Name}“ gibt es nicht mehr.");
+            }
+
+            if (file.Length > capabilities.MaxFileBytes)
+            {
+                throw new BusinessException($"„{file.Name}“ ist zu groß (höchstens {FormatSize(capabilities.MaxFileBytes)} je Datei).");
+            }
+
+            files.Add(file);
+        }
+
+        if (!_sendingFiles.Wait(0, CancellationToken.None))
+        {
+            throw new BusinessException("Es läuft schon eine Übertragung – bitte warten, bis sie fertig ist.");
+        }
+
+        var transfer = new PendingTransfer(Guid.NewGuid().ToString("N"), files.Count);
+        _transfer = transfer;
+        try
+        {
+            await SendAsync("screen.clip.begin", new JsonObject
+            {
+                ["id"] = transfer.Id,
+                ["to"] = DeskSessionOps.ToDownloads,
+                ["files"] = new JsonArray([.. files.Select(file => (JsonNode)new JsonObject { ["name"] = file.Name, ["size"] = file.Length })]),
+            });
+            for (var index = 0; index < files.Count; index++)
+            {
+                await SendFileAsync(transfer, index, files[index], progress, cancellationToken);
+            }
+
+            await SendAsync("screen.clip.end", new JsonObject { ["id"] = transfer.Id });
+            transfer.EndSent = true;
+            return await transfer.Done.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            throw new BusinessException("Der andere PC hat den Empfang nicht bestätigt.");
+        }
+        finally
+        {
+            // Whatever stopped the transfer, the other computer drops what is incomplete (it holds hidden parts only) - and it is told now.
+            if (!transfer.EndSent && !transfer.Done.Task.IsCompleted)
+            {
+                await SendAsync("screen.clip.end", new JsonObject { ["id"] = transfer.Id });
+            }
+
+            if (ReferenceEquals(_transfer, transfer))
+            {
+                _transfer = null;
+            }
+
+            _sendingFiles.Release();
+        }
+    }
+
+    private async Task SendFileAsync(PendingTransfer transfer, int index, FileInfo file, IProgress<DeskTransferProgress>? progress, CancellationToken cancellationToken)
+    {
+        var total = file.Length;
+        await using var input = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024, useAsync: true);
+        var buffer = new byte[TransferPiece];
+        long sent = 0;
+        progress?.Report(new DeskTransferProgress(index, transfer.FileCount, file.Name, 0, total));
+        while (sent < total)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_ended.Task.IsCompleted && !transfer.Done.Task.IsCompleted)
+            {
+                throw new BusinessException("Die Sitzung ist beendet – die Dateien sind nicht angekommen.");
+            }
+
+            if (transfer.Done.Task.IsCompleted)
+            {
+                // The other computer said no (or yes) already: nothing more to send.
+                await transfer.Done.Task;
+                return;
+            }
+
+            var read = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, total - sent)), cancellationToken);
+            if (read == 0)
+            {
+                throw new BusinessException($"„{file.Name}“ hat sich beim Senden verändert.");
+            }
+
+            await SendAsync("screen.clip.chunk", new JsonObject { ["id"] = transfer.Id, ["index"] = index, ["offset"] = sent }, buffer.AsMemory(0, read));
+            sent += read;
+            progress?.Report(new DeskTransferProgress(index, transfer.FileCount, file.Name, sent, total));
+        }
+    }
+
+    /// <summary>What a refusal of the other computer means for the user (the reasons of <see cref="DeskFileRefusals"/>).</summary>
+    public static string FileRefusalText(string? reason, string? message) => reason switch
+    {
+        DeskFileRefusals.Off => "Der andere PC nimmt gerade keine Dateien an – dort ist es abgeschaltet.",
+        DeskFileRefusals.TooLarge => "Eine Datei ist für den anderen PC zu groß.",
+        DeskFileRefusals.TooMany => "Das sind für den anderen PC zu viele Dateien auf einmal.",
+        DeskFileRefusals.Failed => "Der andere PC konnte die Datei nicht speichern" + (message is { Length: > 0 } ? $" ({message})." : "."),
+        _ => "Der andere PC hat die Datei nicht angenommen" + (message is { Length: > 0 } ? $" ({message})." : "."),
+    };
+
+    private static string FormatSize(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.#} GB" : $"{bytes / (double)(1L << 20):0.#} MB";
 
     public async ValueTask DisposeAsync()
     {
@@ -279,6 +460,7 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         }
 
     ended:
+        _transfer?.Done.TrySetException(new BusinessException($"Die Sitzung ist beendet – die Dateien sind nicht angekommen."));
         _ready.TrySetException(new ScreenException(reason ?? $"„{_target.ServerName}“ hat die Sitzung beendet."));
         _ended.TrySetResult(reason);
     }
@@ -338,6 +520,24 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
             case "screen.status":
                 _host.Status(Text(data, "state") ?? "", Text(data, "message"));
                 break;
+            case DeskSessionOps.Features:
+                ApplyFeatures(data);
+                break;
+            case "screen.clip" when _capabilities.Clipboard:
+            case "screen.clip.done" when _capabilities.Clipboard:
+                _host.Event(op, data, payload);
+                break;
+            case "screen.audio" when _soundSent && _capabilities.Audio:
+                if (Text(data, "codec") is null or "pcm")
+                {
+                    _host.Audio(payload.Span, SoundRate, SoundChannels);
+                }
+
+                break;
+            case DeskSessionOps.FileDone:
+            case DeskSessionOps.FileFailed:
+                FinishTransfer(op, data);
+                break;
         }
     }
 
@@ -373,6 +573,103 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         {
             _ready.TrySetCanceled();
         }
+    }
+
+    // ---- what the other computer allows besides the picture ----
+
+    /// <summary>The sound of the other computer on the wire: 16-bit PCM, 48 kHz, stereo (Mat.Agent's streamer).</summary>
+    private const int SoundRate = 48000;
+    private const int SoundChannels = 2;
+
+    // What the server says it carries (/app/api/desk/info). A server that cannot be asked, or lists nothing, is believed to carry it: the other
+    // computer's own word (desk.features) is what counts, the server only takes things away.
+    private async Task<IReadOnlyList<string>?> ServerFeaturesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var account = DeskServers.Find(_target.ServerId);
+            if (account is null)
+            {
+                return null;
+            }
+
+            var check = await DeskServers.CheckAsync(account.ServerUrl, cancellationToken);
+            return check.Info?.Features is { Count: > 0 } features ? features : null;
+        }
+        catch (Exception exception) when (exception is BusinessException or HttpRequestException)
+        {
+            return null;
+        }
+    }
+
+    private bool ServerCarries(string feature) => _serverFeatures is null || _serverFeatures.Contains(feature);
+
+    // The other computer says what it allows (when the picture opens, and whenever its person switches something).
+    private void ApplyFeatures(JsonObject data)
+    {
+        DeskSessionFeatures? features;
+        try
+        {
+            features = data.Deserialize<DeskSessionFeatures>(DeskApi.Json);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        if (features is null)
+        {
+            return;
+        }
+
+        var capabilities = new DeskCapabilities(
+            features.Clipboard && ServerCarries(DeskApi.FeatureClipboard),
+            features.Files && ServerCarries(DeskApi.FeatureFiles),
+            features.Audio && ServerCarries(DeskApi.FeatureAudio),
+            Math.Max(0, features.MaxFileBytes),
+            Math.Max(0, features.MaxFiles));
+        if (capabilities == _capabilities)
+        {
+            return;
+        }
+
+        _capabilities = capabilities;
+        if (!capabilities.Audio)
+        {
+            // The other computer stopped the sound (or never had it): what was asked for is over; the wish stays for when it is allowed again.
+            _soundSent = false;
+        }
+
+        _callbacks.CapabilitiesChanged?.Invoke(capabilities);
+        SendSoundWish();
+    }
+
+    private void FinishTransfer(string op, JsonObject data)
+    {
+        if (_transfer is not { } transfer || Text(data, "id") != transfer.Id)
+        {
+            return;
+        }
+
+        if (op == DeskSessionOps.FileDone)
+        {
+            var names = data["files"] is JsonArray files ? files.OfType<JsonObject>().Select(file => Text(file, "name") ?? "").Where(name => name.Length > 0).ToList() : [];
+            transfer.Done.TrySetResult(names);
+            return;
+        }
+
+        transfer.Done.TrySetException(new BusinessException(FileRefusalText(Text(data, "reason"), Text(data, "message"))));
+    }
+
+    private sealed class PendingTransfer(string id, int fileCount)
+    {
+        public string Id { get; } = id;
+
+        public int FileCount { get; } = fileCount;
+
+        public bool EndSent { get; set; }
+
+        public TaskCompletionSource<IReadOnlyList<string>> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     private void SetPhase(DeskPhase phase)
@@ -436,16 +733,16 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         _height = height;
     }
 
-    private void Post(string op, JsonObject data) => _ = SendAsync(op, data);
+    private void Post(string op, JsonObject data, ReadOnlyMemory<byte> payload = default) => _ = SendAsync(op, data, payload);
 
-    private async Task SendAsync(string op, JsonObject data)
+    private async Task SendAsync(string op, JsonObject data, ReadOnlyMemory<byte> payload = default)
     {
         if (_socket is not { State: WebSocketState.Open } socket)
         {
             return;
         }
 
-        var message = DeskWire.Encode(op, data);
+        var message = DeskWire.Encode(op, data, payload.Span);
         try
         {
             await _sending.WaitAsync(_stop.Token);
@@ -523,6 +820,20 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
     private static string? Text(JsonObject data, string name) =>
         data[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 }
+
+/// <summary>
+/// What a session may do besides the picture: what the other computer allows (it said so) and the server carries. <c>Clipboard</c>: text and pictures
+/// both ways; <c>Files</c>: this computer may send files to the Downloads folder of the other one (at most <c>MaxFiles</c>, <c>MaxFileBytes</c> each);
+/// <c>Audio</c>: the other computer's sound.
+/// </summary>
+public sealed record DeskCapabilities(bool Clipboard, bool Files, bool Audio, long MaxFileBytes, int MaxFiles)
+{
+    /// <summary>Nothing - until the other computer says.</summary>
+    public static readonly DeskCapabilities None = new(false, false, false, 0, 0);
+}
+
+/// <summary>How far a transfer of files is: the file (<c>Index</c> of <c>Count</c>) and its bytes.</summary>
+public sealed record DeskTransferProgress(int Index, int Count, string Name, long Sent, long Total);
 
 /// <summary>The screen wire of the server (Matgate's AgentWire): a 4-byte header length, a JSON header (kind, op, data), the payload.</summary>
 internal static class DeskWire
