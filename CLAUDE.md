@@ -11,10 +11,21 @@ handshake and the nine steps, is `docs/thixdesk-plan.md` in Real-TTX/Matgate). T
 default); ThixDesk finds out what it is by `GET /app/api/desk/info` and refuses one without `api >= 1`. UI language German; code, comments and
 identifiers English. Accent `#9333EA`, ThixCloud app id `desk`, picture format of v1 `tiles`.
 
-**State (step 5 of the plan):** the scaffold and the **viewer** are built - servers, sign-in, the waiting sessions, invitations (QuickDesk
-links), the session (password, question at the other computer, picture, mouse, keys). **Not yet:** "Diesen PC freigeben" (the left column of the
-start page is a note; steps 6 and 9), QuickDesk itself (step 6; the server hands out the file from then on), the history list, H.264, clipboard and
-sound.
+**State (step 6 of the plan):** the scaffold and the **viewer** are built - servers, sign-in, the waiting sessions, invitations (QuickDesk
+links, "Herunterladen" into the Downloads folder), the session (password, question at the other computer, picture, mouse, keys) - and **QuickDesk**
+(`src/QuickDesk`, see below). **Not yet:** "Diesen PC freigeben" (the left column of the start page is a note; step 9), the history list, H.264,
+clipboard and sound (steps 9.x).
+
+**QuickDesk** is the program without installation for the supported person: one window (the server's ADDRESS large - host and port, punycode for letters of other scripts, no path -, under it small "nennt sich ..." with what the
+server or the file name calls itself, cleaned by `QuickDeskName.CleanDisplayName`: 60 characters, no control or formatting characters; ID, password, status; a typed address is
+checked against `/app/api/desk/info` first and "Andere Adresse" goes back), the question before EVERY access (`AccessDialog`: always on top, default "Ablehnen"), a red frame + bar while
+somebody watches (`SessionOverlay`: four thin windows per screen and the bar, so nothing has to be click-through; they refuse to be closed by the one who watches), "Beenden"/closing ends the whole program (the
+single file's unpacked libraries in `%TEMP%\.net\<name>` are removed by `ExtractFolder`: a hidden `cmd` after the exit, the folders of earlier runs at the next start). No installation, registry, autostart,
+service or administrator rights. One signed file serves every server: the server hands it out RENAMED (`QuickDesk_<code>.exe`; macOS a zip with
+`QuickDesk_<code>.app`), the code is base64url of `{"v":1,"u":"<server>","i":"<invitation>"}` and QuickDesk reads it from its own file name (`QuickDeskName`
+in ThixDesk.Core, **compiled into QuickDesk as a link** - it has no dependencies, the rest of ThixDesk.Core would bring Mat.Remote's 20 MB along). The host is
+`DeskHost` of `Mat.Agent` (Matgate submodule); `QuickDeskHost` turns it into the state the window shows.
+
 **ThixCloud (step 9.6):** the servers (without any sign-in) and the favourites go through the general sync (app `desk`, contract 1.24.0).
 
 Stack: **.NET 10**, C#, **Avalonia 11.3** with **MatDesktop** (the desktop toolkit of MatDesign, a COPY in `src/ThixDesk/MatDesktop/`), xUnit
@@ -34,6 +45,10 @@ session view cut down to what the "tiles" picture needs.
     the server form, **a whole session through the fake**: connecting, password dialog, "Warte auf Bestätigung am anderen PC …", picture, mouse, keys,
     Strg+Alt+Entf, status, "Getrennt"; "Abgelehnt"; tabs, undock/dock; the snapshot, the tray menu, key map, the copy of MatDesktop unchanged, no window
     writes a colour of its own; `THIXDESK_SCREENSHOTS=<folder>` keeps screenshots).
+  - `tests/QuickDesk.Tests`: `QuickDeskHostTests` (the host against a Kestrel fake server with the handshake: registration with the invitation, the question,
+    yes, no, invitation without password but with the question, a wrong password never reaches the person, the server's refusals in words, unreachable), `QuickDeskWindowTests`
+    (the window in light/dark, the address that is typed, the question, the frame and the bar, "Beenden", no colour of its own). Own project: QuickDesk carries its own copy of
+    MatDesktop's types (linked files), which must not meet ThixDesk's in one assembly.
   - `DeskEndToEndTests` (opt-in): a real Matgate and a real host. Matgate native, no Docker: `dotnet build external/Matgate/Matgate`, then
     `MATGATE_DATA_DIR=<folder> MATGATE_ADMIN_USER=admin@example.com MATGATE_ADMIN_PASSWORD=Start12345 ASPNETCORE_URLS=http://127.0.0.1:18300 dotnet external/Matgate/Matgate/bin/Debug/net10.0/Matgate.dll`;
     the host - **with `MATGATE_AGENT_SCREEN_TEST=1`, otherwise it shows the REAL screen of this computer and takes the mouse and keys**:
@@ -42,19 +57,27 @@ session view cut down to what the "tiles" picture needs.
     is the declining one). Then `THIXDESK_E2E_DESK=http://127.0.0.1:18300 THIXDESK_E2E_DESK_USER=… THIXDESK_E2E_DESK_PASSWORD=… THIXDESK_E2E_HOST_ID=…
     THIXDESK_E2E_HOST_PASSWORD=…` (+ `THIXDESK_E2E_DECLINE_ID/_PASSWORD`; `THIXDESK_E2E_SEND_INPUT=1` sends mouse and keys, only with the host in test mode: its picture is then a generated one and input
     is only reported). Without test mode the screen is the real one - **never publish such a screenshot**.
-  Tests never touch real data, the Keychain, the registry or LaunchAgents (`TestData`).
+  - `DeskEndToEndTests.QuickDesk.cs` (opt-in, Windows, **THIXDESK_E2E_QUICKDESK=1** besides the variables above): a real Matgate whose `MATGATE_QUICKDESK_URL` is a folder with the published
+    `QuickDesk.exe` and a `quickdesk.json` (version, `windows: { file, sha256, size }`) -> ThixDesk makes an invitation, loads the file (the name is read), starts it (`MATGATE_AGENT_SCREEN_TEST=1`:
+    a generated picture), it appears in the waiting sessions, connect without an ID, "Ablehnen" -> "Abgelehnt", "Zulassen" -> picture; frame and bar (6 windows) during, 1 after. Nobody sits at the
+    other computer, so `Press-Button.ps1` presses QuickDesk's buttons through UI Automation.
+  Tests never touch real data, the Keychain, the registry or LaunchAgents (`TestData`; the Downloads folder is a test folder, `DeskClient.DownloadsFolderForTests`).
 - **Snapshots:** `dotnet run --project src/ThixDesk -- --snapshot docs/images` draws every window headless (light, dark, 1x) from `SampleData`
   (Core: two servers - a Matgate this computer is signed in to, a MatDesk it is not - and three waiting hosts, served by `SampleData.Server`, an HTTP
   stand-in) with pinned clock 12.11.2026 14:32, version 1.0.0, computer ANNA-PC. A new page: add it to `Snapshot.cs` (and `FileNames`).
+- `ThixDesk.exe --self-test <report>` checks the published (trimmed) program; CI runs it after every Windows publish. `QuickDesk.exe --self-test <report>` does the same for QuickDesk (the
+  name of the file, the JSON of the Desk-API, Mat.Agent's host against a stand-in server on this computer, the windows) and prints `own name: <server> <invitation>` - CI runs it on the program as it
+  is (`own name: none`) and renamed with " (1)" behind the name.
+- `dotnet publish src/QuickDesk/QuickDesk.csproj -c Release -r win-x64 -o <folder>`: one trimmed file of about 50 MB (WinForms for Mat.Agent's clipboard is most of it). For a try against a local Matgate:
+  `QuickDesk.exe --server http://127.0.0.1:18300 --invite <code> --name Support` (with `MATGATE_AGENT_SCREEN_TEST=1` it shows a generated picture, not this computer's screen).
 - **MatCloud contract:** `src/ThixDesk.Core/MatCloud/` is a COPY (never edit): `node <MatCloud>/tools/contract-copy.js src/ThixDesk.Core` (version in `matcloud.version`, held by a UI test).
   `SyncTests` run two computers (two data folders) against `FakeCloud` (MatCloud in memory): servers and favourites shared, never a sign-in; the newer change wins; deleted
   server takes its favourites; the same address on two computers (two ids) - favourites travel with their server address and show on both; parts switched off;
   ThixLauncher's hand-over; `DisableCloud`, `DisableServers` and `LockConfiguration` (the sync pauses).
-- `ThixDesk.exe --self-test <report>` checks the published (trimmed) program; CI runs it after every Windows publish.
 - **MatDesktop** (`src/ThixDesk/MatDesktop/`) is a COPY from MatDesign: never edit it here.
 - **Mat.Remote(.Contracts)** is Matgate's: change it in Matgate, push there, then move the submodule (`cd external/Matgate && git fetch && git checkout <commit>`;
   commit the new pointer here). ThixDesk uses `Mat.Remote.Contracts/Desk/` (the Desk-API types, `ScreenTiles`) and the screen interfaces of `Mat.Remote`
-  (`IScreenBackend`, `IScreenHost`, `IScreenMeter`, `FrameReader`) so that the session view stays the one of ThixGate. Submodule now: Matgate main from 49a96e0.
+  (`IScreenBackend`, `IScreenHost`, `IScreenMeter`, `FrameReader`) so that the session view stays the one of ThixGate. Submodule now: Matgate main from 49a96e0 (QuickDesk uses `agent/Mat.Agent` of it, `DeskHost`; Directory.Build.props silences two warnings of that project that Matgate's own build shows).
 - Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixDesk/Assets` (Playwright's headless
   shell, not Edge: every Edge start with a fresh profile counts as a failed Windows logon).
 - `THIXDESK_DATA_DIR=<folder>` runs an own instance with its own data.
@@ -82,6 +105,8 @@ src/ThixDesk.Core       (no UI) models, business layer (static classes), infrast
                         back to 127.0.0.1), SettingsStore, TokenStore (DPAPI / Keychain, SecretKind.Server and .Cloud), CloudClient (the HTTP calls to ThixCloud on the copied contract), AtomicFile, Http (user agent), AppPaths,
                         AppInfo, AppClock, Log, ProblemReports
   Platform/             WindowActivation, Windows/ShellLink, Windows/EnvironmentChange
+src/QuickDesk            the program without installation (Avalonia; Business/ QuickDeskHost = DeskHost of Mat.Agent as a state, QuickDeskInfo = own name, typed address, the server's words;
+                        Windows/ QuickDeskWindow, AccessDialog, SessionOverlay; SelfTest; Program --server/--invite/--name for tries). Links QuickDeskName.cs and MatDesktop/ from the other projects.
 src/ThixDesk            (Avalonia app)
   App / Program         start-up, setup mode, single instance, tray; the end closes the sessions
   MainWindow            MatTitleBar (open sessions in the middle), MatNav (Start | Einstellungen; foot: the default server and the ThixCloud state, version = About;
@@ -97,7 +122,8 @@ src/ThixDesk            (Avalonia app)
   Controls/ Dialogs/ Setup/ Tray/  ActionBar, EditLayout (THE create/update page), FormFields, InfoBar, StatePill, IconLabel; ConfirmDialog, PromptDialog,
                         PasswordDialog, ProblemReportDialog; ThixDeskSetup (Windows); TrayIcon (the default server, "Anderen PC steuern …")
 tests/ThixDesk.Tests    core against the fakes (FakeDesk.cs is compiled into the UI tests too), platform
-tests/ThixDesk.UiTests  the UI headless, a session through the fake, the end-to-end test (opt-in)
+tests/ThixDesk.UiTests  the UI headless, a session through the fake, the end-to-end tests (opt-in; Press-Button.ps1 for QuickDesk's)
+tests/QuickDesk.Tests   QuickDesk: the host against a fake server, the windows headless
 ```
 
 ## Conventions
@@ -122,6 +148,12 @@ tests/ThixDesk.UiTests  the UI headless, a session through the fake, the end-to-
 - Branches: `main` = release, `dev` = nightly, features `feature/<name>` with a pull request against `dev`. **Commits are authored by Matthias Schmoldt only -
   no co-author trailers, no other names (also not in branch names), no "generated with" lines.**
 - `.github/workflows/desktop.yml` runs **only by hand (`workflow_dispatch`) or by a tag `v*`** (the repository is private): checkout with submodules;
-  Windows (`dotnet test`, publish win-x64 single file, self test, `ThixDeskSetup.exe`), macOS (test, publish osx-arm64/osx-x64, `scripts/package-macos.sh`), publish
-  (manifest `thixdesk-update.json`, rolling releases `release-channel` / `nightly-channel`; release also `v<version>`). `publish` needs only a green Windows job.
+  Windows (`dotnet test`, publish win-x64 single file, self test, `ThixDeskSetup.exe`; **QuickDesk**: publish win-x64, self test as it is and renamed, `QuickDesk.exe`), macOS (test, publish osx-arm64/osx-x64,
+  `scripts/package-macos.sh`; **QuickDesk**: `scripts/package-quickdesk-macos.sh` = `QuickDesk.app` in a zip, then the check of the plan: rename the .app, `codesign --verify --deep --strict`, `spctl -a -vv`,
+  start the renamed program), publish (manifest `thixdesk-update.json`, rolling releases `release-channel` / `nightly-channel`; release also `v<version>`; **`quickdesk-latest`** from the release channel only:
+  `QuickDesk.exe`, `QuickDesk-macOS-<arm64|x64>.zip`, `quickdesk.json` with version, sha256 and size per system - what Matgate and MatDesk hand out). `publish` needs only a green Windows job.
+  **Signing (OPEN):** ad hoc on the Mac (like Matgate's agent), nothing on Windows - there is no Authenticode or Developer ID certificate yet (`QUICKDESK_SIGN_IDENTITY` takes one on the Mac; then `spctl` must accept
+  the renamed app). Without them anybody can patch the published file and hand it on, and Gatekeeper/SmartScreen warn the customer: QuickDesk is not to go to real customers before this is done.
+  **Where servers load it from:** the repository is private, so the release step ALSO puts `quickdesk-latest` into the public `Real-TTX/Matgate` (the default feed of Matgate) - that needs the secret
+  `MATGATE_RELEASES_TOKEN` (fine-grained token, Contents read/write on Real-TTX/Matgate only); without it the step only warns. `MATGATE_QUICKDESK_URL` of a server points elsewhere.
   Run it on the feature branch to get the macOS build checked (nothing is published from a branch other than main, dev or a tag).

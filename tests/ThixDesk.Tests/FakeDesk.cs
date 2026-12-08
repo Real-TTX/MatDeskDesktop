@@ -42,6 +42,18 @@ internal sealed class FakeDeskServer : HttpMessageHandler
 
     public List<InviteRequest?> Invites { get; } = [];
 
+    /// <summary>When set, an invitation is refused with 400 and this error (the server's address cannot go into a QuickDesk file).</summary>
+    public string? InviteError { get; set; }
+
+    /// <summary>What was asked at /desk/quick/... (the path, then the Authorization header, in turn).</summary>
+    public List<string> Downloads { get; } = [];
+
+    public byte[] QuickDeskFile { get; set; } = [.. "MZ"u8.ToArray(), 1, 2, 3, 4];
+
+    public string QuickDeskFileName { get; set; } = "QuickDesk_eyJ2IjoxLCJ1IjoiaHR0cHM6Ly9tYXRnYXRlLnRlc3QiLCJpIjoiSzdRMiJ9.exe";
+
+    public HttpStatusCode QuickDeskStatus { get; set; } = HttpStatusCode.OK;
+
     public List<DeskSessionEntry> Sessions { get; set; } =
     [
         new("482915307", "MUELLER-PC", "windows", "quick", DateTimeOffset.UtcNow.AddMinutes(-2), "K7Q2", false),
@@ -80,6 +92,21 @@ internal sealed class FakeDeskServer : HttpMessageHandler
             return Json(new { token = Token, deviceId = DeviceId, user = new { userName = "anna", displayName = "Anna Schmidt" } });
         }
 
+        // The program of an invitation is open to whoever has the code (no token): renamed for the server, as Matgate does.
+        if (path.StartsWith("/desk/quick/", StringComparison.Ordinal))
+        {
+            Downloads.Add(path);
+            Downloads.Add("Authorization: " + request.Headers.Authorization);
+            if (QuickDeskStatus != HttpStatusCode.OK)
+            {
+                return new HttpResponseMessage(QuickDeskStatus);
+            }
+
+            var file = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(QuickDeskFile) };
+            file.Content.Headers.ContentDisposition = new System.Net.Http.Headers.ContentDispositionHeaderValue("attachment") { FileName = QuickDeskFileName };
+            return file;
+        }
+
         Authorizations.Add(request.Headers.Authorization?.ToString());
         if (request.Headers.Authorization?.Parameter != Token || !TokenValid)
         {
@@ -93,10 +120,16 @@ internal sealed class FakeDeskServer : HttpMessageHandler
             case DeskApi.InvitesPath:
                 var invite = await request.Content!.ReadFromJsonAsync<InviteRequest>(DeskApi.Json, cancellationToken);
                 Invites.Add(invite);
+                if (InviteError is not null)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = JsonContent.Create(new { error = InviteError }) };
+                }
+
                 return Json(new InviteResponse("K7Q2", invite?.Note, DateTimeOffset.UtcNow.AddDays(7), new Dictionary<string, string>
                 {
                     ["windows"] = "/desk/quick/K7Q2/windows",
                     ["macos"] = "/desk/quick/K7Q2/macos",
+                    ["macos-x64"] = "/desk/quick/K7Q2/macos-x64",
                 }));
             case "/app/api/logout":
                 LogoutCalls++;

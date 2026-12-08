@@ -241,7 +241,41 @@ public sealed partial class UiTests
         Assert.Contains("Einladung für Frau Müller", texts);
         Assert.Contains(SampleData.OfficeUrl + "/desk/quick/K7Q2/windows", texts);
         Assert.Contains(SampleData.OfficeUrl + "/desk/quick/K7Q2/macos", texts);
+        Assert.Contains(SampleData.OfficeUrl + "/desk/quick/K7Q2/macos-x64", texts);
         Save(window, "start-invite");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_invitation_card_loads_the_program_for_a_system_into_the_downloads_folder()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        DeskServers.HandlerForTests = () => new SampleData.Server();
+        var window = Open();
+        var page = window.StartPage;
+        WaitFor(() => page.Sessions.ItemCount == 3, window);
+        await page.MakeInviteAsync("Frau Müller");
+        Settle(window);
+
+        // Windows, Apple Silicon and Intel: each with its own button.
+        var buttons = page.InviteCard!.GetVisualDescendants().OfType<Button>()
+            .Select(button => Avalonia.Automation.AutomationProperties.GetName(button)).ToList();
+        Assert.Contains("QuickDesk für Windows herunterladen", buttons);
+        Assert.Contains("QuickDesk für macOS (Apple Silicon) herunterladen", buttons);
+        Assert.Contains("QuickDesk für macOS (Intel) herunterladen", buttons);
+
+        var windows = page.InviteCard!.GetVisualDescendants().OfType<Button>().First(button => Avalonia.Automation.AutomationProperties.GetName(button) == "QuickDesk für Windows herunterladen");
+        windows.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WaitFor(() => page.DownloadedFile is not null, window);
+
+        var name = Path.GetFileName(page.DownloadedFile!);
+        Assert.Equal(Path.Combine(DeskClient.DownloadsFolder, name), page.DownloadedFile);
+        Assert.True(File.Exists(page.DownloadedFile));
+        Assert.True(QuickDeskName.TryParse(name, out var parsed));
+        Assert.Equal(("matgate.example.com", "K7Q2"), (parsed!.Server.Host, parsed.Invite));
+        Assert.Contains("gespeichert", page.Message.Text);
+        Save(window, "start-invite-downloaded");
         window.Close();
     }
 

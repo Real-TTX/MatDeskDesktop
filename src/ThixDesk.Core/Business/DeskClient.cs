@@ -37,17 +37,116 @@ public static class DeskClient
         var answer = await CallAsync(account, token, async http =>
         {
             using var response = await http.PostAsJsonAsync(account.ServerUrl + DeskApi.InvitesPath, new InviteRequest(note is { Length: > 0 } ? note : null), DeskApi.Json, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.BadRequest)
+            {
+                throw new BusinessException(await InviteRefusalAsync(account, response, cancellationToken));
+            }
+
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadFromJsonAsync<InviteResponse>(DeskApi.Json, cancellationToken);
         }, cancellationToken);
         return answer ?? throw new BusinessException($"„{account.Name}“ hat keine Einladung geliefert.");
     }
 
-    /// <summary>The address a QuickDesk program for a system (<c>windows</c> or <c>macos</c>) is loaded from, as the server named it.</summary>
+    /// <summary>The server's reason for refusing an invitation, in words: its address cannot go into the name of a QuickDesk file.</summary>
+    private static async Task<string> InviteRefusalAsync(DeskServerAccount account, HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        string? error = null;
+        try
+        {
+            error = (await response.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(cancellationToken))?["error"]?.GetValue<string>();
+        }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or NotSupportedException or InvalidOperationException)
+        {
+            // no reason given
+        }
+
+        return error switch
+        {
+            "address_not_https" => $"„{account.Name}“ kann kein QuickDesk-Programm herausgeben: Es braucht die https-Adresse des Servers (beim Server die öffentliche Adresse, MAT_PUBLIC_URL, einstellen).",
+            "address_too_long" => $"Die Adresse von „{account.Name}“ ist zu lang für den Namen einer QuickDesk-Datei (beim Server eine kürzere öffentliche Adresse, MAT_PUBLIC_URL, einstellen).",
+            _ => $"„{account.Name}“ hat die Anfrage abgelehnt (400).",
+        };
+    }
+
+    /// <summary>The address a QuickDesk program for a system (<c>windows</c>, <c>macos</c> for Apple Silicon, <c>macos-x64</c> for Intel) is loaded from, as the server named it.</summary>
     public static string DownloadAddress(DeskServerAccount account, InviteResponse invite, string os)
     {
         var path = invite.Downloads.TryGetValue(os, out var found) ? found : $"/desk/quick/{invite.Code}/{os}";
         return path.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? path : account.ServerUrl + path;
+    }
+
+
+    /// <summary>The longest QuickDesk program that is taken (the Windows program is about 50 MB; a server that sends more is not sending QuickDesk).</summary>
+    public const long MaxDownloadBytes = 400L * 1024 * 1024;
+
+    /// <summary>Where a QuickDesk program is saved: the Downloads folder of the user.</summary>
+    public static string DownloadsFolder => DownloadsFolderForTests ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+
+    /// <summary>Tests save into a folder of their own, never into the user's Downloads.</summary>
+    internal static string? DownloadsFolderForTests { get; set; }
+
+    /// <summary>
+    /// Loads the QuickDesk program of an invitation for a system into <paramref name="folder"/> and returns the file. The server hands the one signed program out
+    /// renamed - its address and the invitation are in the name (<see cref="QuickDeskName"/>) - so the name is kept as the server gave it; a file of that name
+    /// that is already there is replaced. The address is open to whoever has the invitation's code, ThixDesk's token is not sent along.
+    /// </summary>
+    public static async Task<string> DownloadQuickDeskAsync(Guid serverId, InviteResponse invite, string os, string folder, CancellationToken cancellationToken = default)
+    {
+        var account = DeskServers.Require(serverId);
+        var address = DownloadAddress(account, invite, os);
+        try
+        {
+            using var http = DeskServers.CreateHttp();
+            http.Timeout = TimeSpan.FromMinutes(5);
+            using var response = await http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new BusinessException(response.StatusCode switch
+                {
+                    HttpStatusCode.NotFound => $"„{account.Name}“ kennt diese Einladung nicht (mehr) oder dieses System nicht.",
+                    HttpStatusCode.Forbidden => $"QuickDesk ist auf „{account.Name}“ ausgeschaltet.",
+                    HttpStatusCode.ServiceUnavailable => $"„{account.Name}“ hat das QuickDesk-Programm im Moment nicht (die Veröffentlichung ist nicht erreichbar). Bitte später noch einmal.",
+                    _ => $"„{account.Name}“ hat das QuickDesk-Programm nicht geliefert ({(int)response.StatusCode}).",
+                });
+            }
+
+            var disposition = response.Content.Headers.ContentDisposition;
+            var name = Path.GetFileName(disposition?.FileNameStar ?? disposition?.FileName?.Trim('"') ?? "");
+            if (!name.StartsWith(QuickDeskName.Prefix, StringComparison.OrdinalIgnoreCase) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                throw new BusinessException($"„{account.Name}“ hat eine Datei ohne den Namen eines QuickDesk-Programms geliefert.");
+            }
+
+            if (response.Content.Headers.ContentLength is > MaxDownloadBytes)
+            {
+                throw new BusinessException($"Die Datei von „{account.Name}“ ist zu groß für ein QuickDesk-Programm.");
+            }
+
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, name);
+            var partial = path + ".part";
+            await using (var target = File.Create(partial))
+            {
+                await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
+                await source.CopyToAsync(target, cancellationToken);
+                if (target.Length > MaxDownloadBytes)
+                {
+                    throw new BusinessException($"Die Datei von „{account.Name}“ ist zu groß für ein QuickDesk-Programm.");
+                }
+            }
+
+            File.Move(partial, path, overwrite: true);
+            return path;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Log.Warning($"QuickDesk download from {account.ServerUrl}: {exception.GetType().Name}: {exception.Message}");
+            throw new BusinessException(exception is IOException or UnauthorizedAccessException
+                ? $"Die Datei konnte nicht in {folder} gespeichert werden."
+                : $"Der Server ist unter {account.ServerUrl} nicht erreichbar.");
+        }
     }
 
     private static async Task<T?> CallAsync<T>(DeskServerAccount account, string token, Func<HttpClient, Task<T?>> call, CancellationToken cancellationToken)

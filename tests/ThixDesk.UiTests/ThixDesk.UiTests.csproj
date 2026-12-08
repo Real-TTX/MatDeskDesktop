@@ -28,6 +28,8 @@
   <ItemGroup>
     <!-- The fake servers are the same as in ThixDesk.Tests (one file, compiled into both). -->
     <Compile Include="..\ThixDesk.Tests\FakeDesk.cs" Link="FakeDesk.cs" />
+    <!-- The end-to-end test of QuickDesk presses its buttons through UI Automation. -->
+    <None Include="Press-Button.ps1" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\..\src\ThixDesk\ThixDesk.csproj" />
     <ProjectReference Include="..\..\src\ThixDesk.Core\ThixDesk.Core.csproj" />
   </ItemGroup>

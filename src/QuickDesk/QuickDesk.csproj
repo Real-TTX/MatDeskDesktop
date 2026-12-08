@@ -1,0 +1,84 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    QuickDesk (plan, step 6): the program without installation that the supported person starts. One window with the server's name, the
+    ID and the session password; every access is asked at the screen; during a session a red frame and a bar say who is watching.
+    No installation, no registry, no autostart, no service, no administrator rights; closing it ends everything.
+
+    One signed program serves every server: it reads the server's address and the invitation from its own file name (ThixDesk.Core/Business/
+    QuickDeskName.cs, compiled in here - no other part of ThixDesk.Core, which would bring Mat.Remote and its 20 MB of database and SSH packages).
+    The host itself is Mat.Agent's DeskHost (external/Matgate/agent/Mat.Agent). The look is MatDesktop's, the same files as ThixDesk's copy (linked, not copied again).
+    Windows: published self-contained as one file (QuickDesk.exe); macOS: published self-contained and packed into QuickDesk.app (scripts/package-quickdesk-macos.sh).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(DesktopTargetFramework)</TargetFramework>
+    <AssemblyName>QuickDesk</AssemblyName>
+    <RootNamespace>QuickDesk</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>Assets\thixdesk.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyTitle>QuickDesk</AssemblyTitle>
+    <Product>QuickDesk</Product>
+    <AvaloniaVersion>11.3.22</AvaloniaVersion>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <SupportedOSPlatformVersion Condition="'$(OS)' == 'Windows_NT'">10.0.17763.0</SupportedOSPlatformVersion>
+    <TieredPGO>true</TieredPGO>
+    <TieredCompilationQuickJitForLoops>true</TieredCompilationQuickJitForLoops>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <DebugType>none</DebugType>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <!-- Windows: one file, as small as the self test (SelfTest.cs, run by CI on the published program) allows. -->
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('win-'))">
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('osx-'))">
+    <UseAppHost>true</UseAppHost>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="QuickDesk.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\external\Matgate\agent\Mat.Agent\Mat.Agent.csproj" />
+    <ProjectReference Include="..\..\external\Matgate\Mat.Remote.Contracts\Mat.Remote.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The name of the file is read by the one class of ThixDesk.Core that has no dependencies. -->
+    <Compile Include="..\ThixDesk.Core\Business\QuickDeskName.cs" Link="Business\QuickDeskName.cs" />
+    <!-- MatDesktop: the same files as ThixDesk's copy. -->
+    <Compile Include="..\ThixDesk\MatDesktop\**\*.cs" Link="MatDesktop\%(RecursiveDir)%(Filename)%(Extension)" />
+    <AvaloniaXaml Include="..\ThixDesk\MatDesktop\Themes\*.axaml" Link="MatDesktop\Themes\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="Assets\thixdesk.ico;Assets\logo-256.png" />
+  </ItemGroup>
+
+</Project>

@@ -21,6 +21,7 @@ internal sealed class TestData : IDisposable
         TokenStore.UseMemoryForTests(true);
         AccessPolicy.UsePolicyReaderForTests(_ => false);
         DeskServers.HandlerForTests = null;
+        DeskClient.DownloadsFolderForTests = Path.Combine(Folder, "Downloads");
         ServerSocket.ConnectForTests = null;
         CloudHandoff.Folder = Path.Combine(Folder, "handoff"); // never the sign-in a real ThixLauncher left
         CloudClient.HandlerForTests = null;
@@ -35,6 +36,7 @@ internal sealed class TestData : IDisposable
         CloudClient.HandlerForTests = null;
         CloudHandoff.Folder = CloudHandoff.DefaultFolder();
         DeskServers.HandlerForTests = null;
+        DeskClient.DownloadsFolderForTests = null;
         ServerSocket.ConnectForTests = null;
         AccessPolicy.UsePolicyReaderForTests(null);
         TokenStore.UseMemoryForTests(false);
