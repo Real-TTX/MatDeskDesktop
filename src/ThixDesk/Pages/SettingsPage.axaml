@@ -1,0 +1,132 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mat="using:MatDesktop"
+             xmlns:controls="using:ThixDesk.Controls"
+             xmlns:pages="using:ThixDesk.Pages"
+             x:Class="ThixDesk.Pages.SettingsPage">
+  <!-- Settings in tabs: Allgemein | Sitzungen | Server | Updates | Erweitert. A switch applies at once (like macOS). -->
+  <Border Background="{DynamicResource Mat.Surface}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="36,28,36,28" MaxWidth="880" HorizontalAlignment="Left">
+        <TextBlock Text="Einstellungen" Theme="{StaticResource MatText.PageTitle}" />
+        <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,4,0,0"
+                   Text="Die Einstellungen dieses Computers: Erscheinungsbild, Sitzungen, die Server, über die du verbindest, und Updates." />
+        <controls:InfoBar x:Name="PolicyNote" Margin="0,14,0,0" />
+        <controls:InfoBar x:Name="PageMessage" Margin="0,14,0,0" />
+
+        <TabControl x:Name="Tabs" Margin="0,14,0,0">
+          <!-- ===== General ===== -->
+          <TabItem x:Name="GeneralTabItem" Header="Allgemein">
+            <StackPanel>
+              <mat:MatSettingRow Title="Erscheinungsbild">
+                <ComboBox x:Name="ThemeChoice" MinWidth="220" AutomationProperties.Name="Erscheinungsbild">
+                  <ComboBoxItem Content="Wie das System" />
+                  <ComboBoxItem Content="Hell" />
+                  <ComboBoxItem Content="Dunkel" />
+                </ComboBox>
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Bei der Anmeldung starten" Description="ThixDesk startet unsichtbar im Infobereich / in der Menüleiste." BorderThickness="0">
+                <ToggleSwitch x:Name="AutostartSwitch" OnContent="" OffContent="" AutomationProperties.Name="Bei der Anmeldung starten" />
+              </mat:MatSettingRow>
+            </StackPanel>
+          </TabItem>
+
+          <!-- ===== Sessions ===== -->
+          <TabItem x:Name="SessionsTabItem" Header="Sitzungen">
+            <StackPanel>
+              <mat:MatSettingRow Title="Sitzungen öffnen" Description="Die Sitzung mit einem anderen PC öffnet als Tab rechts vom Menü, in einem eigenen Fenster oder gleich im Vollbild. Ein Tab lässt sich jederzeit abdocken.">
+                <ComboBox x:Name="OpenInChoice" MinWidth="220" AutomationProperties.Name="Sitzungen öffnen">
+                  <ComboBoxItem Content="Als Tab im Hauptfenster" />
+                  <ComboBoxItem Content="Im eigenen Fenster" />
+                  <ComboBoxItem Content="Im Vollbild" />
+                </ComboBox>
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Vor dem Schließen fragen" Description="Fragt, bevor die Sitzung mit einem anderen PC getrennt wird.">
+                <ToggleSwitch x:Name="ConfirmCloseSwitch" OnContent="" OffContent="" AutomationProperties.Name="Vor dem Schließen fragen" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Leiste im Vollbild" Description="Am oberen Rand: die Leiste wartet über dem Bildschirmrand (ein kleiner Griff zeigt, wo) und kommt, wenn der Zeiger an den Rand geht. Immer: sie bleibt stehen.">
+                <ComboBox x:Name="FullBarChoice" MinWidth="220" AutomationProperties.Name="Leiste im Vollbild">
+                  <ComboBoxItem Content="Am oberen Rand" />
+                  <ComboBoxItem Content="Immer sichtbar" />
+                </ComboBox>
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Statusleiste zeigen" Description="Unter dem Bild des anderen PCs: Bilder pro Sekunde, Latenz und Datenrate mit der letzten Minute als kleinem Graph; ein Klick zeigt alle Werte und den Graph groß.">
+                <ToggleSwitch x:Name="StatusSwitch" OnContent="" OffContent="" AutomationProperties.Name="Status der Verbindung zeigen" />
+              </mat:MatSettingRow>
+            </StackPanel>
+          </TabItem>
+
+          <!-- ===== Server ===== -->
+          <TabItem x:Name="ServersTabItem" Header="Server">
+            <StackPanel>
+              <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,0,0,16" TextWrapping="Wrap"
+                         Text="Verbunden wird immer über einen Server, der die Desk-API spricht: Matgate, MatDesk oder MatRemote. Du kannst mehrere eintragen; einer ist der Standard. Angemeldet wird im Browser – ThixDesk bekommt dabei nie dein Kennwort." />
+              <pages:ServersPanel x:Name="Servers" />
+            </StackPanel>
+          </TabItem>
+
+          <!-- ===== Updates ===== -->
+          <TabItem x:Name="UpdatesTabItem" Header="Updates">
+            <StackPanel>
+              <Border Theme="{StaticResource MatCard}" MaxWidth="560" HorizontalAlignment="Left" Margin="0,0,0,14">
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
+                  <TextBlock Text="Installiert" Theme="{StaticResource MatText.Muted}" Margin="0,4,24,4" />
+                  <TextBlock Grid.Column="1" x:Name="InstalledVersionText" Margin="0,4" />
+                  <TextBlock Grid.Row="1" Text="Kanal" Theme="{StaticResource MatText.Muted}" Margin="0,4,24,4" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" x:Name="ChannelText" Margin="0,4" />
+                  <TextBlock Grid.Row="2" Text="Zuletzt geprüft" Theme="{StaticResource MatText.Muted}" Margin="0,4,24,4" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" x:Name="LastCheckText" Margin="0,4" />
+                </Grid>
+              </Border>
+              <controls:InfoBar x:Name="UpdateMessage" />
+              <ProgressBar x:Name="UpdateProgress" Theme="{StaticResource MatProgress}" IsVisible="False" Maximum="1" Margin="0,0,0,12" MaxWidth="560" HorizontalAlignment="Stretch" />
+              <controls:ActionBar Margin="0,0,0,10">
+                <Button x:Name="CheckUpdateButton" Click="OnCheckUpdateClick">
+                  <controls:IconLabel Icon="refresh" Text="Nach Updates suchen" />
+                </Button>
+                <Button x:Name="InstallUpdateButton" Theme="{StaticResource MatButton.Primary}" Click="OnInstallUpdateClick" IsVisible="False">
+                  <controls:IconLabel Icon="download" Text="Update installieren" />
+                </Button>
+                <Button Click="OnReleasePageClick">
+                  <controls:IconLabel Icon="external" Text="Versionen auf GitHub" />
+                </Button>
+              </controls:ActionBar>
+              <mat:MatSettingRow Title="Automatisch nach Updates suchen" Description="Beim Start und alle 6 Stunden, im eigenen Kanal (Release oder Nightly).">
+                <ToggleSwitch x:Name="CheckUpdatesSwitch" OnContent="" OffContent="" AutomationProperties.Name="Automatisch nach Updates suchen" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Updates automatisch installieren" BorderThickness="0"
+                                 Description="Full-Auto-Update: neue Versionen werden ohne Rückfrage installiert, ThixDesk startet danach neu im Hintergrund.">
+                <ToggleSwitch x:Name="AutoInstallSwitch" OnContent="" OffContent="" AutomationProperties.Name="Updates automatisch installieren" />
+              </mat:MatSettingRow>
+            </StackPanel>
+          </TabItem>
+
+          <!-- ===== Advanced ===== -->
+          <TabItem x:Name="AdvancedTabItem" Header="Erweitert">
+            <StackPanel>
+              <mat:MatSettingRow Title="Datenordner" x:Name="DataFolderRow">
+                <Button Click="OnOpenDataFolderClick">
+                  <controls:IconLabel Icon="external" Text="Öffnen" />
+                </Button>
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Problembericht" x:Name="LogFolderRow"
+                                 Description="Stürzt ThixDesk ab oder hängt es, steht ein Bericht im Log-Ordner – schick ihn mit, wenn du ein Problem meldest.">
+                <Button Click="OnOpenLogFolderClick">
+                  <controls:IconLabel Icon="file-text" Text="Log-Ordner öffnen" />
+                </Button>
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Einstellungen zurücksetzen" BorderThickness="0"
+                                 Description="Alle Einstellungen dieses Computers auf den Anfang – die Server und ihre Anmeldungen bleiben.">
+                <Button x:Name="ResetButton" Theme="{StaticResource MatButton.Danger}" Click="OnResetClick">
+                  <controls:IconLabel Icon="restore" Text="Zurücksetzen" />
+                </Button>
+              </mat:MatSettingRow>
+              <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,16,0,0"
+                         Text="Administratoren können ThixDesk per Richtlinie einschränken (LockConfiguration, DisableUpdates, DisableServers) – unter Windows in HKLM\SOFTWARE\Policies\ThixDesk, unter macOS per Konfigurationsprofil info.schmoldt.thixdesk." />
+            </StackPanel>
+          </TabItem>
+        </TabControl>
+      </StackPanel>
+    </ScrollViewer>
+  </Border>
+</UserControl>

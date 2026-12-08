@@ -1,0 +1,658 @@
+using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Threading;
+using Matgate.Display;
+using MatDesktop;
+using Mat.Remote.Contracts.Desk;
+using ThixDesk.Controls;
+using ThixDesk.Core.Business;
+using ThixDesk.Core.Infrastructure;
+using ThixDesk.Core.Models;
+using ThixDesk.Dialogs;
+
+namespace ThixDesk.Sessions;
+
+/// <summary>
+/// The session with one other computer, as a tab right of the menu of the main window or in a <see cref="SessionWindow"/> of its own
+/// (<see cref="SessionHub"/> puts it there and moves it between them; the session goes on). The connection is a <see cref="DeskScreen"/>
+/// (Desk-API v1); this view is its <see cref="IScreenHost"/>: it draws the changed picture straight into a bitmap, shows the remote
+/// pointer, and sends mouse, wheel and keys in the same messages as Matgate's page. Before the picture there is a conversation with the
+/// other computer, shown as states: "Verbinde …", the password (a dialog), "Warte auf Bestätigung am anderen PC …", and - when the person
+/// there says no - "Abgelehnt". A bar at the top: state, name, Strg+Alt+Entf, Vollbild, Abdocken / Andocken, Trennen / Neu verbinden, below
+/// it the status bar (SessionView.Status); in full screen a bar at the top edge instead (SessionView.FullScreen).
+/// </summary>
+public sealed partial class SessionView : UserControl, IScreenHost
+{
+    private readonly DeskTarget _target;
+    private readonly Image _image = new() { Stretch = Stretch.Uniform, Focusable = true };
+    private readonly Border _surface = new() { ClipToBounds = true, Focusable = true };
+    private readonly TextBlock _state = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly StatePill _pill = new();
+    private readonly MatIcon _overlayIcon = new() { Size = 36, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly TextBlock _overlayTitle = new() { HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, FontSize = MatTokens.Type.FsXl, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _overlayText = new() { HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 460 };
+    private readonly Border _overlay = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(28, 22), CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1), MaxWidth = 540 };
+    private readonly Button _reconnect = Ui.Button("refresh", "Neu verbinden", "MatButton.Primary");
+    private readonly Button _secureAttention = Ui.Button("keyboard", "Strg+Alt+Entf");
+    private readonly Button _fullScreen = Ui.Button("zoom-in", "Vollbild");
+    private readonly Button _dock = new();
+    private readonly Button _disconnect = Ui.Button("power", "Trennen", "MatButton.Danger");
+    private readonly HashSet<PhysicalKey> _keysDown = [];
+    private WriteableBitmap? _bitmap;
+    private DeskScreen? _backend;
+    private CancellationTokenSource? _run;
+    private volatile bool _dirty;
+    private int _drawPosted;
+    private volatile int _wantedWidth;
+    private volatile int _wantedHeight;
+    private bool _isConnected;
+    private bool _started;
+    private bool _isDocked;
+    private Border _barHost = new();
+
+    public SessionView(DeskTarget target)
+    {
+        _target = target;
+        this.Use(BackgroundProperty, "Mat.Surface");
+
+        _state.Text = $"{target.FormattedId} über „{target.ServerName}“";
+        _state.Themed("MatText.Muted");
+        _reconnect.IsVisible = false;
+        _reconnect.Click += (_, _) => Start();
+        _secureAttention.Click += (_, _) =>
+        {
+            _backend?.SecureAttention();
+            _surface.Focus();
+        };
+        _fullScreen.Click += (_, _) => ToggleFullScreen();
+        _dock.Click += (_, _) => DockRequested?.Invoke(this, EventArgs.Empty);
+        _disconnect.Click += (_, _) => Stop("Getrennt.");
+        IsDocked = false;
+        AutomationProperties.SetName(_surface, $"Bildschirm von {target.Title}");
+
+        // The bar above the session: state, the name of the other computer and the server it goes through; Strg+Alt+Entf, Vollbild,
+        // Abdocken, Trennen. Below it the status bar (SessionView.Status).
+        var title = new TextBlock { Text = target.Title, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }
+            .Use(TextBlock.ForegroundProperty, "Mat.Text");
+        var route = new Border
+        {
+            Child = new IconLabel { Icon = "route", Text = $"Über {target.ServerName}" }.Use(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, "Mat.AccentText"),
+            Padding = new Thickness(8, 2),
+            CornerRadius = new CornerRadius(999),
+            VerticalAlignment = VerticalAlignment.Center,
+        }.Use(Border.BackgroundProperty, "Mat.AccentSoft");
+        ToolTip.SetTip(route, RouteText());
+        var bar = new DockPanel { Margin = new Thickness(12, 7), LastChildFill = true };
+        bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
+        bar.Children.Add(Ui.Docked(new Border { Margin = new Thickness(0, 0, 12, 0), Child = _pill, VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
+        bar.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true, Children = { title, route } });
+
+        _overlayTitle.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        _overlayText.Themed("MatText.Muted");
+        _overlay.Use(Border.BackgroundProperty, "Mat.Surface");
+        _overlay.Use(Border.BorderBrushProperty, "Mat.Border");
+        _overlay.Child = new StackPanel { Spacing = 10, Children = { _overlayIcon, _overlayTitle, _overlayText } };
+        _overlay.IsVisible = false;
+        _surface.Background = Brushes.Black;
+        _surface.Child = new Panel { Children = { _image, _perf, _overlay, BuildFullBar() } };
+
+        var root = new DockPanel();
+        _barHost = new Border { Child = bar, BorderThickness = new Thickness(0, 0, 0, 1) }.Use(Border.BackgroundProperty, "Mat.Surface").Use(Border.BorderBrushProperty, "Mat.Border");
+        root.Children.Add(Ui.Docked(_barHost, Dock.Top));
+        root.Children.Add(Ui.Docked(BuildStatusBar(), Dock.Bottom));
+        root.Children.Add(_surface);
+        Content = root;
+
+        _surface.SizeChanged += (_, _) => RememberSize();
+        _surface.PointerMoved += (_, e) =>
+        {
+            PointerNearTop(e);
+            Pointer(e);
+        };
+        _surface.PointerPressed += (_, e) =>
+        {
+            _surface.Focus();
+            Pointer(e);
+            Button(e.GetCurrentPoint(_surface).Properties.PointerUpdateKind, true);
+            e.Handled = true;
+        };
+        _surface.PointerReleased += (_, e) =>
+        {
+            Pointer(e);
+            Button(e.GetCurrentPoint(_surface).Properties.PointerUpdateKind, false);
+            e.Handled = true;
+        };
+        _surface.PointerWheelChanged += (_, e) =>
+        {
+            Pointer(e);
+            Send(new JsonObject { ["t"] = "w", ["dy"] = (int)Math.Round(e.Delta.Y * 120), ["dx"] = (int)Math.Round(-e.Delta.X * 120) });
+            e.Handled = true;
+        };
+        AddHandler(KeyDownEvent, (_, e) => Key(e, down: true), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) => Key(e, down: false), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _surface.LostFocus += (_, _) => ReleaseAll();
+        DetachedFromVisualTree += (_, _) => SettingsService.Changed -= SettingsChanged;
+        AttachedToVisualTree += (_, _) =>
+        {
+            SettingsService.Changed += SettingsChanged;
+            ApplyOverlaySettings();
+
+            // The first time it is shown the session starts; moving between a tab and a window only shows it elsewhere.
+            RememberSize();
+            if (!_started)
+            {
+                _started = true;
+                Start();
+            }
+        };
+    }
+
+    /// <summary>"Vollbild" or its key: the host shows the session in full screen (a tab goes into a window of its own for it).</summary>
+    public event EventHandler? FullScreenRequested;
+
+    /// <summary>"Abdocken" (in a tab) or "Andocken" (in a window): the hub moves the session.</summary>
+    public event EventHandler? DockRequested;
+
+    /// <summary>The state changed (connecting, connected, ended): tabs and the title bar follow.</summary>
+    public event EventHandler? StateChanged;
+
+    public DeskTarget Target => _target;
+
+    /// <summary>Shown as a tab of the main window (else in a window of its own): the button says "Abdocken" or "Andocken".</summary>
+    public bool IsDocked
+    {
+        get => _isDocked;
+        set
+        {
+            _isDocked = value;
+            _dock.Content = new IconLabel { Icon = value ? "external" : "sidebar", Text = value ? "Abdocken" : "Andocken" };
+            ToolTip.SetTip(_dock, value ? "In einem eigenen Fenster zeigen" : "Als Tab ins Hauptfenster");
+        }
+    }
+
+    /// <summary>The picture takes the mouse and every key.</summary>
+    private bool IsScreen => true;
+
+    /// <summary>The button "Abdocken" / "Andocken" (tests).</summary>
+    public Button DockButton => _dock;
+
+    public bool IsConnected => _isConnected;
+
+    public string StateText => _pill.Text;
+
+    /// <summary>The title and the text of what stands over the picture (tests): "Warte auf Bestätigung …", "Abgelehnt".</summary>
+    public string OverlayText => _overlay.IsVisible ? $"{_overlayTitle.Text} {_overlayText.Text}".Trim() : "";
+
+    /// <summary>The button "Neu verbinden" shows (tests).</summary>
+    public bool CanReconnect => _reconnect.IsVisible;
+
+    /// <summary>The engine has drawn a picture into the window (tests).</summary>
+    public bool HasPicture => _bitmap is not null;
+
+    /// <summary>The size of the picture in pixels (tests).</summary>
+    public PixelSize PictureSize => _bitmap?.PixelSize ?? default;
+
+    /// <summary>The way the session goes, in words (the tip of the name, the status).</summary>
+    internal string RouteText() => $"Über „{_target.ServerName}“ – der Server reicht Bild, Maus und Tastatur zwischen den beiden PCs durch";
+
+    /// <summary>Asks (when the setting says so) before a connected session is closed; true: close it.</summary>
+    public async Task<bool> ConfirmCloseAsync()
+    {
+        if (!_isConnected || !SettingsService.Get().ConfirmCloseSession)
+        {
+            return true;
+        }
+
+        return await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Sitzung trennen?", $"Die Verbindung zu „{_target.Title}“ wird getrennt. Auf dem anderen PC läuft alles weiter.", "Trennen");
+    }
+
+    /// <summary>Ends the session for good (its tab or window closes).</summary>
+    public void Shutdown() => Stop(null);
+
+    /// <summary>Puts the keyboard into the session.</summary>
+    public void FocusScreen() => _surface.Focus();
+
+    // ================================================================= life cycle
+
+    private void Start()
+    {
+        _run?.Cancel();
+        _run = new CancellationTokenSource();
+        var token = _run.Token;
+        ShowState("Verbinde …", "refresh", Tone.Accent, "Verbinde …", $"Verbinde mit {_target.FormattedId} über „{_target.ServerName}“.", "refresh");
+        _reconnect.IsVisible = false;
+        _ = Task.Run(() => RunAsync(token), token);
+    }
+
+    private async Task RunAsync(CancellationToken token)
+    {
+        DeskScreen? backend = null;
+        try
+        {
+            backend = DeskScreen.For(_target, _wantedWidth, _wantedHeight, this, new DeskScreenCallbacks
+            {
+                AskPassword = AskPasswordAsync,
+                PhaseChanged = phase => Ui.Post(() => ShowPhase(phase)),
+            });
+            _backend = backend;
+            await backend.ConnectAsync(token);
+            _isConnected = true;
+
+            // The first picture is whatever the other computer showed when it opened: drawn at once, not only after the next change.
+            RequestDraw();
+            Ui.Post(() =>
+            {
+                ShowState("Verbunden", "check", Tone.Success, null);
+                StartStatus();
+                _surface.Focus();
+            });
+            var reason = await backend.RunAsync(token);
+            Ui.Post(() => Ended(reason is { Length: > 0 } ? $"Die Sitzung wurde beendet: {reason}" : "Die Sitzung wurde beendet."));
+        }
+        catch (OperationCanceledException)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                Ui.Post(() => Ended("Abgebrochen."));
+            }
+        }
+        catch (DeskDeniedException exception)
+        {
+            Log.Info($"Desk session {_target.DeskId}: denied ({exception.Reason}).");
+            Ui.Post(() => Denied(exception));
+        }
+        catch (Exception exception) when (exception is ScreenException or BusinessException or IOException or System.Net.Sockets.SocketException or InvalidOperationException)
+        {
+            Log.Warning($"Desk session {_target.DeskId}: {exception.GetType().Name}: {exception.Message}");
+            Ui.Post(() => Ended(exception.Message));
+        }
+        finally
+        {
+            _isConnected = false;
+            if (backend is not null)
+            {
+                try
+                {
+                    await backend.DisposeAsync();
+                }
+                catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException)
+                {
+                    Log.Warning($"Desk session {_target.DeskId}: closing: {exception.Message}");
+                }
+            }
+
+            if (ReferenceEquals(_backend, backend))
+            {
+                _backend = null;
+            }
+        }
+    }
+
+    private async Task<string?> AskPasswordAsync(DeskPasswordPrompt prompt, CancellationToken cancellationToken) =>
+        await Dispatcher.UIThread.InvokeAsync(() => PasswordDialog.AskAsync(Ui.WindowOf(this), _target.Title, prompt));
+
+    private void Stop(string? message)
+    {
+        ReleaseAll();
+        _run?.Cancel();
+        _isConnected = false;
+        if (message is not null)
+        {
+            Ended(message);
+        }
+    }
+
+    private void Ended(string message)
+    {
+        _isConnected = false;
+        StopStatus();
+        ShowState("Getrennt", "x-circle", Tone.Muted, "Getrennt", message, "x-circle");
+        _reconnect.IsVisible = true;
+    }
+
+    /// <summary>The other computer (or the server) said no: "Abgelehnt" when the person there declined, else what went wrong.</summary>
+    private void Denied(DeskDeniedException exception)
+    {
+        _isConnected = false;
+        StopStatus();
+        var (word, title) = exception.Reason switch
+        {
+            DeskDeniedReasons.Declined => ("Abgelehnt", "Abgelehnt"),
+            DeskDeniedReasons.Password => ("Kennwort falsch", "Kennwort falsch"),
+            DeskDeniedReasons.Busy => ("Besetzt", "Der PC ist besetzt"),
+            DeskDeniedReasons.Gone => ("Nicht erreichbar", "Der PC ist nicht mehr da"),
+            DeskDeniedReasons.Timeout => ("Keine Antwort", "Niemand hat geantwortet"),
+            _ => ("Abgelehnt", "Abgelehnt"),
+        };
+        ShowState(word, "x-circle", Tone.Danger, title, exception.Message, "shield");
+        _reconnect.IsVisible = true;
+    }
+
+    // The conversation with the other computer, step by step.
+    private void ShowPhase(DeskPhase phase)
+    {
+        switch (phase)
+        {
+            case DeskPhase.Connecting:
+                ShowState("Verbinde …", "refresh", Tone.Accent, "Verbinde …", $"Verbinde mit {_target.FormattedId} über „{_target.ServerName}“.", "refresh");
+                break;
+            case DeskPhase.Greeting:
+                ShowState("Verbinde …", "refresh", Tone.Accent, "Verbinde …", $"Der andere PC {_target.FormattedId} wird gefragt.", "refresh");
+                break;
+            case DeskPhase.PasswordNeeded:
+                ShowState("Kennwort", "key", Tone.Accent, "Kennwort nötig", "Das Kennwort steht auf dem Bildschirm des anderen PCs.", "key");
+                break;
+            case DeskPhase.WaitingForConfirmation:
+                ShowState("Warte auf Bestätigung", "clock", Tone.Warning, "Warte auf Bestätigung am anderen PC …", "Die Person am anderen PC muss den Zugriff zulassen. Das kann einen Moment dauern.", "clock");
+                break;
+            case DeskPhase.Opening:
+                ShowState("Öffne Bild", "refresh", Tone.Accent, "Zugelassen", "Das Bild wird geöffnet …", "check");
+                break;
+        }
+    }
+
+    private void ShowState(string word, string icon, Tone tone, string? title, string? text = null, string? overlayIcon = null)
+    {
+        _pill.Show(word, icon, tone);
+        StateChanged?.Invoke(this, EventArgs.Empty);
+        _overlay.IsVisible = title is not null;
+        _overlayTitle.Text = title ?? "";
+        _overlayText.Text = text ?? "";
+        _overlayText.IsVisible = !string.IsNullOrEmpty(text);
+        _overlayIcon.Icon = overlayIcon ?? icon;
+        _overlayIcon.Use(MatIcon.ForegroundProperty, Tones.Strong(tone));
+        _image.Opacity = title is null ? 1 : 0.35;
+
+        // Strg+Alt+Entf and Vollbild only mean something while the picture runs (the bar has no room for more than the way back otherwise).
+        _secureAttention.IsVisible = _fullScreen.IsVisible = title is null;
+    }
+
+    private void ToggleFullScreen()
+    {
+        FullScreenRequested?.Invoke(this, EventArgs.Empty);
+        FocusScreen();
+    }
+
+    // ================================================================= picture
+
+    private void RememberSize()
+    {
+        var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
+        _wantedWidth = Math.Max(640, (int)(_surface.Bounds.Width * scale)) & ~1;
+        _wantedHeight = Math.Max(400, (int)(_surface.Bounds.Height * scale)) & ~1;
+    }
+
+    /// <summary>
+    /// A part of the picture changed (any thread): one draw is posted to the UI thread at render priority; changes that arrive before it
+    /// runs are drawn with it (no timer, no drawing while nothing changes).
+    /// </summary>
+    private void RequestDraw()
+    {
+        _dirty = true;
+        if (Interlocked.Exchange(ref _drawPosted, 1) == 0)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                Interlocked.Exchange(ref _drawPosted, 0);
+                DrawIfDirty();
+            }, DispatcherPriority.Render);
+        }
+    }
+
+    private void DrawIfDirty()
+    {
+        Draws++;
+        if (!_dirty || _backend is not { } backend)
+        {
+            return;
+        }
+
+        _dirty = false;
+        try
+        {
+            // No picture yet (the other computer is still opening): try again at the next tick - a quiet desktop sends no further change.
+            if (!backend.WithFrame(CopyFrame))
+            {
+                Misses++;
+                DispatcherTimer.RunOnce(RequestDraw, TimeSpan.FromMilliseconds(30));
+            }
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IndexOutOfRangeException)
+        {
+            LastDrawError = $"{exception.GetType().Name}: {exception.Message}";
+            Log.Warning($"Desk session {_target.DeskId}: the picture could not be drawn: {LastDrawError}");
+        }
+    }
+
+    /// <summary>How often the picture was drawn (tests).</summary>
+    public int Draws { get; private set; }
+
+    /// <summary>How often a picture was wanted but the engine had none yet (tests).</summary>
+    public int Misses { get; private set; }
+
+    /// <summary>Why the last picture could not be drawn (tests, the log).</summary>
+    public string? LastDrawError { get; private set; }
+
+    /// <summary>Copies the connection's picture (BGRX, top-down) into the bitmap; a new size makes a new bitmap.</summary>
+    private void CopyFrame(ReadOnlySpan<byte> bgrx, int stride, int width, int height)
+    {
+        if (_bitmap is null || _bitmap.PixelSize.Width != width || _bitmap.PixelSize.Height != height)
+        {
+            _bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, AlphaFormat.Opaque);
+            _image.Source = _bitmap;
+        }
+
+        using (var target = _bitmap.Lock())
+        {
+            var rowBytes = width * 4;
+            for (var row = 0; row < height; row++)
+            {
+                var source = bgrx.Slice(row * stride, rowBytes);
+                unsafe
+                {
+                    fixed (byte* from = source)
+                    {
+                        Buffer.MemoryCopy(from, (byte*)target.Address + (long)row * target.RowBytes, target.RowBytes, rowBytes);
+                    }
+                }
+            }
+        }
+
+        _image.InvalidateVisual();
+        Interlocked.Increment(ref _frames);
+    }
+
+    void IScreenHost.Dirty(int x, int y, int width, int height) => RequestDraw();
+
+    void IScreenHost.Cursor(int hotX, int hotY, int width, int height, ReadOnlySpan<byte> rgba)
+    {
+        if (width <= 0 || height <= 0 || rgba.Length < width * height * 4)
+        {
+            return;
+        }
+
+        var pixels = rgba[..(width * height * 4)].ToArray();
+        Ui.Post(() =>
+        {
+            try
+            {
+                var bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Rgba8888, AlphaFormat.Unpremul);
+                using (var target = bitmap.Lock())
+                {
+                    for (var row = 0; row < height; row++)
+                    {
+                        Marshal.Copy(pixels, row * width * 4, target.Address + row * target.RowBytes, width * 4);
+                    }
+                }
+
+                _surface.Cursor = new Cursor(bitmap, new PixelPoint(Math.Clamp(hotX, 0, width - 1), Math.Clamp(hotY, 0, height - 1)));
+            }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+            {
+                _surface.Cursor = Avalonia.Input.Cursor.Default;
+            }
+        });
+    }
+
+    void IScreenHost.CursorHidden(bool hidden) =>
+        Ui.Post(() => _surface.Cursor = hidden ? new Cursor(StandardCursorType.None) : Avalonia.Input.Cursor.Default);
+
+    void IScreenHost.CursorDefault() => Ui.Post(() => _surface.Cursor = Avalonia.Input.Cursor.Default);
+
+    void IScreenHost.Event(string op, JsonObject data, ReadOnlyMemory<byte> payload)
+    {
+        // Nothing of the clipboard or the sound yet (docs/thixdesk-plan.md, step 9).
+    }
+
+    void IScreenHost.Status(string state, string? message)
+    {
+        if (message is { Length: > 0 })
+        {
+            Ui.Post(() => _state.Text = message);
+        }
+    }
+
+    // The other computer never asks for a login (it is no RDP or VNC server): it asks for its session password, which is DeskScreen's.
+    Task<ScreenCredentials?> IScreenHost.AskAsync(string[] need, string userName, string domain, bool failed, CancellationToken cancellationToken) =>
+        Task.FromResult<ScreenCredentials?>(null);
+
+    void IScreenHost.Audio(ReadOnlySpan<byte> pcm, int rate, int channels)
+    {
+    }
+
+    (int Width, int Height) IScreenHost.WantedSize() => (0, 0);
+
+    void IScreenHost.Log(string message) => Log.Info($"Desk session {_target.DeskId}: {message}");
+
+    // ================================================================= input
+
+    /// <summary>Mouse and keys as the engine takes them, straight to the session (tests type into the other computer with it).</summary>
+    internal void SendInput(JsonObject message) => Send(message);
+
+    private void Send(JsonObject message)
+    {
+        if (_isConnected)
+        {
+            _backend?.Input(EngineJson(message));
+        }
+    }
+
+    /// <summary>
+    /// A message as the other side reads it - the same as the page of Matgate sends: numbers as JSON numbers from a browser are (double), a
+    /// flag (button down, extended key) is a JSON boolean (the agent reads <c>d</c> and <c>e</c> as booleans and fails on a number). A number
+    /// put in from C# stays the type it was made of, and the engine's reader would take an int for 0 - so every whole number goes in as a double.
+    /// </summary>
+    internal static JsonObject EngineJson(JsonObject message)
+    {
+        foreach (var name in message.Select(property => property.Key).ToList())
+        {
+            if (message[name] is JsonValue value)
+            {
+                if (value.TryGetValue<int>(out var whole))
+                {
+                    message[name] = (double)whole;
+                }
+                else if (value.TryGetValue<long>(out var large))
+                {
+                    message[name] = (double)large;
+                }
+            }
+        }
+
+        return message;
+    }
+
+    /// <summary>The pointer in the picture's pixels (the picture is fitted into the window, centred).</summary>
+    private void Pointer(PointerEventArgs e)
+    {
+        if (_bitmap is null)
+        {
+            return;
+        }
+
+        var point = e.GetPosition(_surface);
+        var (width, height) = (_bitmap.PixelSize.Width, _bitmap.PixelSize.Height);
+        var scale = Math.Min(_surface.Bounds.Width / width, _surface.Bounds.Height / height);
+        var offsetX = (_surface.Bounds.Width - width * scale) / 2;
+        var offsetY = (_surface.Bounds.Height - height * scale) / 2;
+        var x = Math.Clamp((int)((point.X - offsetX) / scale), 0, width - 1);
+        var y = Math.Clamp((int)((point.Y - offsetY) / scale), 0, height - 1);
+        Send(new JsonObject { ["t"] = "m", ["x"] = x, ["y"] = y });
+    }
+
+    private void Button(PointerUpdateKind kind, bool down)
+    {
+        var button = kind switch
+        {
+            PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.LeftButtonReleased => 0,
+            PointerUpdateKind.MiddleButtonPressed or PointerUpdateKind.MiddleButtonReleased => 1,
+            PointerUpdateKind.RightButtonPressed or PointerUpdateKind.RightButtonReleased => 2,
+            PointerUpdateKind.XButton1Pressed or PointerUpdateKind.XButton1Released => 3,
+            PointerUpdateKind.XButton2Pressed or PointerUpdateKind.XButton2Released => 4,
+            _ => -1,
+        };
+        if (button >= 0)
+        {
+            Send(new JsonObject { ["t"] = "b", ["b"] = button, ["d"] = down });
+        }
+    }
+
+    private void Key(KeyEventArgs e, bool down)
+    {
+        if (!_isConnected || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox)
+        {
+            return;
+        }
+
+        // Ctrl+Alt+Enter (Windows) / Ctrl+Cmd+F (macOS): leave or enter full screen - the only key ThixDesk keeps for itself.
+        if (down && ((e.Key == Avalonia.Input.Key.Enter && e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+                     || (e.Key == Avalonia.Input.Key.F && e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.KeyModifiers.HasFlag(KeyModifiers.Meta))))
+        {
+            e.Handled = true;
+            ToggleFullScreen();
+            return;
+        }
+
+        var (scancode, extended) = KeyMap.ScancodeOf(e.PhysicalKey);
+        var keysym = KeyMap.KeysymOf(e.PhysicalKey, e.KeySymbol);
+        if (scancode == 0 && keysym == 0)
+        {
+            return;
+        }
+
+        if (down)
+        {
+            _keysDown.Add(e.PhysicalKey);
+        }
+        else
+        {
+            _keysDown.Remove(e.PhysicalKey);
+        }
+
+        e.Handled = true;
+        Send(new JsonObject
+        {
+            ["t"] = "k",
+            ["s"] = scancode,
+            ["e"] = extended,
+            ["d"] = down,
+            ["ks"] = keysym,
+            ["ag"] = down && e.PhysicalKey == PhysicalKey.AltRight,
+        });
+    }
+
+    /// <summary>Nothing may stay pressed when the session loses the focus (Alt+Tab, a dialog, another tab).</summary>
+    private void ReleaseAll()
+    {
+        _keysDown.Clear();
+        Send(new JsonObject { ["t"] = "r" });
+    }
+}
