@@ -53,6 +53,34 @@ internal static class Ui
     internal static Action<string>? OpenExternalForTests { get; set; }
 
     /// <summary>
+    /// Puts the items of a reload into a list and selects <paramref name="selected"/>. The list makes its rows anew; where the keyboard was on
+    /// one of them, it goes to the row of the selected item again (or to the list) - otherwise it fell back to the window, and Enter, meant for
+    /// the row, pressed the default button of the page.
+    /// </summary>
+    public static void ShowItems<T>(ListBox list, IReadOnlyList<T>? items, T? selected) where T : class
+    {
+        var hadKeyboard = list.IsKeyboardFocusWithin;
+        list.ItemsSource = items;
+        list.SelectedItem = selected;
+        if (!hadKeyboard || !list.IsEffectivelyVisible)
+        {
+            return;
+        }
+
+        var index = list.SelectedIndex;
+        if (index >= 0)
+        {
+            list.ScrollIntoView(index);
+            if (list.ContainerFromIndex(index) is { } row && row.Focus())
+            {
+                return;
+            }
+        }
+
+        list.Focus();
+    }
+
+    /// <summary>
     /// Subscribes to the events of the business layer only while <paramref name="control"/> is in a window: <paramref name="subscribe"/>
     /// when it comes (and then <paramref name="refresh"/>), <paramref name="unsubscribe"/> when it goes. A page that is not shown neither
     /// works nor keeps a closed window alive.
