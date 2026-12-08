@@ -1,0 +1,80 @@
+using System.Net.Http.Json;
+using System.Reflection;
+using Mat.Remote.Contracts.Desk;
+using ThixDesk.Core.Business;
+
+namespace QuickDesk.Business;
+
+/// <summary>What QuickDesk knows around the host: its version, where it was started from (the file name), what the server calls itself, how the typed address is read, the words of a problem.</summary>
+public static class QuickDeskInfo
+{
+    public static string Version { get; } = typeof(QuickDeskInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
+
+    /// <summary>The server, the invitation and the name of the support from the name of the file QuickDesk runs from; null when the name carries none.</summary>
+    public static QuickDeskName? FromOwnName() =>
+        QuickDeskName.TryParse(QuickDeskName.OwnFileName(Environment.ProcessPath, AppContext.BaseDirectory), out var name) ? name : null;
+
+    /// <summary>
+    /// What a person typed as "Adresse Ihres Supports": <c>desk.example.com</c>, <c>https://desk.example.com/</c>, <c>localhost:7000</c>. Without a scheme it is https
+    /// (http for this computer). Null when it is no address a host may use.
+    /// </summary>
+    public static QuickDeskName? FromTypedAddress(string? text)
+    {
+        var typed = (text ?? "").Trim();
+        if (typed.Length == 0 || typed.Contains(' '))
+        {
+            return null;
+        }
+
+        if (!typed.Contains("://", StringComparison.Ordinal))
+        {
+            var host = typed.Split('/', ':')[0];
+            var local = host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (System.Net.IPAddress.TryParse(host, out var ip) && System.Net.IPAddress.IsLoopback(ip));
+            typed = (local ? "http://" : "https://") + typed;
+        }
+
+        return Uri.TryCreate(typed, UriKind.Absolute, out var server) && QuickDeskName.IsAllowedServer(server)
+            ? QuickDeskName.Create(server, null, null)
+            : null;
+    }
+
+    /// <summary>"desk.example.com" or "localhost:18300": where the server is, to be read at a glance.</summary>
+    public static string AddressOf(Uri server) =>
+        (server.IsDefaultPort ? server.Host : $"{server.Host}:{server.Port}") + (server.AbsolutePath.Length > 1 ? server.AbsolutePath.TrimEnd('/') : "");
+
+    /// <summary>What the server calls itself (<c>/app/api/desk/info</c>); null when it does not answer or does not speak the Desk-API.</summary>
+    public static async Task<DeskInfo?> LookUpAsync(Uri server, CancellationToken cancellationToken, HttpMessageHandler? handler = null)
+    {
+        try
+        {
+            using var http = new HttpClient(handler ?? new SocketsHttpHandler(), disposeHandler: handler is null) { Timeout = TimeSpan.FromSeconds(6) };
+            var address = new UriBuilder(server) { Path = server.AbsolutePath.TrimEnd('/') + DeskApi.InfoPath, Query = "" }.Uri;
+            var info = await http.GetFromJsonAsync<DeskInfo>(address, DeskApi.Json, cancellationToken);
+            return info is { Api: >= 1 } ? info : null;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The server's word for a problem, in the person's words; null when there is none to say.</summary>
+    public static string? ProblemText(string? problem, QuickDeskPhase phase)
+    {
+        if (string.IsNullOrEmpty(problem) || phase is QuickDeskPhase.Online or QuickDeskPhase.Asking or QuickDeskPhase.Watching)
+        {
+            return null;
+        }
+
+        return problem switch
+        {
+            "quickdesk_off" => "Dieser Server nimmt keine QuickDesk-Programme an. Bitten Sie Ihren Support um eine andere Möglichkeit.",
+            "invite_required" => "Dieser Server verlangt eine Einladung. Bitten Sie Ihren Support, Ihnen den Link noch einmal zu schicken.",
+            "invite_unknown" => "Die Einladung ist unbekannt oder abgelaufen. Bitten Sie Ihren Support um einen neuen Link.",
+            "unreachable" => "Der Server ist nicht erreichbar. QuickDesk versucht es weiter – prüfen Sie Ihre Internetverbindung.",
+            "too_many_requests" => "Der Server ist gerade beschäftigt. QuickDesk versucht es gleich noch einmal.",
+            "too_many_hosts" => "Der Server hat im Moment keinen Platz. QuickDesk versucht es gleich noch einmal.",
+            _ => "Der Server hat QuickDesk abgewiesen (" + problem + ").",
+        };
+    }
+}

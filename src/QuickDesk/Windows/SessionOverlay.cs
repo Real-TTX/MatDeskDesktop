@@ -1,0 +1,141 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform;
+using MatDesktop;
+
+namespace QuickDesk.Windows;
+
+/// <summary>
+/// What the person sees while somebody watches: a red frame around every screen and a bar on top - "Name sieht Ihren Bildschirm" with "Beenden", which closes
+/// QuickDesk altogether. The frame is four thin windows (one per edge), so that nothing but the edges is covered and no window has to be click-through; the
+/// bar is one more. All of them stay on top, out of the task bar, and are taken down with the session.
+/// </summary>
+public sealed class SessionOverlay
+{
+    /// <summary>The width of the frame in device-independent pixels.</summary>
+    public const double Thickness = 6;
+
+    private const double BarWidth = 600;
+    private const double BarHeight = 46;
+
+    private readonly Func<IReadOnlyList<Screen>> _screens;
+    private readonly Action _end;
+    private readonly List<Window> _windows = [];
+    private TextBlock? _text;
+
+    /// <param name="screens">the screens of this computer</param>
+    /// <param name="end">what "Beenden" does: ends QuickDesk</param>
+    public SessionOverlay(Func<IReadOnlyList<Screen>> screens, Action end)
+    {
+        _screens = screens;
+        _end = end;
+    }
+
+    /// <summary>The windows that are up (tests): four per screen and the bar.</summary>
+    public IReadOnlyList<Window> Windows => _windows;
+
+    public bool IsShown => _windows.Count > 0;
+
+    /// <summary>The text in the bar (tests).</summary>
+    public string? BarText => _text?.Text;
+
+    /// <summary>Puts the frame and the bar up for <paramref name="who"/>; a second call only changes the text.</summary>
+    public void Show(string who)
+    {
+        var text = $"{who} sieht Ihren Bildschirm";
+        if (IsShown)
+        {
+            if (_text is not null)
+            {
+                _text.Text = text;
+            }
+
+            return;
+        }
+
+        var screens = _screens();
+        var rectangles = screens.Count > 0
+            ? screens.Select(screen => (screen.Bounds, screen.Scaling, screen.IsPrimary)).ToList()
+            : [(new PixelRect(0, 0, 1280, 800), 1.0, true)];
+        foreach (var (bounds, scaling, primary) in rectangles)
+        {
+            var thickness = Math.Max(2, (int)Math.Round(Thickness * scaling));
+            AddEdge(new PixelRect(bounds.X, bounds.Y, bounds.Width, thickness), scaling);
+            AddEdge(new PixelRect(bounds.X, bounds.Bottom - thickness, bounds.Width, thickness), scaling);
+            AddEdge(new PixelRect(bounds.X, bounds.Y + thickness, thickness, bounds.Height - (2 * thickness)), scaling);
+            AddEdge(new PixelRect(bounds.Right - thickness, bounds.Y + thickness, thickness, bounds.Height - (2 * thickness)), scaling);
+            if (primary || screens.Count == 0)
+            {
+                AddBar(bounds, scaling, text);
+            }
+        }
+
+        if (_text is null && rectangles.Count > 0)
+        {
+            var first = rectangles[0];
+            AddBar(first.Bounds, first.Scaling, text);
+        }
+    }
+
+    /// <summary>Takes the frame and the bar down.</summary>
+    public void Hide()
+    {
+        foreach (var window in _windows)
+        {
+            window.Close();
+        }
+
+        _windows.Clear();
+        _text = null;
+    }
+
+    private Window NewOverlayWindow(PixelRect area, double scaling)
+    {
+        var window = new Window
+        {
+            SystemDecorations = SystemDecorations.None,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            Topmost = true,
+            CanResize = false,
+            Focusable = false,
+            Position = area.Position,
+            Width = area.Width / scaling,
+            Height = area.Height / scaling,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Title = "QuickDesk",
+        };
+        window.Use(Window.BackgroundProperty, "Mat.Danger");
+        _windows.Add(window);
+        return window;
+    }
+
+    private void AddEdge(PixelRect area, double scaling)
+    {
+        var window = NewOverlayWindow(area, scaling);
+        window.MinWidth = 0;
+        window.MinHeight = 0;
+        window.Show();
+    }
+
+    private void AddBar(PixelRect screen, double scaling, string text)
+    {
+        var width = (int)Math.Round(BarWidth * scaling);
+        var height = (int)Math.Round(BarHeight * scaling);
+        var area = new PixelRect(screen.X + ((screen.Width - width) / 2), screen.Y + (int)Math.Round(Thickness * scaling), width, height);
+        var window = NewOverlayWindow(area, scaling);
+        _text = new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        _text.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
+        var end = Ui.Button("power", "Beenden");
+        end.Click += (_, _) => _end();
+        Avalonia.Automation.AutomationProperties.SetName(end, "Sitzung beenden und QuickDesk schließen");
+        var content = new DockPanel { Margin = new Thickness(16, 0, 8, 0), LastChildFill = true };
+        DockPanel.SetDock(end, Dock.Right);
+        content.Children.Add(end);
+        content.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new MatIcon { Icon = "eye", Size = 18 }.Use(MatIcon.ForegroundProperty, "Mat.OnDanger"), _text } });
+        window.Content = new Border { Child = content };
+        window.Show();
+    }
+}

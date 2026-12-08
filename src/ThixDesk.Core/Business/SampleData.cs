@@ -75,6 +75,17 @@ public static class SampleData
                 }));
             }
 
+            // The program of an invitation, open to whoever has the code: a stand-in file under the name the server would give it.
+            if (path.StartsWith("/desk/quick/", StringComparison.Ordinal))
+            {
+                var file = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent("MZ sample"u8.ToArray()) };
+                file.Content.Headers.ContentDisposition = new System.Net.Http.Headers.ContentDispositionHeaderValue("attachment")
+                {
+                    FileName = QuickDeskName.TryEncode(new Uri(OfficeUrl), "K7Q2", null) + (path.EndsWith("/windows", StringComparison.Ordinal) ? ".exe" : ".zip"),
+                };
+                return Task.FromResult(file);
+            }
+
             if (request.Headers.Authorization is null)
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
@@ -92,6 +103,7 @@ public static class SampleData
                 {
                     ["windows"] = $"/desk/quick/{code}/windows",
                     ["macos"] = $"/desk/quick/{code}/macos",
+                    ["macos-x64"] = $"/desk/quick/{code}/macos-x64",
                 })));
             }
 

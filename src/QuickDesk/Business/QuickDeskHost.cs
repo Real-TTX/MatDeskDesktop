@@ -1,0 +1,185 @@
+using Matgate.Agent.Desk;
+using ThixDesk.Core.Business;
+
+namespace QuickDesk.Business;
+
+/// <summary>What the windows need of the host (a fake in the tests of the windows).</summary>
+public interface IQuickDeskHost
+{
+    QuickDeskState State { get; }
+
+    /// <summary>The state changed; raised on any thread.</summary>
+    event Action? Changed;
+
+    /// <summary>Connects (and keeps connecting) until <see cref="Stop"/>.</summary>
+    void Start();
+
+    /// <summary>A new password: the one before opens nothing any more.</summary>
+    void NewPassword();
+
+    void Stop();
+}
+
+/// <summary>
+/// QuickDesk's host: Mat.Agent's <see cref="DeskHost"/> for the server of the file name, with the question to the person as a callback, and what the window
+/// needs of it as one <see cref="QuickDeskState"/>. The server's own name is asked once (<c>/app/api/desk/info</c>) and only shown - the address stays on
+/// the screen next to it, because the name in a file can be made by anybody.
+/// </summary>
+public sealed class QuickDeskHost : IQuickDeskHost
+{
+    private readonly QuickDeskName _target;
+    private readonly Func<DeskRequest, Task<bool>> _ask;
+    private readonly DeskHost _host;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly object _gate = new();
+    private string _serverName;
+    private bool _accepted;
+    private bool _started;
+
+    /// <param name="target">the server, the invitation and the support's name, from the file name or typed</param>
+    /// <param name="ask">asks the person at the screen; true = Zulassen</param>
+    /// <param name="retryDelay">tests: how soon a failed try is made again</param>
+    /// <param name="newPassword">tests: the password to give</param>
+    public QuickDeskHost(QuickDeskName target, Func<DeskRequest, Task<bool>> ask, string? machineName = null, string? version = null, TimeSpan? retryDelay = null, Func<string>? newPassword = null)
+    {
+        _target = target;
+        _ask = ask;
+        _serverName = target.Name ?? "";
+        var hostOptions = new DeskHostOptions
+        {
+            Server = target.Server,
+            Invite = target.Invite,
+            Name = machineName ?? Environment.MachineName,
+            Version = version ?? QuickDeskInfo.Version,
+            Confirm = ConfirmAsync,
+            Log = text => System.Diagnostics.Debug.WriteLine("QuickDesk: " + text),
+            RetryDelay = retryDelay ?? TimeSpan.FromSeconds(1),
+            NewPassword = newPassword,
+        };
+        _host = new DeskHost(hostOptions);
+        _host.Changed += OnHostChanged;
+    }
+
+    public event Action? Changed;
+
+    public QuickDeskState State
+    {
+        get
+        {
+            var viewer = _host.Viewer;
+            var phase = _host.State switch
+            {
+                DeskState.Starting => QuickDeskPhase.Connecting,
+                DeskState.Online when _host.DeskId is null => QuickDeskPhase.Connecting,
+                DeskState.Online when viewer is null => QuickDeskPhase.Online,
+                DeskState.Online => Accepted ? QuickDeskPhase.Watching : QuickDeskPhase.Asking,
+                DeskState.Reconnecting => QuickDeskPhase.Reconnecting,
+                DeskState.Failed => QuickDeskPhase.Failed,
+                _ => QuickDeskPhase.Stopped,
+            };
+            string name;
+            lock (_gate)
+            {
+                name = _serverName;
+            }
+
+            return new QuickDeskState(
+                phase,
+                name.Length > 0 ? name : QuickDeskInfo.AddressOf(_target.Server),
+                QuickDeskInfo.AddressOf(_target.Server),
+                _host.DeskId,
+                _host.Password,
+                viewer,
+                QuickDeskInfo.ProblemText(_host.Problem, phase),
+                _target.Invite is not null);
+        }
+    }
+
+    private bool Accepted
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _accepted;
+            }
+        }
+    }
+
+    public void Start()
+    {
+        lock (_gate)
+        {
+            if (_started)
+            {
+                return;
+            }
+
+            _started = true;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _host.RunAsync(_stop.Token);
+            }
+            finally
+            {
+                Changed?.Invoke();
+            }
+        });
+        if (_target.Name is null)
+        {
+            _ = Task.Run(LookUpNameAsync);
+        }
+    }
+
+    public void NewPassword() => _host.NewPassword();
+
+    public void Stop() => _stop.Cancel();
+
+    private async Task<bool> ConfirmAsync(DeskRequest request)
+    {
+        var yes = await _ask(request);
+        if (yes && !request.Cancelled.IsCancellationRequested)
+        {
+            lock (_gate)
+            {
+                _accepted = true;
+            }
+
+            Changed?.Invoke();
+            return true;
+        }
+
+        return false;
+    }
+
+    private void OnHostChanged()
+    {
+        if (_host.Viewer is null)
+        {
+            lock (_gate)
+            {
+                _accepted = false;
+            }
+        }
+
+        Changed?.Invoke();
+    }
+
+    private async Task LookUpNameAsync()
+    {
+        var info = await QuickDeskInfo.LookUpAsync(_target.Server, _stop.Token);
+        if (info is { Name.Length: > 0 })
+        {
+            lock (_gate)
+            {
+                _serverName = info.Name;
+            }
+
+            Changed?.Invoke();
+        }
+    }
+}

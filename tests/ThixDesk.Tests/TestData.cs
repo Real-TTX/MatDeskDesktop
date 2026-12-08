@@ -20,6 +20,7 @@ internal sealed class TestData : IDisposable
         TokenStore.UseMemoryForTests(true);
         AccessPolicy.UsePolicyReaderForTests(_ => false);
         DeskServers.HandlerForTests = null;
+        DeskClient.DownloadsFolderForTests = Path.Combine(Folder, "Downloads");
         ServerSocket.ConnectForTests = null;
     }
 
@@ -28,6 +29,7 @@ internal sealed class TestData : IDisposable
     public void Dispose()
     {
         DeskServers.HandlerForTests = null;
+        DeskClient.DownloadsFolderForTests = null;
         ServerSocket.ConnectForTests = null;
         AccessPolicy.UsePolicyReaderForTests(null);
         TokenStore.UseMemoryForTests(false);

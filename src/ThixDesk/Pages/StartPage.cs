@@ -173,7 +173,7 @@ public sealed class StartPage : UserControl
         var password = new TextBlock { Text = "– – – – – –", FontSize = 22, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") }
             .Use(TextBlock.ForegroundProperty, "Mat.TextFaint");
         var note = new InfoBar();
-        note.Show("Kommt mit einer der nächsten Versionen: dann steht hier die ID dieses PCs mit dem Kennwort, und wer sie kennt, kann nach deinem Ja deinen Bildschirm sehen (Schritte 6 und 9 des Plans: QuickDesk und „Diesen PC freigeben“). Bis dahin kann ein anderer PC mit QuickDesk freigegeben werden – siehe rechts.", InfoSeverity.Info);
+        note.Show("Kommt mit einer der nächsten Versionen (Schritt 9 des Plans): dann steht hier die ID dieses PCs mit dem Kennwort, und wer sie kennt, kann nach deinem Ja deinen Bildschirm sehen. Bis dahin gibt es QuickDesk für den, den du unterstützen willst: rechts „QuickDesk erstellen“, die Datei schicken – der PC erscheint dann unter „Wartende Sitzungen“.", InfoSeverity.Info);
         return Card(
             "monitor", "Diesen PC freigeben", "Zeig deinen Bildschirm jemandem, dem du die ID und das Kennwort gibst.",
             [
@@ -453,6 +453,34 @@ public sealed class StartPage : UserControl
         }
     }
 
+
+    /// <summary>The systems an invitation offers the program for, in the order of the card, each with its name.</summary>
+    internal static IReadOnlyList<(string Os, string Label)> DownloadSystems(InviteResponse invite)
+    {
+        var known = new[] { ("windows", "Windows"), ("macos", "macOS (Apple Silicon)"), ("macos-x64", "macOS (Intel)") };
+        var offered = known.Where(system => invite.Downloads.ContainsKey(system.Item1)).ToList();
+        return offered.Count > 0 ? offered : [("windows", "Windows"), ("macos", "macOS (Apple Silicon)")];
+    }
+
+    /// <summary>Loads the program into the Downloads folder and says where it is (it keeps the name the server gave it: the address is in it).</summary>
+    private async Task DownloadAsync(DeskServerAccount account, InviteResponse invite, string os, string label)
+    {
+        try
+        {
+            _message.Show($"Lade QuickDesk für {label} …", InfoSeverity.Info);
+            var path = await DeskClient.DownloadQuickDeskAsync(account.Id, invite, os, DeskClient.DownloadsFolder);
+            _message.Show($"QuickDesk für {label} ist in „{Path.GetFileName(path)}“ gespeichert (Ordner Downloads). Schick diese Datei dem anderen – sie trägt die Adresse „{account.Name}“ und die Einladung in ihrem Namen, also nicht umbenennen.", InfoSeverity.Success);
+            DownloadedFile = path;
+        }
+        catch (BusinessException exception)
+        {
+            _message.Show(exception.Message, InfoSeverity.Error);
+        }
+    }
+
+    /// <summary>The file of the last download (tests, and "im Ordner zeigen").</summary>
+    internal string? DownloadedFile { get; private set; }
+
     /// <summary>The invitation: its code, the link of the program for each system with "Kopieren", and what happens next.</summary>
     private Control InviteCardOf(DeskServerAccount account, InviteResponse invite, string note)
     {
@@ -460,7 +488,7 @@ public sealed class StartPage : UserControl
             .Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
         AutomationProperties.SetName(code, "Code der Einladung");
         var links = new StackPanel { Spacing = 8, Margin = new Thickness(0, 12, 0, 0) };
-        foreach (var (os, label) in new[] { ("windows", "Windows"), ("macos", "macOS") })
+        foreach (var (os, label) in DownloadSystems(invite))
         {
             var address = DeskClient.DownloadAddress(account, invite, os);
             var text = new TextBlock { Text = address, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }.Use(TextBlock.ForegroundProperty, "Mat.Text");
@@ -468,10 +496,14 @@ public sealed class StartPage : UserControl
             var copy = Ui.Button("copy", "Kopieren");
             AutomationProperties.SetName(copy, $"Link für {label} kopieren");
             copy.Click += async (_, _) => await Ui.CopyTextAsync(this, address);
-            var line = new Grid { ColumnDefinitions = new ColumnDefinitions("70,*,Auto") };
+            var download = Ui.Button("download", "Herunterladen");
+            AutomationProperties.SetName(download, $"QuickDesk für {label} herunterladen");
+            download.Click += async (_, _) => await DownloadAsync(account, invite, os, label);
+            var line = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*,Auto,Auto") };
             line.Children.Add(Ui.Cell(Ui.Colored(label, "Mat.TextMuted", 12.5), 0, 0));
             line.Children.Add(Ui.Cell(text, 0, 1));
-            line.Children.Add(Ui.Cell(new Border { Margin = new Thickness(10, 0, 0, 0), Child = copy }, 0, 2));
+            line.Children.Add(Ui.Cell(new Border { Margin = new Thickness(10, 0, 0, 0), Child = download }, 0, 2));
+            line.Children.Add(Ui.Cell(new Border { Margin = new Thickness(8, 0, 0, 0), Child = copy }, 0, 3));
             links.Children.Add(line);
         }
 

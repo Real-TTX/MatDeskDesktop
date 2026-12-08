@@ -1,0 +1,320 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Mat.Remote.Contracts.Desk;
+using MatDesktop;
+using Matgate.Agent.Desk;
+using QuickDesk.Business;
+using ThixDesk.Core.Business;
+
+namespace QuickDesk.Windows;
+
+/// <summary>
+/// The one window of QuickDesk: whom the person is connected to (the server's name large, its address under it), the ID and the session password to tell the
+/// supporter, what is going on, and "Beenden". Without a server in the file name it first asks for "Adresse Ihres Supports" (not remembered).
+/// It also asks the question before an access (<see cref="AccessDialog"/>) and puts up the red frame and the bar while somebody watches
+/// (<see cref="SessionOverlay"/>). Closing the window ends QuickDesk entirely - the host is stopped, the frame is taken down, nothing stays behind.
+/// </summary>
+public sealed class QuickDeskWindow : MatWindow
+{
+    private readonly Func<QuickDeskName, Func<DeskRequest, Task<bool>>, IQuickDeskHost> _makeHost;
+    private readonly SessionOverlay _overlay;
+    private readonly TextBlock _serverName = new() { FontSize = 28, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _serverAddress = new() { FontFamily = Ui.Mono };
+    private readonly TextBlock _serverLabel = Ui.Colored("Sie sind verbunden mit", "Mat.TextMuted", 12.5);
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
+    private readonly TextBlock _problem = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly SelectableTextBlock _id = new() { FontSize = 34, FontWeight = FontWeight.SemiBold, FontFamily = Ui.Mono };
+    private readonly SelectableTextBlock _password = new() { FontSize = 26, FontFamily = Ui.Mono };
+    private readonly Button _copyId = Ui.Button("copy", "Kopieren");
+    private readonly Button _copyPassword = Ui.Button("copy", "Kopieren");
+    private readonly Button _newPassword = Ui.Button("refresh", "Neues Kennwort");
+    private readonly Button _quit = Ui.Button("power", "Beenden");
+    private readonly TextBox _address = new() { Watermark = "support.example.com", MinWidth = 280 };
+    private readonly Button _connect = Ui.Button("plug", "Verbinden", "MatButton.Primary");
+    private readonly TextBlock _addressError = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Control _connectionPanel;
+    private readonly Control _addressPanel;
+    private readonly Control _hint;
+    private IQuickDeskHost? _host;
+    private QuickDeskPhase _shown = QuickDeskPhase.NeedAddress;
+    private bool _ended;
+
+    /// <param name="target">what the file name said; null = ask for the address</param>
+    /// <param name="makeHost">makes the host for a server (tests give a fake)</param>
+    public QuickDeskWindow(QuickDeskName? target, Func<QuickDeskName, Func<DeskRequest, Task<bool>>, IQuickDeskHost> makeHost)
+    {
+        _makeHost = makeHost;
+        _overlay = new SessionOverlay(() => Screens.All, EndQuickDesk);
+        Title = "QuickDesk";
+        Width = 540;
+        SizeToContent = SizeToContent.Height;
+        CanResize = false;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        this.Use(BackgroundProperty, "Mat.Surface");
+
+        _serverAddress.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
+        _status.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        _problem.Use(TextBlock.ForegroundProperty, "Mat.WarningText");
+        _id.Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
+        _password.Use(SelectableTextBlock.ForegroundProperty, "Mat.Text");
+        _addressError.Use(TextBlock.ForegroundProperty, "Mat.DangerText");
+        AutomationProperties.SetName(_serverName, "Ihr Support");
+        AutomationProperties.SetName(_id, "Ihre ID");
+        AutomationProperties.SetName(_password, "Kennwort");
+        AutomationProperties.SetName(_address, "Adresse Ihres Supports");
+
+        _copyId.Click += async (_, _) =>
+        {
+            if (DeskApi.ParseId(_id.Text) is { } id)
+            {
+                await Ui.CopyTextAsync(this, DeskApi.FormatId(id));
+            }
+        };
+        _copyPassword.Click += async (_, _) => await Ui.CopyTextAsync(this, _password.Text ?? "");
+        _newPassword.Click += (_, _) => _host?.NewPassword();
+        _quit.Click += (_, _) => EndQuickDesk();
+        _connect.IsDefault = true;
+        _connect.Click += (_, _) => ConnectToTypedAddress();
+        _address.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                ConnectToTypedAddress();
+            }
+        };
+
+        var header = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12,
+            Children =
+            {
+                new Image { Source = Ui.Logo, Width = 36, Height = 36 },
+                new TextBlock { Text = "QuickDesk", FontSize = MatTokens.Type.FsXl, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
+            },
+        };
+        var server = new StackPanel
+        {
+            Spacing = 2,
+            Margin = new Thickness(0, 20, 0, 0),
+            Children = { _serverLabel, _serverName, _serverAddress },
+        };
+
+        _addressPanel = new StackPanel
+        {
+            Spacing = 8,
+            Margin = new Thickness(0, 18, 0, 0),
+            Children =
+            {
+                Ui.Colored("Tragen Sie die Adresse ein, die Ihnen Ihr Support genannt hat (zum Beispiel support.firma.de). QuickDesk merkt sie sich nicht.", "Mat.Text"),
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _address, _connect } },
+                _addressError,
+            },
+        };
+
+        var idRow = new StackPanel { Spacing = 2, Children = { Ui.Colored("Ihre ID", "Mat.TextMuted", 12.5), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { _id, new Border { VerticalAlignment = VerticalAlignment.Center, Child = _copyId } } } } };
+        var passwordRow = new StackPanel
+        {
+            Spacing = 2,
+            Margin = new Thickness(0, 12, 0, 0),
+            Children =
+            {
+                Ui.Colored("Kennwort", "Mat.TextMuted", 12.5),
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { _password, new Border { VerticalAlignment = VerticalAlignment.Center, Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _copyPassword, _newPassword } } } } },
+            },
+        };
+        _hint = new StackPanel { Spacing = 8, Margin = new Thickness(0, 16, 0, 0) };
+        _connectionPanel = new StackPanel { Margin = new Thickness(0, 18, 0, 0), Children = { Card(new StackPanel { Children = { _status, _problem, new Border { Margin = new Thickness(0, 14, 0, 0), Child = idRow }, passwordRow } }), _hint } };
+
+        var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 20, 0, 0), Children = { _quit } };
+        Content = new StackPanel { Margin = new Thickness(28, 24), Children = { header, server, _addressPanel, _connectionPanel, footer } };
+
+        Closed += (_, _) => Finish();
+        Render(new QuickDeskState(QuickDeskPhase.NeedAddress, "", "", null, "", null, null, false));
+        if (target is not null)
+        {
+            Connect(target);
+        }
+        else
+        {
+            Opened += (_, _) => _address.Focus();
+        }
+    }
+
+    /// <summary>The overlay (tests).</summary>
+    public SessionOverlay Overlay => _overlay;
+
+    public IQuickDeskHost? Host => _host;
+
+    public QuickDeskPhase Phase => _shown;
+
+    public string ServerNameText => _serverName.Text ?? "";
+
+    public string ServerAddressText => _serverAddress.Text ?? "";
+
+    public string StatusText => _status.Text ?? "";
+
+    public string ProblemText => _problem.IsVisible ? _problem.Text ?? "" : "";
+
+    public string IdText => _id.Text ?? "";
+
+    public string PasswordText => _password.Text ?? "";
+
+    public bool IsAddressPanelVisible => _addressPanel.IsVisible;
+
+    public TextBox AddressBox => _address;
+
+    public Button ConnectButton => _connect;
+
+    public Button NewPasswordButton => _newPassword;
+
+    public Button QuitButton => _quit;
+
+    public TextBlock AddressError => _addressError;
+
+    /// <summary>The question to the person at the screen: opens <see cref="AccessDialog"/> and waits for its answer. Called from the host's thread.</summary>
+    public Task<bool> AskAsync(DeskRequest request) => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        var dialog = new AccessDialog(request, _host?.State.ServerAddress ?? "");
+        Dialog = dialog;
+        dialog.Show();
+        var answer = await dialog.Answered;
+        Dialog = null;
+        return answer;
+    });
+
+    /// <summary>The question on the screen now (tests answer it).</summary>
+    public AccessDialog? Dialog { get; private set; }
+
+    private static Border Card(Control content) =>
+        new Border { Child = content, Padding = new Thickness(20) }.Themed("MatCard");
+
+    private void ConnectToTypedAddress()
+    {
+        _addressError.Text = "";
+        if (QuickDeskInfo.FromTypedAddress(_address.Text) is not { } target)
+        {
+            _addressError.Text = "Das ist keine gültige Adresse. Beispiel: support.firma.de";
+            _address.Focus();
+            return;
+        }
+
+        Connect(target);
+    }
+
+    private void Connect(QuickDeskName target)
+    {
+        try
+        {
+            _host = _makeHost(target, AskAsync);
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or PlatformNotSupportedException or DllNotFoundException)
+        {
+            var address = QuickDeskInfo.AddressOf(target.Server);
+            Render(new QuickDeskState(QuickDeskPhase.Failed, address, address, null, "", null, "QuickDesk kann auf diesem Computer nicht starten: " + exception.Message, false));
+            return;
+        }
+
+        _host.Changed += () => Dispatcher.UIThread.Post(OnHostChanged);
+        Render(_host.State with { Phase = QuickDeskPhase.Connecting });
+        _host.Start();
+    }
+
+    private void OnHostChanged()
+    {
+        if (_host is null || _ended)
+        {
+            return;
+        }
+
+        Render(_host.State);
+    }
+
+    /// <summary>Shows a state: texts, which parts are there, and the frame and the bar while somebody watches.</summary>
+    internal void Render(QuickDeskState state)
+    {
+        _shown = state.Phase;
+        var needAddress = state.Phase == QuickDeskPhase.NeedAddress;
+        _addressPanel.IsVisible = needAddress;
+        _connectionPanel.IsVisible = !needAddress;
+        _serverName.Text = needAddress ? "Wo ist Ihr Support?" : state.ServerName;
+        _serverLabel.IsVisible = !needAddress;
+        _serverName.IsVisible = true;
+        _serverAddress.Text = needAddress ? "" : state.ServerAddress;
+        _serverAddress.IsVisible = !needAddress;
+
+        var online = state.Phase is QuickDeskPhase.Online or QuickDeskPhase.Asking or QuickDeskPhase.Watching or QuickDeskPhase.Reconnecting && state.DeskId is not null;
+        _id.Text = online && state.DeskId is { } id ? DeskApi.FormatId(id) : "––– ––– –––";
+        _password.Text = online ? state.Password : "– – – – – –";
+        _copyId.IsEnabled = _copyPassword.IsEnabled = _newPassword.IsEnabled = online && state.Phase != QuickDeskPhase.Reconnecting;
+        _status.Text = state.Phase switch
+        {
+            QuickDeskPhase.Connecting => "Verbinde mit Ihrem Support …",
+            QuickDeskPhase.Online => "Bereit. Nennen Sie Ihrem Support die ID und das Kennwort.",
+            QuickDeskPhase.Asking => $"{state.Viewer} möchte sich mit Ihnen verbinden.",
+            QuickDeskPhase.Watching => $"{state.Viewer} sieht gerade Ihren Bildschirm.",
+            QuickDeskPhase.Reconnecting => "Die Verbindung ist abgebrochen – QuickDesk verbindet neu. Die ID bleibt zwei Minuten gültig.",
+            QuickDeskPhase.Failed => "Der Server nimmt dieses Programm nicht an.",
+            QuickDeskPhase.Stopped => "Beendet.",
+            _ => "",
+        };
+        _problem.Text = state.Problem ?? "";
+        _problem.IsVisible = !string.IsNullOrEmpty(state.Problem);
+        _problem.Margin = new Thickness(0, 6, 0, 0);
+
+        ShowHints(state);
+        if (state.Phase == QuickDeskPhase.Watching)
+        {
+            _overlay.Show(state.Viewer ?? "Jemand");
+        }
+        else
+        {
+            _overlay.Hide();
+        }
+    }
+
+    private void ShowHints(QuickDeskState state)
+    {
+        var hints = ((StackPanel)_hint).Children;
+        hints.Clear();
+        if (state.Phase is QuickDeskPhase.NeedAddress or QuickDeskPhase.Failed or QuickDeskPhase.Stopped)
+        {
+            return;
+        }
+
+        if (state.Invited)
+        {
+            hints.Add(Ui.Colored("Ihr Support hat Ihnen diese Datei geschickt und sieht Sie bereits in seiner Liste – Sie müssen nichts nennen, Ihr Support meldet sich bei Ihnen.", "Mat.Text"));
+        }
+
+        hints.Add(Ui.Colored("Bevor jemand Ihren Bildschirm sieht, werden Sie immer gefragt. Wenn Sie dieses Fenster schließen, ist alles beendet: nichts wird installiert, nichts bleibt zurück.", "Mat.TextMuted", 12.5));
+        hints.Add(Ui.Colored(
+            OperatingSystem.IsMacOS()
+                ? "Beim ersten Zugriff fragt macOS nach „Bildschirmaufnahme“ und „Bedienungshilfen“: Erlauben Sie beides unter Systemeinstellungen › Datenschutz & Sicherheit, sonst sieht Ihr Support nur einen leeren Bildschirm und kann nichts bedienen."
+                : "Fenster, die mit Administratorrechten laufen (zum Beispiel die Windows-Abfrage „Benutzerkontensteuerung“), bleiben für Ihren Support schwarz.",
+            "Mat.TextMuted",
+            12.5));
+    }
+
+    /// <summary>"Beenden": the session ends with the program.</summary>
+    public void EndQuickDesk() => Close();
+
+    private void Finish()
+    {
+        if (_ended)
+        {
+            return;
+        }
+
+        _ended = true;
+        _overlay.Hide();
+        Dialog?.Close();
+        _host?.Stop();
+    }
+}

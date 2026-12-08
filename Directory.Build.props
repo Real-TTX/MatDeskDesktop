@@ -15,6 +15,14 @@
   </PropertyGroup>
 
   <!--
+    Mat.Agent is Matgate's (external/Matgate): this file applies to it as well. Its own warnings (obsolete NAudio calls, one nullable argument) are Matgate's to
+    fix and show in Matgate's builds; here they would only drown ThixDesk's own.
+  -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Mat.Agent'">
+    <NoWarn>$(NoWarn);CS0618;CS8604</NoWarn>
+  </PropertyGroup>
+
+  <!--
     The desktop projects (ThixDesk.Core, ThixDesk and the tests) use the Windows target framework when they are built on Windows
     (DPAPI, registry, shell). On macOS they are plain net10.0. Mat.Remote (the engine shared with Matgate, external/Matgate) stays net10.0.
   -->

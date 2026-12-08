@@ -11,7 +11,7 @@ Konzept und Plan: [Matgate/docs/thixdesk-plan.md](https://github.com/Real-TTX/Ma
 | Akzent | `#9333EA` |
 | ThixCloud-App | `desk` |
 | Bildformat v1 | `tiles` (verlustfrei, ohne Decoder) |
-| Stand | Schritt 5: Gerüst und Betrachter – Server, Anmeldung im Browser, wartende Sitzungen, Einladungen, Sitzung mit Kennwort, Nachfrage am anderen PC, Bild, Maus und Tastatur |
+| Stand | Schritt 6: QuickDesk – das Programm ohne Installation, seine Pakete (Windows, macOS) und die Veröffentlichung `quickdesk-latest`; dazu der Betrachter aus Schritt 5 (Server, Anmeldung im Browser, wartende Sitzungen, Einladungen, Sitzung mit Kennwort, Nachfrage am anderen PC, Bild, Maus und Tastatur) |
 
 ![Startseite](docs/images/main-start-light.png)
 
@@ -19,9 +19,18 @@ Konzept und Plan: [Matgate/docs/thixdesk-plan.md](https://github.com/Real-TTX/Ma
 
 - **Server** (Einstellungen › Server): Matgate, MatDesk oder MatRemote eintragen – ThixDesk erkennt sie über `GET /app/api/desk/info` und lehnt Server ohne `api >= 1` mit einer klaren Meldung ab. Mehrere Konten, eines ist der Standard. Angemeldet wird im Browser (PKCE, `client_id=thixdesk`), das Geräte-Token liegt im Tresor (Windows DPAPI, macOS Schlüsselbund).
 - **Anderen PC steuern** (Start): Desk-ID eingeben und verbinden, oder einen der **wartenden PCs** wählen (Einladungen, Geräte). Das Kennwort steht auf dem Bildschirm des anderen PCs; danach fragt der andere PC die Person dort („Zulassen?“), bis dahin zeigt ThixDesk „Warte auf Bestätigung am anderen PC …“. Sagt die Person nein, steht dort „Abgelehnt“.
-- **QuickDesk erstellen**: legt eine Einladung auf dem Server an und zeigt Code und Links für Windows und macOS.
+- **QuickDesk erstellen**: legt eine Einladung auf dem Server an und zeigt Code und je System (Windows, macOS Apple Silicon, macOS Intel) **Herunterladen** und **Link kopieren**. Die Datei trägt die Adresse des Servers und die Einladung in ihrem Namen – nicht umbenennen. Startet der andere sie, erscheint sein PC unter „Wartende Sitzungen“, Verbinden ohne ID.
 - **Sitzung**: das Bild als Kacheln, Maus, Tastatur mit Scancodes, Strg+Alt+Entf, Vollbild mit schwebender Leiste, Statusleiste (Bilder/s, Latenz, Datenrate), als Tab oder eigenes Fenster.
-- **Noch nicht**: „Diesen PC freigeben“ und QuickDesk selbst (Schritte 6 und 9 des Plans), H.264, Zwischenablage, Ton, ThixCloud.
+- **Noch nicht**: „Diesen PC freigeben“ (Schritt 9 des Plans), H.264, Zwischenablage, Ton, ThixCloud.
+
+
+## QuickDesk
+
+Das Programm für den, den du unterstützt (`src/QuickDesk`): **ohne Installation, ohne Administratorrechte**, ein Fenster. Es zeigt groß, mit wem es verbunden ist (Name und Adresse des Servers), die **ID** und das **Kennwort**, **fragt vor jedem Zugriff** („Zulassen“ / „Ablehnen“), und solange jemand zusieht, stehen ein **roter Rahmen** um den Bildschirm und oben eine Leiste „*Name* sieht Ihren Bildschirm – Beenden“. Schließen beendet alles; es wird nichts installiert und nichts bleibt zurück.
+
+![QuickDesk](docs/images/quickdesk-online-light.png)
+
+**Eine** Datei für alle Server: der Server gibt sie nur *umbenannt* heraus – `QuickDesk_<code>.exe` (Windows) bzw. `QuickDesk_<code>.zip` mit `QuickDesk_<code>.app` (macOS). `<code>` ist base64url von `{"v":1,"u":"https://desk.example.com","i":"K7Q2"}` (Server, Einladung, optional `n` = Name des Supports); QuickDesk liest es aus seinem eigenen Dateinamen (`QuickDeskName`, auch mit „ (1)“, „-1“, „ - Kopie“). Ohne Code fragt es nach der „Adresse Ihres Supports“. Die Pakete baut `desktop.yml`; Matgate (und später MatDesk) laden sie von der Release `quickdesk-latest`.
 
 ## Bauen und testen
 

@@ -21,6 +21,7 @@ internal sealed class TestData : IDisposable
         AccessPolicy.UsePolicyReaderForTests(_ => false);
         AutostartService.UseInMemoryEntry(false);
         DeskServers.HandlerForTests = null;
+        DeskClient.DownloadsFolderForTests = Path.Combine(Folder, "Downloads");
         ServerSocket.ConnectForTests = null;
         Ui.OpenExternalForTests = Opened.Add;
     }
@@ -34,6 +35,7 @@ internal sealed class TestData : IDisposable
     {
         Ui.OpenExternalForTests = null;
         DeskServers.HandlerForTests = null;
+        DeskClient.DownloadsFolderForTests = null;
         ServerSocket.ConnectForTests = null;
         AccessPolicy.UsePolicyReaderForTests(null);
         AutostartService.UseInMemoryEntry(null);

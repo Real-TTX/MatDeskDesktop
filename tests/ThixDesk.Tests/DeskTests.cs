@@ -222,6 +222,79 @@ public sealed class DeskTests
         Assert.Null(fake.Invites[1]!.Note);
     }
 
+
+    [Fact]
+    public async Task TheProgramOfAnInvitationIsLoadedUnderTheNameTheServerGaveItAndWithoutTheToken()
+    {
+        using var data = new TestData();
+        var fake = new FakeDeskServer();
+        var account = Add(fake);
+        await DeskServers.SignInAsync(account.Id, Browser(fake));
+        var invite = await DeskClient.CreateInviteAsync(account.Id, "Frau Müller");
+        var folder = Path.Combine(Path.GetTempPath(), "thixdesk-download-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var path = await DeskClient.DownloadQuickDeskAsync(account.Id, invite, "windows", folder);
+
+            Assert.Equal(Path.Combine(folder, fake.QuickDeskFileName), path);
+            Assert.Equal(fake.QuickDeskFile, await File.ReadAllBytesAsync(path));
+            Assert.Equal(["/desk/quick/K7Q2/windows", "Authorization: "], fake.Downloads);
+            // The name carries the server and the invitation: QuickDesk reads them from there.
+            Assert.True(QuickDeskName.TryParse(Path.GetFileName(path), out var name));
+            Assert.Equal(("matgate.test", "K7Q2"), (name!.Server.Host, name.Invite));
+            Assert.Empty(Directory.GetFiles(folder, "*.part"));
+
+            // Again: the same file is replaced, no copy beside it.
+            fake.QuickDeskFile = [1, 2, 3];
+            await DeskClient.DownloadQuickDeskAsync(account.Id, invite, "macos-x64", folder);
+            Assert.Equal([1, 2, 3], await File.ReadAllBytesAsync(path));
+            Assert.Single(Directory.GetFiles(folder));
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "kennt diese Einladung")]
+    [InlineData(HttpStatusCode.Forbidden, "ausgeschaltet")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "im Moment nicht")]
+    [InlineData(HttpStatusCode.BadGateway, "nicht geliefert (502)")]
+    public async Task ADownloadTheServerRefusesIsToldInWords(HttpStatusCode status, string expected)
+    {
+        using var data = new TestData();
+        var fake = new FakeDeskServer { QuickDeskStatus = status };
+        var account = Add(fake);
+        await DeskServers.SignInAsync(account.Id, Browser(fake));
+        var invite = await DeskClient.CreateInviteAsync(account.Id, null);
+
+        var refused = await Assert.ThrowsAsync<BusinessException>(() => DeskClient.DownloadQuickDeskAsync(account.Id, invite, "windows", Path.Combine(Path.GetTempPath(), "thixdesk-never")));
+
+        Assert.Contains(expected, refused.Message);
+        Assert.False(Directory.Exists(Path.Combine(Path.GetTempPath(), "thixdesk-never")));
+    }
+
+    [Theory]
+    [InlineData("Setup.exe")]
+    [InlineData("quickdesk.exe")]
+    public async Task AFileThatIsNoQuickDeskProgramIsNotSaved(string name)
+    {
+        using var data = new TestData();
+        var fake = new FakeDeskServer { QuickDeskFileName = name };
+        var account = Add(fake);
+        await DeskServers.SignInAsync(account.Id, Browser(fake));
+        var invite = await DeskClient.CreateInviteAsync(account.Id, null);
+        var folder = Path.Combine(Path.GetTempPath(), "thixdesk-never-2");
+
+        await Assert.ThrowsAsync<BusinessException>(() => DeskClient.DownloadQuickDeskAsync(account.Id, invite, "windows", folder));
+
+        Assert.False(Directory.Exists(folder));
+    }
+
     [Fact]
     public async Task ASignedOutDeviceIsNoticedAndTheNextUseAsksToSignInAgain()
     {
