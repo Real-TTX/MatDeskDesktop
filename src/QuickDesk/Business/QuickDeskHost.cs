@@ -22,8 +22,8 @@ public interface IQuickDeskHost
 
 /// <summary>
 /// QuickDesk's host: Mat.Agent's <see cref="DeskHost"/> for the server of the file name, with the question to the person as a callback, and what the window
-/// needs of it as one <see cref="QuickDeskState"/>. The server's own name is asked once (<c>/app/api/desk/info</c>) and only shown - the address stays on
-/// the screen next to it, because the name in a file can be made by anybody.
+/// needs of it as one <see cref="QuickDeskState"/>. The server's own name is asked once (<c>/app/api/desk/info</c>) and only shown as what the server CALLS itself, cleaned
+/// (length, no control or formatting characters): the name in a file or from a server can be made by anybody, so the window shows the address large and the name small.
 /// </summary>
 public sealed class QuickDeskHost : IQuickDeskHost
 {
@@ -44,7 +44,7 @@ public sealed class QuickDeskHost : IQuickDeskHost
     {
         _target = target;
         _ask = ask;
-        _serverName = target.Name ?? "";
+        _serverName = QuickDeskName.CleanDisplayName(target.Name) ?? "";
         var hostOptions = new DeskHostOptions
         {
             Server = target.Server,
@@ -85,7 +85,7 @@ public sealed class QuickDeskHost : IQuickDeskHost
 
             return new QuickDeskState(
                 phase,
-                name.Length > 0 ? name : QuickDeskInfo.AddressOf(_target.Server),
+                name,
                 QuickDeskInfo.AddressOf(_target.Server),
                 _host.DeskId,
                 _host.Password,
@@ -172,11 +172,11 @@ public sealed class QuickDeskHost : IQuickDeskHost
     private async Task LookUpNameAsync()
     {
         var info = await QuickDeskInfo.LookUpAsync(_target.Server, _stop.Token);
-        if (info is { Name.Length: > 0 })
+        if (QuickDeskName.CleanDisplayName(info?.Name) is { } claimed)
         {
             lock (_gate)
             {
-                _serverName = info.Name;
+                _serverName = claimed;
             }
 
             Changed?.Invoke();

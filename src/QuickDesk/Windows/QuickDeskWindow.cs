@@ -14,7 +14,7 @@ using ThixDesk.Core.Business;
 namespace QuickDesk.Windows;
 
 /// <summary>
-/// The one window of QuickDesk: whom the person is connected to (the server's name large, its address under it), the ID and the session password to tell the
+/// The one window of QuickDesk: whom the person is connected to (the server's ADDRESS large - the one thing nobody can choose freely - and what the server or the file name calls itself small under it), the ID and the session password to tell the
 /// supporter, what is going on, and "Beenden". Without a server in the file name it first asks for "Adresse Ihres Supports" (not remembered).
 /// It also asks the question before an access (<see cref="AccessDialog"/>) and puts up the red frame and the bar while somebody watches
 /// (<see cref="SessionOverlay"/>). Closing the window ends QuickDesk entirely - the host is stopped, the frame is taken down, nothing stays behind.
@@ -22,9 +22,10 @@ namespace QuickDesk.Windows;
 public sealed class QuickDeskWindow : MatWindow
 {
     private readonly Func<QuickDeskName, Func<DeskRequest, Task<bool>>, IQuickDeskHost> _makeHost;
+    private readonly Func<Uri, CancellationToken, Task<DeskInfo?>> _lookUp;
     private readonly SessionOverlay _overlay;
-    private readonly TextBlock _serverName = new() { FontSize = 28, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _serverAddress = new() { FontFamily = Ui.Mono };
+    private readonly TextBlock _serverHost = new() { FontSize = 28, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2 };
+    private readonly TextBlock _serverClaim = new() { TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2 };
     private readonly TextBlock _serverLabel = Ui.Colored("Sie sind verbunden mit", "Mat.TextMuted", 12.5);
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
     private readonly TextBlock _problem = new() { TextWrapping = TextWrapping.Wrap };
@@ -34,6 +35,7 @@ public sealed class QuickDeskWindow : MatWindow
     private readonly Button _copyPassword = Ui.Button("copy", "Kopieren");
     private readonly Button _newPassword = Ui.Button("refresh", "Neues Kennwort");
     private readonly Button _quit = Ui.Button("power", "Beenden");
+    private readonly Button _otherAddress = Ui.Button("edit", "Andere Adresse");
     private readonly TextBox _address = new() { Watermark = "support.example.com", MinWidth = 280 };
     private readonly Button _connect = Ui.Button("plug", "Verbinden", "MatButton.Primary");
     private readonly TextBlock _addressError = new() { TextWrapping = TextWrapping.Wrap };
@@ -43,12 +45,16 @@ public sealed class QuickDeskWindow : MatWindow
     private IQuickDeskHost? _host;
     private QuickDeskPhase _shown = QuickDeskPhase.NeedAddress;
     private bool _ended;
+    private bool _typed;
+    private CancellationTokenSource? _checking;
 
     /// <param name="target">what the file name said; null = ask for the address</param>
     /// <param name="makeHost">makes the host for a server (tests give a fake)</param>
-    public QuickDeskWindow(QuickDeskName? target, Func<QuickDeskName, Func<DeskRequest, Task<bool>>, IQuickDeskHost> makeHost)
+    /// <param name="lookUp">asks a typed address what it is (<c>/app/api/desk/info</c>); tests give a fake</param>
+    public QuickDeskWindow(QuickDeskName? target, Func<QuickDeskName, Func<DeskRequest, Task<bool>>, IQuickDeskHost> makeHost, Func<Uri, CancellationToken, Task<DeskInfo?>>? lookUp = null)
     {
         _makeHost = makeHost;
+        _lookUp = lookUp ?? ((server, token) => QuickDeskInfo.LookUpAsync(server, token));
         _overlay = new SessionOverlay(() => Screens.All, EndQuickDesk);
         Title = "QuickDesk";
         Width = 540;
@@ -57,13 +63,13 @@ public sealed class QuickDeskWindow : MatWindow
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         this.Use(BackgroundProperty, "Mat.Surface");
 
-        _serverAddress.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
+        _serverClaim.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
         _status.Use(TextBlock.ForegroundProperty, "Mat.Text");
         _problem.Use(TextBlock.ForegroundProperty, "Mat.WarningText");
         _id.Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
         _password.Use(SelectableTextBlock.ForegroundProperty, "Mat.Text");
         _addressError.Use(TextBlock.ForegroundProperty, "Mat.DangerText");
-        AutomationProperties.SetName(_serverName, "Ihr Support");
+        AutomationProperties.SetName(_serverHost, "Adresse Ihres Supports");
         AutomationProperties.SetName(_id, "Ihre ID");
         AutomationProperties.SetName(_password, "Kennwort");
         AutomationProperties.SetName(_address, "Adresse Ihres Supports");
@@ -78,6 +84,7 @@ public sealed class QuickDeskWindow : MatWindow
         _copyPassword.Click += async (_, _) => await Ui.CopyTextAsync(this, _password.Text ?? "");
         _newPassword.Click += (_, _) => _host?.NewPassword();
         _quit.Click += (_, _) => EndQuickDesk();
+        _otherAddress.Click += (_, _) => AskForAddressAgain();
         _connect.IsDefault = true;
         _connect.Click += (_, _) => ConnectToTypedAddress();
         _address.KeyDown += (_, e) =>
@@ -103,7 +110,7 @@ public sealed class QuickDeskWindow : MatWindow
         {
             Spacing = 2,
             Margin = new Thickness(0, 20, 0, 0),
-            Children = { _serverLabel, _serverName, _serverAddress },
+            Children = { _serverLabel, _serverHost, _serverClaim },
         };
 
         _addressPanel = new StackPanel
@@ -132,7 +139,7 @@ public sealed class QuickDeskWindow : MatWindow
         _hint = new StackPanel { Spacing = 8, Margin = new Thickness(0, 16, 0, 0) };
         _connectionPanel = new StackPanel { Margin = new Thickness(0, 18, 0, 0), Children = { Card(new StackPanel { Children = { _status, _problem, new Border { Margin = new Thickness(0, 14, 0, 0), Child = idRow }, passwordRow } }), _hint } };
 
-        var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 20, 0, 0), Children = { _quit } };
+        var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 20, 0, 0), Children = { _quit, _otherAddress } };
         Content = new StackPanel { Margin = new Thickness(28, 24), Children = { header, server, _addressPanel, _connectionPanel, footer } };
 
         Closed += (_, _) => Finish();
@@ -154,9 +161,13 @@ public sealed class QuickDeskWindow : MatWindow
 
     public QuickDeskPhase Phase => _shown;
 
-    public string ServerNameText => _serverName.Text ?? "";
+    /// <summary>The server's address, the large line.</summary>
+    public string ServerHostText => _serverHost.Text ?? "";
 
-    public string ServerAddressText => _serverAddress.Text ?? "";
+    /// <summary>What the server or the file name calls itself, the small line under it (empty when it says nothing).</summary>
+    public string ServerClaimText => _serverClaim.IsVisible ? _serverClaim.Text ?? "" : "";
+
+    public Button OtherAddressButton => _otherAddress;
 
     public string StatusText => _status.Text ?? "";
 
@@ -195,7 +206,7 @@ public sealed class QuickDeskWindow : MatWindow
     private static Border Card(Control content) =>
         new Border { Child = content, Padding = new Thickness(20) }.Themed("MatCard");
 
-    private void ConnectToTypedAddress()
+    private async void ConnectToTypedAddress()
     {
         _addressError.Text = "";
         if (QuickDeskInfo.FromTypedAddress(_address.Text) is not { } target)
@@ -205,7 +216,57 @@ public sealed class QuickDeskWindow : MatWindow
             return;
         }
 
+        // A typed address may be a mistake (a typing error, a parked page): ask it what it is before the program waits for it for ever.
+        _connect.IsEnabled = false;
+        _address.IsEnabled = false;
+        _addressError.Text = "Prüfe die Adresse …";
+        _checking?.Cancel();
+        var checking = _checking = new CancellationTokenSource();
+        DeskInfo? info = null;
+        try
+        {
+            info = await _lookUp(target.Server, checking.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            if (!_ended && !checking.IsCancellationRequested)
+            {
+                _connect.IsEnabled = true;
+                _address.IsEnabled = true;
+            }
+        }
+
+        if (_ended || checking.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (info is null)
+        {
+            _addressError.Text = "Unter dieser Adresse antwortet kein QuickDesk-Server. Prüfen Sie die Adresse und Ihre Internetverbindung.";
+            _address.Focus();
+            return;
+        }
+
+        _addressError.Text = "";
+        _typed = true;
         Connect(target);
+    }
+
+    /// <summary>"Andere Adresse": drops the host of a typed address and asks again.</summary>
+    private void AskForAddressAgain()
+    {
+        var host = _host;
+        _host = null;
+        host?.Stop();
+        Dialog?.Close();
+        _typed = false;
+        Render(new QuickDeskState(QuickDeskPhase.NeedAddress, "", "", null, "", null, null, false));
+        _address.Focus();
     }
 
     private void Connect(QuickDeskName target)
@@ -243,11 +304,12 @@ public sealed class QuickDeskWindow : MatWindow
         var needAddress = state.Phase == QuickDeskPhase.NeedAddress;
         _addressPanel.IsVisible = needAddress;
         _connectionPanel.IsVisible = !needAddress;
-        _serverName.Text = needAddress ? "Wo ist Ihr Support?" : state.ServerName;
+        _serverHost.Text = needAddress ? "Wo ist Ihr Support?" : state.ServerAddress;
         _serverLabel.IsVisible = !needAddress;
-        _serverName.IsVisible = true;
-        _serverAddress.Text = needAddress ? "" : state.ServerAddress;
-        _serverAddress.IsVisible = !needAddress;
+        var claim = needAddress || state.ServerName.Length == 0 || state.ServerName.Equals(state.ServerAddress, StringComparison.OrdinalIgnoreCase) ? "" : $"nennt sich „{state.ServerName}“";
+        _serverClaim.Text = claim;
+        _serverClaim.IsVisible = claim.Length > 0;
+        _otherAddress.IsVisible = _typed && state.Phase is QuickDeskPhase.Connecting or QuickDeskPhase.Reconnecting or QuickDeskPhase.Failed;
 
         var online = state.Phase is QuickDeskPhase.Online or QuickDeskPhase.Asking or QuickDeskPhase.Watching or QuickDeskPhase.Reconnecting && state.DeskId is not null;
         _id.Text = online && state.DeskId is { } id ? DeskApi.FormatId(id) : "––– ––– –––";
@@ -313,6 +375,7 @@ public sealed class QuickDeskWindow : MatWindow
         }
 
         _ended = true;
+        _checking?.Cancel();
         _overlay.Hide();
         Dialog?.Close();
         _host?.Stop();

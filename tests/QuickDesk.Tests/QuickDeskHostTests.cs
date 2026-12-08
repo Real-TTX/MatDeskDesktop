@@ -52,13 +52,32 @@ public sealed class QuickDeskHostTests
     {
         await using var server = await FakeDeskHostServer.StartAsync();
         var host = HostFor(server, _ => Task.FromResult(false));
-        Assert.Equal($"127.0.0.1:{server.Address.Port}", host.State.ServerName);
+        Assert.Equal("", host.State.ServerName);
 
         host.Start();
         await Until(() => host.State.ServerName == "Support Schmoldt IT", "the name");
 
         Assert.Equal($"127.0.0.1:{server.Address.Port}", host.State.ServerAddress);
         host.Stop();
+    }
+
+    [Fact]
+    public async Task WhatAServerCallsItselfIsCleanedBeforeItIsShown()
+    {
+        await using var server = await FakeDeskHostServer.StartAsync();
+        server.Name = "Microsoft Support\u202E" + new string('x', 400) + "\r\nZweite Zeile";
+        var host = HostFor(server, _ => Task.FromResult(false));
+
+        host.Start();
+        await Until(() => host.State.ServerName.Length > 0, "the name");
+
+        var shown = host.State.ServerName;
+        host.Stop();
+        Assert.StartsWith("Microsoft Support", shown);
+        Assert.True(shown.Length <= QuickDeskName.MaxNameLength);
+        Assert.DoesNotContain('\u202E', shown);
+        Assert.DoesNotContain('\n', shown);
+        Assert.DoesNotContain('\r', shown);
     }
 
     [Fact]

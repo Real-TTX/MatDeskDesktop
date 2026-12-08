@@ -16,9 +16,11 @@ links, "Herunterladen" into the Downloads folder), the session (password, questi
 (`src/QuickDesk`, see below). **Not yet:** "Diesen PC freigeben" (the left column of the start page is a note; step 9), the history list, H.264,
 clipboard and sound, ThixCloud sync (steps 9.x).
 
-**QuickDesk** is the program without installation for the supported person: one window (the server's name large and its address under it, ID, password,
-status), the question before EVERY access (`AccessDialog`: always on top, default "Ablehnen"), a red frame + bar while somebody watches (`SessionOverlay`:
-four thin windows per screen and the bar, so nothing has to be click-through), "Beenden"/closing ends the whole program. No installation, registry, autostart,
+**QuickDesk** is the program without installation for the supported person: one window (the server's ADDRESS large - host and port, punycode for letters of other scripts, no path -, under it small "nennt sich ..." with what the
+server or the file name calls itself, cleaned by `QuickDeskName.CleanDisplayName`: 60 characters, no control or formatting characters; ID, password, status; a typed address is
+checked against `/app/api/desk/info` first and "Andere Adresse" goes back), the question before EVERY access (`AccessDialog`: always on top, default "Ablehnen"), a red frame + bar while
+somebody watches (`SessionOverlay`: four thin windows per screen and the bar, so nothing has to be click-through; they refuse to be closed by the one who watches), "Beenden"/closing ends the whole program (the
+single file's unpacked libraries in `%TEMP%\.net\<name>` are removed by `ExtractFolder`: a hidden `cmd` after the exit, the folders of earlier runs at the next start). No installation, registry, autostart,
 service or administrator rights. One signed file serves every server: the server hands it out RENAMED (`QuickDesk_<code>.exe`; macOS a zip with
 `QuickDesk_<code>.app`), the code is base64url of `{"v":1,"u":"<server>","i":"<invitation>"}` and QuickDesk reads it from its own file name (`QuickDeskName`
 in ThixDesk.Core, **compiled into QuickDesk as a link** - it has no dependencies, the rest of ThixDesk.Core would bring Mat.Remote's 20 MB along). The host is
@@ -140,6 +142,8 @@ tests/QuickDesk.Tests   QuickDesk: the host against a fake server, the windows h
   `scripts/package-macos.sh`; **QuickDesk**: `scripts/package-quickdesk-macos.sh` = `QuickDesk.app` in a zip, then the check of the plan: rename the .app, `codesign --verify --deep --strict`, `spctl -a -vv`,
   start the renamed program), publish (manifest `thixdesk-update.json`, rolling releases `release-channel` / `nightly-channel`; release also `v<version>`; **`quickdesk-latest`** from the release channel only:
   `QuickDesk.exe`, `QuickDesk-macOS-<arm64|x64>.zip`, `quickdesk.json` with version, sha256 and size per system - what Matgate and MatDesk hand out). `publish` needs only a green Windows job.
-  **Signing:** ad hoc on the Mac (like Matgate's agent), nothing on Windows - there is no Authenticode or Developer ID certificate yet (`QUICKDESK_SIGN_IDENTITY` takes one on the Mac; then `spctl` must accept
-  the renamed app). The repository is private: a server reads `quickdesk-latest` only once it is public or `MATGATE_QUICKDESK_URL` points elsewhere.
+  **Signing (OPEN):** ad hoc on the Mac (like Matgate's agent), nothing on Windows - there is no Authenticode or Developer ID certificate yet (`QUICKDESK_SIGN_IDENTITY` takes one on the Mac; then `spctl` must accept
+  the renamed app). Without them anybody can patch the published file and hand it on, and Gatekeeper/SmartScreen warn the customer: QuickDesk is not to go to real customers before this is done.
+  **Where servers load it from:** the repository is private, so the release step ALSO puts `quickdesk-latest` into the public `Real-TTX/Matgate` (the default feed of Matgate) - that needs the secret
+  `MATGATE_RELEASES_TOKEN` (fine-grained token, Contents read/write on Real-TTX/Matgate only); without it the step only warns. `MATGATE_QUICKDESK_URL` of a server points elsewhere.
   Run it on the feature branch to get the macOS build checked (nothing is published from a branch other than main, dev or a tag).

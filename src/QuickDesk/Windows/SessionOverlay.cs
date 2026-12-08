@@ -24,6 +24,7 @@ public sealed class SessionOverlay
     private readonly Action _end;
     private readonly List<Window> _windows = [];
     private TextBlock? _text;
+    private bool _hiding;
 
     /// <param name="screens">the screens of this computer</param>
     /// <param name="end">what "Beenden" does: ends QuickDesk</param>
@@ -38,6 +39,9 @@ public sealed class SessionOverlay
 
     public bool IsShown => _windows.Count > 0;
 
+    /// <summary>True when every window of the frame and the bar is still up (somebody may have closed one, with Alt+F4 for example: they refuse that, but it is checked, not assumed).</summary>
+    public bool IsComplete => IsShown && _windows.All(window => window.IsVisible);
+
     /// <summary>The text in the bar (tests).</summary>
     public string? BarText => _text?.Text;
 
@@ -45,6 +49,12 @@ public sealed class SessionOverlay
     public void Show(string who)
     {
         var text = $"{who} sieht Ihren Bildschirm";
+        if (IsShown && !IsComplete)
+        {
+            // a window of the frame went missing: put the whole thing up again
+            Hide();
+        }
+
         if (IsShown)
         {
             if (_text is not null)
@@ -82,9 +92,17 @@ public sealed class SessionOverlay
     /// <summary>Takes the frame and the bar down.</summary>
     public void Hide()
     {
-        foreach (var window in _windows)
+        _hiding = true;
+        try
         {
-            window.Close();
+            foreach (var window in _windows)
+            {
+                window.Close();
+            }
+        }
+        finally
+        {
+            _hiding = false;
         }
 
         _windows.Clear();
@@ -108,6 +126,16 @@ public sealed class SessionOverlay
             Title = "QuickDesk",
         };
         window.Use(Window.BackgroundProperty, "Mat.Danger");
+
+        // Whoever watches steers the mouse and the keys: the frame and the bar must not be closable by them (Alt+F4, the task bar). Only "Beenden" (the whole program) and Hide() take them down.
+        window.Closing += (_, e) =>
+        {
+            // not on application shutdown or when Windows shuts down: those must go through
+            if (!_hiding && e.CloseReason == WindowCloseReason.WindowClosing)
+            {
+                e.Cancel = true;
+            }
+        };
         _windows.Add(window);
         return window;
     }

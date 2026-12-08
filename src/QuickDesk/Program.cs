@@ -20,7 +20,20 @@ internal static class Program
             return BuildAvaloniaApp(selfTestReport: args.Length > 1 ? args[1] : "self-test.txt").StartWithClassicDesktopLifetime([], ShutdownMode.OnExplicitShutdown);
         }
 
-        return BuildAvaloniaApp(target: ReadTarget(args)).StartWithClassicDesktopLifetime([], ShutdownMode.OnMainWindowClose);
+        // The single file unpacks itself under %TEMP%\.net\<its name> (the name carries the code): the leftovers of earlier runs go now, this run's after the end.
+        var unpacked = ExtractFolder.OwnOf(AppContext.BaseDirectory);
+        if (unpacked is not null)
+        {
+            _ = Task.Run(() => ExtractFolder.RemoveStale(unpacked, TimeSpan.FromHours(1)));
+        }
+
+        var result = BuildAvaloniaApp(target: ReadTarget(args)).StartWithClassicDesktopLifetime([], ShutdownMode.OnMainWindowClose);
+        if (unpacked is not null)
+        {
+            ExtractFolder.RemoveAfterExit(unpacked);
+        }
+
+        return result;
     }
 
     /// <summary>The server, the invitation and the support's name: the arguments of a try, else the name of the file; null = ask.</summary>

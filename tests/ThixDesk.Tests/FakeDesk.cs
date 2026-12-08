@@ -42,6 +42,9 @@ internal sealed class FakeDeskServer : HttpMessageHandler
 
     public List<InviteRequest?> Invites { get; } = [];
 
+    /// <summary>When set, an invitation is refused with 400 and this error (the server's address cannot go into a QuickDesk file).</summary>
+    public string? InviteError { get; set; }
+
     /// <summary>What was asked at /desk/quick/... (the path, then the Authorization header, in turn).</summary>
     public List<string> Downloads { get; } = [];
 
@@ -117,6 +120,11 @@ internal sealed class FakeDeskServer : HttpMessageHandler
             case DeskApi.InvitesPath:
                 var invite = await request.Content!.ReadFromJsonAsync<InviteRequest>(DeskApi.Json, cancellationToken);
                 Invites.Add(invite);
+                if (InviteError is not null)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = JsonContent.Create(new { error = InviteError }) };
+                }
+
                 return Json(new InviteResponse("K7Q2", invite?.Note, DateTimeOffset.UtcNow.AddDays(7), new Dictionary<string, string>
                 {
                     ["windows"] = "/desk/quick/K7Q2/windows",

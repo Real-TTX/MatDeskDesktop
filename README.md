@@ -30,7 +30,7 @@ Das Programm für den, den du unterstützt (`src/QuickDesk`): **ohne Installatio
 
 ![QuickDesk](docs/images/quickdesk-online-light.png)
 
-**Eine** Datei für alle Server: der Server gibt sie nur *umbenannt* heraus – `QuickDesk_<code>.exe` (Windows) bzw. `QuickDesk_<code>.zip` mit `QuickDesk_<code>.app` (macOS). `<code>` ist base64url von `{"v":1,"u":"https://desk.example.com","i":"K7Q2"}` (Server, Einladung, optional `n` = Name des Supports); QuickDesk liest es aus seinem eigenen Dateinamen (`QuickDeskName`, auch mit „ (1)“, „-1“, „ - Kopie“). Ohne Code fragt es nach der „Adresse Ihres Supports“. Die Pakete baut `desktop.yml`; Matgate (und später MatDesk) laden sie von der Release `quickdesk-latest`.
+**Eine** Datei für alle Server: der Server gibt sie nur *umbenannt* heraus – `QuickDesk_<code>.exe` (Windows) bzw. `QuickDesk_<code>.zip` mit `QuickDesk_<code>.app` (macOS). `<code>` ist base64url von `{"v":1,"u":"https://desk.example.com","i":"K7Q2"}` (Server, Einladung, optional `n` = Name des Supports); QuickDesk liest es aus seinem eigenen Dateinamen (`QuickDeskName`, auch mit „ (1)“, „-1“, „ - Kopie“). Ohne Code fragt es nach der „Adresse Ihres Supports“. Die Pakete baut `desktop.yml`; Matgate (und später MatDesk) laden sie von der Release `quickdesk-latest` – des öffentlichen Matgate-Repos (dieses Repo ist privat; `desktop.yml` legt sie dort mit dem Secret `MATGATE_RELEASES_TOKEN` ab). **Offen:** Signatur (Authenticode, Developer ID + Notarisierung) – vorher nicht an Kunden geben.
 
 ## Bauen und testen
 

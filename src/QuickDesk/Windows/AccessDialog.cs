@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using MatDesktop;
 using Matgate.Agent.Desk;
+using ThixDesk.Core.Business;
 
 namespace QuickDesk.Windows;
 
@@ -28,12 +29,13 @@ public sealed class AccessDialog : MatWindow
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         this.Use(BackgroundProperty, "Mat.Surface");
 
-        var who = string.IsNullOrWhiteSpace(request.Viewer) ? "Jemand" : request.Viewer;
-        var server = string.IsNullOrWhiteSpace(request.Server) ? serverAddress : request.Server;
+        // Names that others chose (the viewer's, the server's own) are shown cleaned; the address is the one thing that is certain and comes first.
+        var who = QuickDeskName.CleanDisplayName(request.Viewer) ?? "Jemand";
+        var claimed = QuickDeskName.CleanDisplayName(request.Server);
         var heading = new TextBlock { Text = "Darf jemand Ihren Bildschirm sehen?", FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
         var asking = new SelectableTextBlock { Text = who, FontSize = 22, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0) };
         asking.Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
-        var from = Ui.Colored($"über {server} ({serverAddress})" + (request.Invited ? " – mit der Einladung dieses Programms" : ""), "Mat.TextMuted", wrap: true);
+        var from = Ui.Colored($"über {serverAddress}" + (claimed is not null && !claimed.Equals(serverAddress, StringComparison.OrdinalIgnoreCase) ? $" (nennt sich „{claimed}“)" : "") + (request.Invited ? " – mit der Einladung dieses Programms" : ""), "Mat.TextMuted", wrap: true);
         var text = Ui.Colored(
             "möchte Ihren Bildschirm sehen und Maus und Tastatur benutzen. Erlauben Sie das nur, wenn Sie diese Person kennen und sie Sie darum gebeten hat. Sie können die Sitzung jederzeit mit „Beenden“ in der roten Leiste beenden.",
             "Mat.Text");

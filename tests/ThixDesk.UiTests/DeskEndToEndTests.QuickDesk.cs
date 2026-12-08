@@ -111,17 +111,40 @@ public sealed partial class DeskEndToEndTests
             // The session is over: the frame and the bar are gone, QuickDesk waits for the next one.
             WaitUntil(() => Windows(program) == 1, TimeSpan.FromSeconds(30), $"the frame to go (windows: {Windows(program)})");
             Assert.False(program.HasExited);
+
+            // A third session, ended the way the person ends it: "Beenden" in the red bar. The program must end by itself (no Kill) and the ID must leave the list.
+            var last = SessionWindow.Show(target);
+            try
+            {
+                Press(program, "Zulassen");
+                WaitUntil(() => last.IsConnected && last.HasPicture, TimeSpan.FromSeconds(90), $"the picture of the third session (state: {last.StateText})");
+                WaitUntil(() => Windows(program) >= 6, TimeSpan.FromSeconds(30), $"the frame of the third session (windows: {Windows(program)})");
+                Press(program, "Beenden");
+                WaitUntil(() => program.HasExited, TimeSpan.FromSeconds(60), "QuickDesk to end after \"Beenden\"");
+            }
+            finally
+            {
+                last.Close();
+            }
+
+            WaitUntil(() =>
+            {
+                var list = DeskClient.SessionsAsync(account.Id);
+                Wait(list, TimeSpan.FromSeconds(15));
+                return list.Result.All(entry => entry.Invite != invite.Code);
+            }, TimeSpan.FromSeconds(60), "the host to be gone from the waiting sessions");
         }
         finally
         {
+            // Only if something above failed: the test must not leave a QuickDesk running.
             if (!program.HasExited)
             {
                 program.Kill(entireProcessTree: true);
             }
         }
 
-        // Closed: the ID is gone from the list after the two minutes of the server - the host does not come back (nothing was installed, nothing started again).
-        Assert.True(program.WaitForExit(10_000));
+        // Closed: nothing was installed, nothing starts again.
+        Assert.True(program.HasExited);
         Assert.False(File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), Path.GetFileName(file))));
         var signOut = DeskServers.SignOutAsync(account.Id);
         Wait(signOut, TimeSpan.FromSeconds(15));

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -28,8 +29,9 @@ public sealed record QuickDeskName(Uri Server, string? Invite, string? Name)
 
     private const int Version = 1;
 
-    // What a download adds behind the name: " (1)", "(1)", "-1", " - Kopie", " - Copy" (browsers, Explorer, mail programs).
-    private static readonly Regex DownloadSuffix = new(@"(?: - (?:Kopie|Copy)(?: \(\d+\))?| ?\(\d+\)|-\d+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    // What a download adds behind the name: " (1)", "(1)", "-1", " - Kopie", " - Copy" (browsers, Explorer, mail programs), and " 2" (the Mac unpacks a second
+    // QuickDesk_<code>.app beside the first as "QuickDesk_<code> 2.app" - a blank never occurs in a code, so this cannot be taken for the end of one).
+    private static readonly Regex DownloadSuffix = new(@"(?: - (?:Kopie|Copy)(?: \(\d+\))?| ?\(\d+\)|-\d+| \d+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -109,6 +111,13 @@ public sealed record QuickDeskName(Uri Server, string? Invite, string? Name)
         {
             if (TryDecode(code, out result))
             {
+                // The name as the server wrote it (prefix, code, ending) is shorter than MaxLength - what a download adds behind it does not count, a name that was long to begin with does.
+                if (Prefix.Length + code.Length + ending.Length >= MaxLength)
+                {
+                    result = null;
+                    return false;
+                }
+
                 return true;
             }
 
@@ -180,11 +189,44 @@ public sealed record QuickDeskName(Uri Server, string? Invite, string? Name)
         return code.Length is > 0 and <= MaxInviteLength ? code : null;
     }
 
-    private static string? CleanName(string? name)
+    /// <summary>
+    /// A name that somebody else chose (in the file name, or what a server calls itself) as it may be shown: no control characters and no invisible formatting ones (a
+    /// right-to-left override would turn the end of a line around), no line breaks, white space as single blanks, at most <see cref="MaxNameLength"/> characters.
+    /// Null when nothing is left.
+    /// </summary>
+    public static string? CleanDisplayName(string? name)
     {
-        var text = new string((name ?? "").Where(character => !char.IsControl(character)).ToArray()).Trim();
-        return text.Length == 0 ? null : text.Length > MaxNameLength ? text[..MaxNameLength].TrimEnd() : text;
+        var text = new StringBuilder();
+        foreach (var character in name ?? "")
+        {
+            if (char.IsWhiteSpace(character) || character is '\u0085' or '\u2028' or '\u2029')
+            {
+                // a tab, a line break or any other white space between words is one blank
+                text.Append(' ');
+                continue;
+            }
+
+            var category = char.GetUnicodeCategory(character);
+            if (category is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+                or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned)
+            {
+                continue;
+            }
+
+            text.Append(character);
+        }
+
+        var clean = Regex.Replace(text.ToString(), " {2,}", " ").Trim();
+        if (clean.Length > MaxNameLength)
+        {
+            var length = char.IsHighSurrogate(clean[MaxNameLength - 1]) ? MaxNameLength - 1 : MaxNameLength;
+            clean = clean[..length].TrimEnd();
+        }
+
+        return clean.Length == 0 ? null : clean;
     }
+
+    private static string? CleanName(string? name) => CleanDisplayName(name);
 
     private static bool TryDecode(string code, out QuickDeskName? result)
     {

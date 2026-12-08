@@ -19,7 +19,8 @@ name: desktop
 #   every build      : workflow artifact "ThixDesk-<version>" (all packages + update manifests)
 #   main (push or manual run) : rolling release "release-channel" (OTA feed of release builds) + versioned release "v<version>"
 #   dev  (push or manual run) : rolling pre-release "nightly-channel" (OTA feed of nightly builds)
-#   main (push or manual run) : also the rolling pre-release "quickdesk-latest" (QuickDesk + quickdesk.json: what Matgate and MatDesk hand out)
+#   main (push or manual run) : also the rolling pre-release "quickdesk-latest" (QuickDesk + quickdesk.json: what Matgate and MatDesk hand out) - here, and with the secret
+#                      MATGATE_RELEASES_TOKEN also in the public Real-TTX/Matgate (where the servers load it from; this repository is private)
 # The update manifest thixdesk-update.json (UpdateService, ThixLauncher: catalog entry "thixdesk") names ThixDeskSetup.exe for
 # win-x64 and ThixDesk-macOS-<arch>.zip for osx-<arch>, plus the install options ("installer", src/ThixDesk.Core/installer.json).
 # "publish" needs a green Windows job; when GitHub has no macOS runner the release goes out for Windows and the manifest names only
@@ -355,7 +356,7 @@ jobs:
           done
           gh release create "v${version}" --target "$GITHUB_SHA" --title "ThixDesk ${version}" --generate-notes "${files[@]}"
 
-      # The rolling release the servers load QuickDesk from (Matgate: MATGATE_QUICKDESK_URL, default this release) - only builds of the release channel (main,
+      # The rolling release the servers load QuickDesk from - only builds of the release channel (main,
       # a tag): a nightly is for testing, not for the people who are supported. The files go up BEFORE the manifest, so no server reads a manifest whose file is not there.
       - name: Rolling release quickdesk-latest
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.version.outputs.channel == 'release'
@@ -375,3 +376,30 @@ jobs:
           gh release upload quickdesk-latest artifacts/quickdesk.json --clobber
           gh release edit quickdesk-latest --notes "QuickDesk ${version}: das Programm ohne Installation. Matgate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
           echo "Published QuickDesk $version to quickdesk-latest"
+
+      # The same files into the PUBLIC repository of Matgate, where Matgate looks by default (https://github.com/Real-TTX/Matgate/releases/download/quickdesk-latest/, like agent-latest):
+      # this repository is private, so a server cannot load from the release above. A GitHub token cannot write to another repository: the secret MATGATE_RELEASES_TOKEN (a fine-grained
+      # token with "Contents: read and write" on Real-TTX/Matgate only) does. Without it this step says so and the run goes on - nobody can load QuickDesk from Matgate until it is set
+      # (or MATGATE_QUICKDESK_URL of the server points to another place). Files first, manifest last, as above.
+      - name: Rolling release quickdesk-latest in Matgate's public repository
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.version.outputs.channel == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.MATGATE_RELEASES_TOKEN }}
+          GH_REPO: Real-TTX/Matgate
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::warning title=QuickDesk not public::The secret MATGATE_RELEASES_TOKEN is not set: QuickDesk is only in this private repository's release, which no server can load. See docs/thixdesk-plan.md, step 6."
+            exit 0
+          fi
+          version="${{ needs.version.outputs.version }}"
+          notes="QuickDesk ${version}: das Programm ohne Installation (ThixDesk, Schritt 6 des Plans). Matgate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
+          if ! gh release view quickdesk-latest >/dev/null 2>&1; then
+            gh release create quickdesk-latest --target main --prerelease --title "QuickDesk (latest)" --notes "$notes"
+          fi
+          shopt -s nullglob
+          gh release upload quickdesk-latest artifacts/QuickDesk.exe artifacts/QuickDesk-macOS-*.zip --clobber
+          gh release upload quickdesk-latest artifacts/quickdesk.json --clobber
+          gh release edit quickdesk-latest --notes "$notes"
+          echo "Published QuickDesk $version to Real-TTX/Matgate quickdesk-latest"

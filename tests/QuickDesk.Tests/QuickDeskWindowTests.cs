@@ -79,7 +79,7 @@ public sealed class QuickDeskWindowTests
         host.State = host.State with { Phase = phase, DeskId = "482915307", Password = "x7k2pq", Viewer = viewer };
 
     [AvaloniaFact]
-    public void TheWindowShowsTheServerLargeTheIdAndThePasswordInLightAndDark()
+    public void TheWindowShowsTheServersAddressLargeTheIdAndThePasswordInLightAndDark()
     {
         foreach (var theme in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark })
         {
@@ -93,7 +93,7 @@ public sealed class QuickDeskWindowTests
             Save(window, $"connecting-{theme}");
 
             window.Render(Online(host));
-            Assert.Equal(("Support Schmoldt IT", "desk.rltx.de", "482 915 307", "x7k2pq"), (window.ServerNameText, window.ServerAddressText, window.IdText, window.PasswordText));
+            Assert.Equal(("desk.rltx.de", "nennt sich „Support Schmoldt IT“", "482 915 307", "x7k2pq"), (window.ServerHostText, window.ServerClaimText, window.IdText, window.PasswordText));
             Assert.StartsWith("Bereit.", window.StatusText);
             Assert.False(window.Overlay.IsShown);
             Save(window, $"online-{theme}");
@@ -105,15 +105,47 @@ public sealed class QuickDeskWindowTests
     }
 
     [AvaloniaFact]
-    public void TheServerIsFollowedByItsAddressSoAFalseNameInTheFileShowsItself()
+    public void TheAddressIsTheLargeLineAndAFalseNameOnlyAClaimUnderIt()
     {
         var (window, host) = Open(Target);
         host.State = host.State with { ServerName = "Ihre Bank", ServerAddress = "boese.example" };
 
         window.Render(Online(host));
 
-        Assert.Equal(("Ihre Bank", "boese.example"), (window.ServerNameText, window.ServerAddressText));
+        // what nobody can choose freely is big; what the server (or the file) calls itself is small and says so
+        Assert.Equal(("boese.example", "nennt sich „Ihre Bank“"), (window.ServerHostText, window.ServerClaimText));
+        var large = Descendants(window).OfType<TextBlock>().First(block => block.Text == "boese.example");
+        var claim = Descendants(window).OfType<TextBlock>().First(block => block.Text == "nennt sich „Ihre Bank“");
+        Assert.True(large.FontSize > claim.FontSize * 1.8);
+
+        // a long claim cannot push the address out of the window: it is held to two lines
+        host.State = host.State with { ServerName = string.Concat(Enumerable.Repeat("Microsoft Support ", 3)).Trim() };
+        window.Render(Online(host));
+        Settle();
+        Assert.Equal(2, Descendants(window).OfType<TextBlock>().First(block => block.Text!.StartsWith("nennt sich")).MaxLines);
+        Assert.Equal("boese.example", window.ServerHostText);
+
+        // no name, or the address as the name: no claim line at all
+        host.State = host.State with { ServerName = "" };
+        window.Render(Online(host));
+        Assert.Equal("", window.ServerClaimText);
+        host.State = host.State with { ServerName = "boese.example" };
+        window.Render(Online(host));
+        Assert.Equal("", window.ServerClaimText);
         window.Close();
+    }
+
+    [Fact]
+    public void TheAddressIsShownAsItIsReachedWithoutAPathAndInPunycodeForOtherScripts()
+    {
+        Assert.Equal("desk.rltx.de", QuickDeskInfo.AddressOf(new Uri("https://desk.rltx.de")));
+        Assert.Equal("localhost:18300", QuickDeskInfo.AddressOf(new Uri("http://localhost:18300")));
+        // a path after the host is no part of the host: it is not shown where it could be taken for one
+        Assert.Equal("evil.xyz", QuickDeskInfo.AddressOf(new Uri("https://evil.xyz/support.microsoft.com")));
+        // a Cyrillic "o" looks like the Latin one - the way it is reached does not
+        var homograph = QuickDeskInfo.AddressOf(new Uri("https://micrоsoft.com"));
+        Assert.StartsWith("xn--", homograph);
+        Assert.NotEqual("microsoft.com", homograph);
     }
 
     [AvaloniaFact]
@@ -125,7 +157,7 @@ public sealed class QuickDeskWindowTests
         {
             madeFor = target;
             return made = new FakeHost();
-        });
+        }, KnownServer);
         window.Show();
         Settle();
 
@@ -152,6 +184,64 @@ public sealed class QuickDeskWindowTests
         Assert.Equal(1, made!.Starts);
         Assert.False(window.IsAddressPanelVisible);
         window.Close();
+    }
+
+    private static Task<Mat.Remote.Contracts.Desk.DeskInfo?> KnownServer(Uri server, CancellationToken cancellation) =>
+        Task.FromResult<Mat.Remote.Contracts.Desk.DeskInfo?>(new Mat.Remote.Contracts.Desk.DeskInfo(1, Mat.Remote.Contracts.Desk.DeskApi.KindMatgate, "Support", "0.1.0", true, Mat.Remote.Contracts.Desk.DeskApi.Features));
+
+    [AvaloniaFact]
+    public async Task ATypedAddressWhereNoQuickDeskServerAnswersGoesBackToTheAddressAndAnOtherOneCanBeChosenLater()
+    {
+        var known = false;
+        FakeHost? made = null;
+        var window = new QuickDeskWindow(null, (_, _) => made = new FakeHost(), (server, cancellation) => known ? KnownServer(server, cancellation) : Task.FromResult<Mat.Remote.Contracts.Desk.DeskInfo?>(null));
+        window.Show();
+        Settle();
+
+        // a typing error / a parked page: not a QuickDesk server - the person is told and can type again, nothing waits for ever
+        window.AddressBox.Text = "support.firma.dee";
+        window.ConnectButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await WaitFor(() => window.AddressError.Text!.Contains("kein QuickDesk-Server"));
+        Assert.Null(made);
+        Assert.True(window.IsAddressPanelVisible);
+        Assert.True(window.ConnectButton.IsEnabled);
+
+        // the right address connects; while it is not online yet (or never will be) "Andere Adresse" goes back
+        known = true;
+        window.AddressBox.Text = "support.firma.de";
+        window.ConnectButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await WaitFor(() => made is not null);
+        Assert.False(window.IsAddressPanelVisible);
+        Assert.True(window.OtherAddressButton.IsVisible);
+
+        window.OtherAddressButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Settle();
+        Assert.Equal(1, made!.Stops);
+        Assert.True(window.IsAddressPanelVisible);
+        Assert.False(window.OtherAddressButton.IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void ForAnAddressFromTheFileNameThereIsNoOtherAddress()
+    {
+        var (window, host) = Open(Target);
+        Assert.False(window.OtherAddressButton.IsVisible);
+        window.Render(host.State with { Phase = QuickDeskPhase.Failed, Problem = "Der Server nimmt kein QuickDesk an." });
+        Assert.False(window.OtherAddressButton.IsVisible);
+        window.Close();
+    }
+
+    private static async Task WaitFor(Func<bool> condition)
+    {
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (!condition() && DateTime.UtcNow < until)
+        {
+            Settle();
+            await Task.Delay(20);
+        }
+
+        Assert.True(condition(), "the condition was not met in time");
     }
 
     [Fact]
@@ -185,7 +275,7 @@ public sealed class QuickDeskWindowTests
         Assert.False(answer.IsCompleted);
         // The question names who asks and which server - and the address of the server, which a name cannot fake.
         Assert.Contains("Max Mustermann", FindText(dialog));
-        Assert.Contains("Support Schmoldt IT (desk.rltx.de)", FindText(dialog));
+        Assert.Contains("über desk.rltx.de (nennt sich „Support Schmoldt IT“)", FindText(dialog));
         Save(dialog, "question");
 
         dialog.AllowButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -253,6 +343,40 @@ public sealed class QuickDeskWindowTests
         }
 
         Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+    }
+
+    [AvaloniaFact]
+    public void TheFrameAndTheBarCannotBeClosedByWhoWatchesAndAreBuiltAgainWhenOneIsMissing()
+    {
+        var (window, host) = Open(Target);
+        window.Render(Online(host, QuickDeskPhase.Watching, "Max Mustermann"));
+        Settle();
+        var count = window.Overlay.Windows.Count;
+
+        // Alt+F4 / the task bar: the window refuses
+        foreach (var overlay in window.Overlay.Windows.ToList())
+        {
+            overlay.Close();
+        }
+
+        Settle();
+        Assert.True(window.Overlay.IsComplete);
+        Assert.Equal(count, window.Overlay.Windows.Count);
+        Assert.All(window.Overlay.Windows, overlay => Assert.True(overlay.IsVisible));
+
+        // if one is gone nevertheless, the next state puts everything up again
+        window.Overlay.Windows[0].Hide();
+        Assert.False(window.Overlay.IsComplete);
+        window.Render(Online(host, QuickDeskPhase.Watching, "Max Mustermann"));
+        Settle();
+        Assert.True(window.Overlay.IsComplete);
+        Assert.Equal(count, window.Overlay.Windows.Count);
+
+        // and the end of the session takes them down, as before
+        window.Render(Online(host, QuickDeskPhase.Online));
+        Settle();
+        Assert.Empty(window.Overlay.Windows);
+        window.Close();
     }
 
     [AvaloniaFact]

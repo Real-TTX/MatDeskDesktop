@@ -222,6 +222,22 @@ public sealed class DeskTests
         Assert.Null(fake.Invites[1]!.Note);
     }
 
+    [Theory]
+    [InlineData("address_not_https", "https-Adresse")]
+    [InlineData("address_too_long", "zu lang")]
+    [InlineData("something_else", "abgelehnt (400)")]
+    public async Task AnInvitationTheServerRefusesIsToldInWords(string error, string expected)
+    {
+        using var data = new TestData();
+        var fake = new FakeDeskServer { InviteError = error };
+        var account = Add(fake);
+        await DeskServers.SignInAsync(account.Id, Browser(fake));
+
+        var refused = await Assert.ThrowsAsync<BusinessException>(() => DeskClient.CreateInviteAsync(account.Id, "Frau Müller"));
+
+        Assert.Contains(expected, refused.Message);
+    }
+
 
     [Fact]
     public async Task TheProgramOfAnInvitationIsLoadedUnderTheNameTheServerGaveItAndWithoutTheToken()

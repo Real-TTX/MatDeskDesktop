@@ -37,10 +37,36 @@ public static class DeskClient
         var answer = await CallAsync(account, token, async http =>
         {
             using var response = await http.PostAsJsonAsync(account.ServerUrl + DeskApi.InvitesPath, new InviteRequest(note is { Length: > 0 } ? note : null), DeskApi.Json, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.BadRequest)
+            {
+                throw new BusinessException(await InviteRefusalAsync(account, response, cancellationToken));
+            }
+
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadFromJsonAsync<InviteResponse>(DeskApi.Json, cancellationToken);
         }, cancellationToken);
         return answer ?? throw new BusinessException($"„{account.Name}“ hat keine Einladung geliefert.");
+    }
+
+    /// <summary>The server's reason for refusing an invitation, in words: its address cannot go into the name of a QuickDesk file.</summary>
+    private static async Task<string> InviteRefusalAsync(DeskServerAccount account, HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        string? error = null;
+        try
+        {
+            error = (await response.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(cancellationToken))?["error"]?.GetValue<string>();
+        }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or NotSupportedException or InvalidOperationException)
+        {
+            // no reason given
+        }
+
+        return error switch
+        {
+            "address_not_https" => $"„{account.Name}“ kann kein QuickDesk-Programm herausgeben: Es braucht die https-Adresse des Servers (beim Server die öffentliche Adresse, MAT_PUBLIC_URL, einstellen).",
+            "address_too_long" => $"Die Adresse von „{account.Name}“ ist zu lang für den Namen einer QuickDesk-Datei (beim Server eine kürzere öffentliche Adresse, MAT_PUBLIC_URL, einstellen).",
+            _ => $"„{account.Name}“ hat die Anfrage abgelehnt (400).",
+        };
     }
 
     /// <summary>The address a QuickDesk program for a system (<c>windows</c>, <c>macos</c> for Apple Silicon, <c>macos-x64</c> for Intel) is loaded from, as the server named it.</summary>

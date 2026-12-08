@@ -55,6 +55,9 @@ public sealed class QuickDeskNameTests
     [InlineData("QuickDesk_{0} - Kopie.exe")]
     [InlineData("QuickDesk_{0} - Copy.exe")]
     [InlineData("QuickDesk_{0} - Kopie (2).exe")]
+    [InlineData("QuickDesk_{0} 2.app")]
+    [InlineData("QuickDesk_{0} 12.zip")]
+    [InlineData("/Users/anna/Downloads/QuickDesk_{0} 2.app/")]
     [InlineData("QuickDesk_{0} (1) (1).exe")]
     [InlineData("quickdesk_{0}.EXE")]
     [InlineData("QUICKDESK_{0}.app")]
@@ -123,6 +126,26 @@ public sealed class QuickDeskNameTests
     }
 
     [Fact]
+    public void TheNameAsTheServerWroteItIsShorterThan200AndWhatADownloadAddsDoesNotCount()
+    {
+        var tested = new HashSet<int>();
+        for (var pad = 1; pad <= 220; pad++)
+        {
+            var code = Code("{\"v\":1,\"u\":\"https://desk.example.com/" + new string('p', pad) + "\"}");
+            var total = "QuickDesk_".Length + code.Length + ".exe".Length;
+            tested.Add(total);
+            Assert.Equal(total < 200, QuickDeskName.TryParse($"QuickDesk_{code}.exe", out _));
+
+            // a suffix of a download is no part of the name the server wrote
+            Assert.Equal(total < 200, QuickDeskName.TryParse($"QuickDesk_{code} (1).exe", out _));
+        }
+
+        // the border itself was tried
+        Assert.Contains(tested, total => total is >= 198 and <= 199);
+        Assert.Contains(tested, total => total is >= 200 and <= 202);
+    }
+
+    [Fact]
     public void WithoutACodeThereIsNothingToRead()
     {
         Assert.False(QuickDeskName.TryParse("QuickDesk.exe", out _));
@@ -143,6 +166,27 @@ public sealed class QuickDeskNameTests
 
         var tooLong = Parse($"QuickDesk_{Code("{\"v\":1,\"u\":\"https://desk.example.com\",\"i\":\"ABCDEFGHIJKLMNOPQRSTUVW\"}")}.exe");
         Assert.Null(tooLong.Invite);
+    }
+
+    [Fact]
+    public void ANameThatSomebodyElseChoseIsShownWithoutTrickery()
+    {
+        // right-to-left override, zero-width and line breaks: gone or a blank
+        Assert.Equal("Microsoft Support", QuickDeskName.CleanDisplayName("Microsoft Support\u202E"));
+        Assert.Equal("ab", QuickDeskName.CleanDisplayName("a\u200Bb"));
+        Assert.Equal("Zeile eins Zeile zwei", QuickDeskName.CleanDisplayName("Zeile eins\r\n\r\nZeile\u2028zwei"));
+        Assert.Equal("a b", QuickDeskName.CleanDisplayName("  a \t\t b  "));
+        Assert.Null(QuickDeskName.CleanDisplayName("\u202E\u200B \n"));
+        Assert.Null(QuickDeskName.CleanDisplayName(null));
+
+        // long: cut at 60 (and not in the middle of a character made of two UTF-16 units)
+        Assert.Equal(60, QuickDeskName.CleanDisplayName(new string('x', 500))!.Length);
+        var emoji = QuickDeskName.CleanDisplayName(new string('x', 59) + "\U0001F600\U0001F600")!;
+        Assert.Equal(new string('x', 59), emoji);
+
+        // from a file name as well
+        var name = Parse($"QuickDesk_{Code("{\"v\":1,\"u\":\"https://desk.example.com\",\"n\":\"Microsoft Support\u202e\"}")}.exe");
+        Assert.Equal("Microsoft Support", name.Name);
     }
 
     [Theory]

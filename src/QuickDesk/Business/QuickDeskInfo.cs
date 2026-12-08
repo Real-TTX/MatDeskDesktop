@@ -38,9 +38,12 @@ public static class QuickDeskInfo
             : null;
     }
 
-    /// <summary>"desk.example.com" or "localhost:18300": where the server is, to be read at a glance.</summary>
-    public static string AddressOf(Uri server) =>
-        (server.IsDefaultPort ? server.Host : $"{server.Host}:{server.Port}") + (server.AbsolutePath.Length > 1 ? server.AbsolutePath.TrimEnd('/') : "");
+    /// <summary>
+    /// "desk.example.com" or "localhost:18300": where the server is, to be read at a glance - the one thing on the screen that nobody can choose freely, so it is shown the way it is
+    /// reached: a name with letters of other scripts as punycode (<c>xn--...</c>; "micr&#x043E;soft.com" with a Cyrillic o would look like the real one), and without a path (a
+    /// path after the host is easily mistaken for part of it).
+    /// </summary>
+    public static string AddressOf(Uri server) => server.IsDefaultPort ? server.IdnHost : $"{server.IdnHost}:{server.Port}";
 
     /// <summary>What the server calls itself (<c>/app/api/desk/info</c>); null when it does not answer or does not speak the Desk-API.</summary>
     public static async Task<DeskInfo?> LookUpAsync(Uri server, CancellationToken cancellationToken, HttpMessageHandler? handler = null)
