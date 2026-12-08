@@ -347,8 +347,7 @@ public sealed class StartPage : UserControl
             }
 
             var selected = (_sessions.SelectedItem as DeskSessionEntry)?.DeskId;
-            _sessions.ItemsSource = entries;
-            _sessions.SelectedItem = entries.FirstOrDefault(entry => entry.DeskId == selected);
+            Ui.ShowItems(_sessions, entries, entries.FirstOrDefault(entry => entry.DeskId == selected));
             _sessionsHint.Text = entries.Count == 0
                 ? "Im Moment wartet kein PC auf dich. Erstelle ein QuickDesk-Programm und schick es dem, den du unterstützen willst – oder gib oben eine ID ein."
                 : "";

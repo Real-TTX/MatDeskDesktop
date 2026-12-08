@@ -109,8 +109,7 @@ public sealed class ServersPanel : UserControl
 
         var selected = Selected?.Id;
         var accounts = DeskServers.Accounts().OrderBy(account => account.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-        _list.ItemsSource = accounts;
-        _list.SelectedItem = accounts.FirstOrDefault(account => account.Id == selected) ?? accounts.FirstOrDefault();
+        Ui.ShowItems(_list, accounts, accounts.FirstOrDefault(account => account.Id == selected) ?? accounts.FirstOrDefault());
         _list.IsVisible = accounts.Count > 0;
         _empty.IsVisible = accounts.Count == 0;
         _empty.Content = new EmptyState("server", "Noch kein Server", "ThixDesk verbindet über einen Server: Matgate, MatDesk oder MatRemote. Trag hier die Adresse deines Servers ein.", NewButton());

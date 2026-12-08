@@ -140,7 +140,14 @@ public sealed partial class UiTests
         // A double click (Enter) on a waiting session connects to it, with the name the server gave it.
         page.Sessions.SelectedIndex = 0;
         Settle(window);
-        (page.Sessions.ContainerFromIndex(0) as ListBoxItem)!.Focus();
+        Assert.True((page.Sessions.ContainerFromIndex(0) as ListBoxItem)!.Focus());
+
+        // The list reads the server again (every 15 s and after every change of the settings - the window size too, 600 ms after it was
+        // set) and makes its rows anew: the keyboard stays on the row, Enter must not fall through to "Verbinden" with the ID above.
+        var rows = page.Sessions.ItemsSource;
+        Pump(page.LoadSessionsAsync(), window);
+        Assert.NotSame(rows, page.Sessions.ItemsSource);
+        Assert.True(page.Sessions.ContainerFromIndex(0)!.IsKeyboardFocusWithin);
         window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
         Settle(window);
         var view = Assert.Single(SessionHub.OpenSessions);
