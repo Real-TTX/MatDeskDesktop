@@ -13,7 +13,7 @@ namespace ThixDesk.Tests;
 /// "Unbeaufsichtigter Zugriff": the device on the server, the agent from the release (checked), the setup as an administrator (a fake plays that process: the test sees
 /// its arguments and the file with the token), the state of this computer, and switching off again. Nothing here installs anything.
 /// </summary>
-public sealed class UnattendedAccessTests
+public sealed partial class UnattendedAccessTests
 {
     private static readonly string Os = OperatingSystem.IsWindows() ? "windows" : "macos";
 
@@ -57,6 +57,9 @@ public sealed class UnattendedAccessTests
 
         public Exception? Throws { get; set; }
 
+        /// <summary>Looks at the program while the elevated process "runs" (what a swap would try).</summary>
+        public Action<string>? WhileRunning { get; set; }
+
         public Func<string, IReadOnlyList<string>, CancellationToken, Task<int>> Runner => (program, arguments, _) =>
         {
             var tokenIndex = arguments.ToList().IndexOf("--token-file");
@@ -71,6 +74,7 @@ public sealed class UnattendedAccessTests
                 File.WriteAllText(file, "left behind");
             }
 
+            WhileRunning?.Invoke(program);
             Runs.Add((program, [.. arguments], token));
             return Throws is null ? Task.FromResult(ExitCode) : Task.FromException<int>(Throws);
         };
@@ -161,30 +165,62 @@ public sealed class UnattendedAccessTests
     }
 
     [Fact]
-    public async Task ADeviceOfThisComputerThatIsOfflineOnTheServerKeepsItsId()
+    public async Task ADeviceOfThisComputerKeepsItsIdAlsoWhenTheNameChangedOrTheAgentIsStillOnline()
     {
         using var data = new TestData();
         var rig = await SetUpAsync(data);
-        rig.Server.Devices.Add(new DeviceEntry("111222333", KeptByServer(AppInfo.MachineName).ToLowerInvariant(), Os, false, DeviceAssignment.User, null));
-        rig.Server.Devices.Add(new DeviceEntry("444555666", "ANDERER-PC", Os, false, DeviceAssignment.User, null));
+        var mine = MachineIdentity.InstallId;
+        rig.Server.Devices.Add(new DeviceEntry("111222333", "alter-name", Os, true, DeviceAssignment.User, null, mine));
+        rig.Server.Devices.Add(new DeviceEntry("444555666", "ANDERER-PC", Os, false, DeviceAssignment.User, null, "another-computer"));
 
         await UnattendedAccess.EnableAsync(rig.Account.Id, null);
 
-        Assert.Equal("111222333", Assert.Single(rig.Server.DeviceRequests).ReplaceDeskId);
+        var request = Assert.Single(rig.Server.DeviceRequests);
+        Assert.Equal(("111222333", mine), (request.ReplaceDeskId, request.InstallId));
         Assert.Equal("111222333", UnattendedAccess.Current!.DeskId);
     }
 
     [Fact]
-    public async Task ADeviceThatIsOnlineIsNotReplacedBecauseItMayBeAnotherComputerWithTheSameName()
+    public async Task AnotherComputerOfTheSameNameIsNotTakenOver()
     {
         using var data = new TestData();
         var rig = await SetUpAsync(data);
-        rig.Server.Devices.Add(new DeviceEntry("111222333", KeptByServer(AppInfo.MachineName), Os, true, DeviceAssignment.User, null));
+        // Same name, same system, offline - but another computer (another machine id), and one that came before the ids (none).
+        rig.Server.Devices.Add(new DeviceEntry("111222333", KeptByServer(AppInfo.MachineName), Os, false, DeviceAssignment.User, null, "another-computer"));
+        rig.Server.Devices.Add(new DeviceEntry("555666777", KeptByServer(AppInfo.MachineName), Os, false, DeviceAssignment.User, null));
 
         await UnattendedAccess.EnableAsync(rig.Account.Id, null);
 
         Assert.Null(Assert.Single(rig.Server.DeviceRequests).ReplaceDeskId);
         Assert.Equal("246813579", UnattendedAccess.Current!.DeskId);
+    }
+
+    [Fact]
+    public async Task WithoutAMachineIdNothingIsReusedAndNoneIsSent()
+    {
+        using var data = new TestData();
+        var rig = await SetUpAsync(data);
+        MachineIdentity.ForTests = "";
+        rig.Server.Devices.Add(new DeviceEntry("111222333", KeptByServer(AppInfo.MachineName), Os, false, DeviceAssignment.User, null, "x"));
+
+        await UnattendedAccess.EnableAsync(rig.Account.Id, null);
+
+        var request = Assert.Single(rig.Server.DeviceRequests);
+        Assert.Null(request.ReplaceDeskId);
+        Assert.Null(request.InstallId);
+    }
+
+    [Fact]
+    public void TheMachineIdIsHashedAndTheMacOneIsReadFromIoreg()
+    {
+        var hash = MachineIdentity.Hash("0A1B2C3D-AAAA-BBBB-CCCC-123456789ABC");
+        Assert.Equal(32, hash!.Length);
+        Assert.DoesNotContain("0a1b2c3d", hash, StringComparison.Ordinal);
+        Assert.Equal(hash, MachineIdentity.Hash(" 0a1b2c3d-aaaa-bbbb-cccc-123456789abc "));
+        Assert.NotEqual(hash, MachineIdentity.Hash("other"));
+        Assert.Null(MachineIdentity.Hash(""));
+        Assert.Equal("0A1B2C3D-AAAA", MachineIdentity.ParseIoreg("+-o Root  <class IORegistryEntry>\n    {\n      \"IOPlatformUUID\" = \"0A1B2C3D-AAAA\"\n      \"model\" = <\"Mac\">\n    }"));
+        Assert.Null(MachineIdentity.ParseIoreg("nothing"));
     }
 
     [Theory]
@@ -279,7 +315,7 @@ public sealed class UnattendedAccessTests
         var rig = await SetUpAsync(data, unattended: false);
 
         var old = await Assert.ThrowsAsync<BusinessException>(() => UnattendedAccess.EnableAsync(rig.Account.Id, null));
-        Assert.Contains("Matgate ab 0.68", old.Message, StringComparison.Ordinal);
+        Assert.Contains("Matgate ab 0.70", old.Message, StringComparison.Ordinal);
         Assert.False((await UnattendedAccess.ServerSupportsAsync(rig.Account.Id)).Supported);
 
         await DeskServers.SignOutAsync(rig.Account.Id);

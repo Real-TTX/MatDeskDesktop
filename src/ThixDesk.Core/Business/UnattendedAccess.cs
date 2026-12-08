@@ -47,7 +47,72 @@ public static class UnattendedAccess
 
         return info.Features.Contains(DeskApi.FeatureUnattended)
             ? (true, "")
-            : (false, $"„{account.Name}“ ({DeskServers.DisplayKind(info.Kind)} {info.Version}) richtet keine PCs für den unbeaufsichtigten Zugriff ein – dafür braucht es Matgate ab 0.68.");
+            : (false, $"„{account.Name}“ ({DeskServers.DisplayKind(info.Kind)} {info.Version}) richtet keine PCs für den unbeaufsichtigten Zugriff ein – dafür braucht es Matgate ab 0.70.");
+    }
+
+    /// <summary>
+    /// An agent of the installed kind is on this computer but ThixDesk has no state for it (the settings were lost, a crash or a timeout during the setup, ThixDesk reinstalled): the page offers to remove it.
+    /// It may also be one somebody set up by hand - then <see cref="RemoveUnknownAgentAsync"/> leaves it alone and says so.
+    /// </summary>
+    public static bool HasUnknownAgent => Current is null && IsAvailableHere && ElevatedAgent.IsInstalled;
+
+    /// <summary>Removes an agent that ThixDesk has no state for (administrator question). The answer says what happened in words.</summary>
+    public static async Task<string> RemoveUnknownAgentAsync(CancellationToken cancellationToken = default)
+    {
+        AccessPolicy.EnsureConfigurationEditable();
+        if (Current is not null || !ElevatedAgent.IsInstalled)
+        {
+            return "Auf diesem PC ist kein Agent zu entfernen.";
+        }
+
+        var exit = await ElevatedAgent.RunAsync(ElevatedAgent.InstalledProgramPath, ["uninstall", "--desk"], cancellationToken);
+        return exit switch
+        {
+            0 => "Der Agent ist entfernt.",
+            4 => "Der Agent auf diesem PC wurde von Hand eingerichtet, nicht von ThixDesk – er bleibt. Seine eigene Einrichtung entfernt ihn.",
+            _ => throw new BusinessException($"Das Entfernen des Agents ist fehlgeschlagen (Code {exit})."),
+        };
+    }
+
+    /// <summary>
+    /// ThixDesk is uninstalled: the agent as a service and the device on the server must not stay behind (a computer that can be reached without anybody sitting at it, with a program nobody
+    /// manages any more). Tries to remove both; when the question for administrator rights is declined or fails, at least the device on the server is taken away (the agent's token is then dead) and the
+    /// text says what is left. Null when there was nothing.
+    /// </summary>
+    public static async Task<string?> TearDownForUninstallAsync(Action<string>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var state = Current;
+        if (state is null)
+        {
+            return null;
+        }
+
+        string? left = null;
+        if (!state.ServerRemovalPending)
+        {
+            try
+            {
+                progress?.Invoke("Den Agent des unbeaufsichtigten Zugriffs entfernen …");
+                await RemoveAgentAsync(cancellationToken);
+                SettingsService.UpdateShare(settings => settings with { Unattended = state with { ServerRemovalPending = true } });
+            }
+            catch (BusinessException exception)
+            {
+                left = $"Der Agent des unbeaufsichtigten Zugriffs konnte nicht entfernt werden ({exception.Message}) und bleibt als Dienst auf diesem PC. Sein Zugang beim Server wird gesperrt; entfernen lässt er sich mit \"{ElevatedAgent.InstalledProgramPath}\" uninstall --desk als Administrator.";
+            }
+        }
+
+        try
+        {
+            progress?.Invoke("Das Gerät beim Server entfernen …");
+            await CompleteRemovalAsync(cancellationToken);
+        }
+        catch (BusinessException exception)
+        {
+            left = (left is null ? "" : left + " ") + exception.Message;
+        }
+
+        return left;
     }
 
     /// <summary>The groups of the signed-in user on a server, for the choice "Gerät gehört: mir / der Gruppe ...".</summary>
@@ -107,15 +172,18 @@ public static class UnattendedAccess
         var os = OperatingSystem.IsWindows() ? "windows" : "macos";
 
         progress?.Invoke("Das Gerät beim Server anmelden …");
-        // The same computer set up before (the settings were lost, the device is still on the server and offline): it keeps its ID.
-        var before = (await DeskClient.DevicesAsync(serverId, cancellationToken))
-            .FirstOrDefault(entry => !entry.Online && entry.Os == os && string.Equals(entry.Name, name.Length > 60 ? name[..60].Trim() : name, StringComparison.OrdinalIgnoreCase)); // the server keeps 60 characters of a name
-        var device = await DeskClient.RegisterDeviceAsync(serverId, name, os, groupId, before?.DeskId, cancellationToken);
+        // The same computer set up before (the settings were lost, the device is still on the server): it keeps its ID - found by what tells THIS computer apart (a hash of its machine id),
+        // never by its name: another computer of the same account may well be called the same (a Mac's host name often is "MacBook-Pro"), and its device is not ours to take over.
+        var installId = MachineIdentity.InstallId;
+        var before = installId is null
+            ? null
+            : (await DeskClient.DevicesAsync(serverId, cancellationToken)).FirstOrDefault(entry => string.Equals(entry.InstallId, installId, StringComparison.Ordinal) && entry.Os == os);
+        var device = await DeskClient.RegisterDeviceAsync(serverId, name, os, groupId, before?.DeskId, installId, cancellationToken);
         var registered = true;
         try
         {
             progress?.Invoke("Den Matgate-Agent laden und prüfen …");
-            var program = await AgentPackage.EnsureAsync(cancellationToken);
+            using var program = await AgentPackage.EnsureAsync(cancellationToken);
 
             progress?.Invoke("Als Dienst einrichten (die Rückfrage nach Administratorrechten beantworten) …");
             var tokenFile = ElevatedAgent.WriteTokenFile(device.AgentToken);
@@ -125,7 +193,8 @@ public static class UnattendedAccess
                 exit = await ElevatedAgent.RunAsync(
                     program.Path,
                     ["setup", "--desk", "--matgate-url", account.ServerUrl, "--name", name, "--token-file", tokenFile],
-                    cancellationToken);
+                    cancellationToken,
+                    program.Sha256);
             }
             finally
             {
@@ -138,6 +207,7 @@ public static class UnattendedAccess
                 throw new BusinessException(exit switch
                 {
                     4 => "Auf diesem PC ist schon ein Matgate-Agent eingerichtet, den jemand von Hand installiert hat. ThixDesk überschreibt ihn nicht – bitte erst dessen Einrichtung entfernen.",
+                    ElevatedAgent.PackageCheckFailed => "Der Matgate-Agent wurde nach der Prüfung verändert – es wurde nichts eingerichtet. Bitte noch einmal versuchen.",
                     _ => $"Das Einrichten des Agents ist fehlgeschlagen (Code {exit}).",
                 });
             }
@@ -218,7 +288,7 @@ public static class UnattendedAccess
             return;
         }
 
-        var exit = await ElevatedAgent.RunAsync(ElevatedAgent.InstalledProgramPath, ["uninstall", "--desk"], cancellationToken, holdProgram: false);
+        var exit = await ElevatedAgent.RunAsync(ElevatedAgent.InstalledProgramPath, ["uninstall", "--desk"], cancellationToken);
         if (exit == 4)
         {
             // Somebody set up an agent by hand after ThixDesk's (or instead of it): not ours - the agent says so and stays.

@@ -56,7 +56,7 @@ public static class SettingsService
         Save(settings =>
         {
             var next = change(settings);
-            return settings with { ShareThisPc = next.ShareThisPc, ShareServerId = next.ShareServerId, Unattended = next.Unattended };
+            return settings with { ShareThisPc = next.ShareThisPc, ShareServerId = next.ShareServerId, ShareAllowed = next.ShareAllowed, ShareInvite = next.ShareInvite, Unattended = next.Unattended };
         });
 
     /// <summary>The cloud part (only <see cref="CloudSyncService"/>).</summary>

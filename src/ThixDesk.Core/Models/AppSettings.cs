@@ -47,6 +47,22 @@ public sealed record AppSettings
     /// <summary>The bar of a session in full screen: "edge" comes down at the top edge of the screen, "always" stays.</summary>
     public string FullScreenBar { get; init; } = "edge";
 
+    /// <summary>A new session shares the clipboard with the other computer (text and pictures, both ways) - if the other computer allows it. Switchable per session.</summary>
+    public bool SessionClipboard { get; init; } = true;
+
+    /// <summary>A new session plays the other computer's sound - if the other computer allows it. Off by default: nobody is startled by a sound from far away. Switchable per session.</summary>
+    public bool SessionSound { get; init; }
+
+    /// <summary>A new session may send files to the other computer (its Downloads folder) - if the other computer allows it. Switchable per session.</summary>
+    public bool SessionFiles { get; init; } = true;
+
+    /// <summary>
+    /// A new session asks for the picture as H.264 when the other computer's server carries it and the decoder is there (Cisco's OpenH264, fetched
+    /// from Cisco's server when it is first needed - <see cref="Business.H264Codec"/>); otherwise, and when this is off, as lossless tiles.
+    /// Cisco's patent licence asks that the user can switch the use of its binary off.
+    /// </summary>
+    public bool SessionH264 { get; init; } = true;
+
     // ---- Servers ----
 
     /// <summary>The desk servers this computer knows (Matgate, MatDesk, MatRemote); the token of each is in the vault, not in here.</summary>
@@ -65,6 +81,12 @@ public sealed record AppSettings
 
     /// <summary>The server the share goes through; null: the default server.</summary>
     public Guid? ShareServerId { get; init; }
+
+    /// <summary>What a viewer may do through the share besides looking and steering (switched on the page or in the red bar).</summary>
+    public ShareAllowance ShareAllowed { get; init; } = ShareAllowance.All;
+
+    /// <summary>The invitation of this computer on a server that wants one; null: none made yet.</summary>
+    public ShareInvite? ShareInvite { get; init; }
 
     /// <summary>"Unbeaufsichtigter Zugriff" as set up on this computer; null: not set up.</summary>
     public UnattendedAccessState? Unattended { get; init; }

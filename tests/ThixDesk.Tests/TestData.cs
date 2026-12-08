@@ -12,8 +12,11 @@ namespace ThixDesk.Tests;
 /// </summary>
 internal sealed class TestData : IDisposable
 {
+    public static TestData Current { get; private set; } = null!;
+
     public TestData()
     {
+        Current = this;
         Folder = Path.Combine(Path.GetTempPath(), "thixdesk-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Folder);
         AppPaths.UseDirectoryForTests(Folder);
@@ -27,6 +30,9 @@ internal sealed class TestData : IDisposable
         CloudClient.HandlerForTests = null;
         CloudSyncService.ResetForTests();
         ResetSharing();
+        // No test fetches Cisco's decoder from the network: a session that wants H.264 finds the fetch failing and uses tiles (a test that wants more sets its own).
+        H264Codec.ResetForTests();
+        H264Codec.FetchForTests = (_, _) => throw new HttpRequestException("offline in tests");
     }
 
     // Sharing is static (one host per program): every test starts and ends with it off, with nobody asking and no agent, elevation or installed program of a test left behind.
@@ -41,6 +47,7 @@ internal sealed class TestData : IDisposable
         ElevatedAgent.InstalledProgramForTests = null;
         UnattendedAccess.OnlineWaitForTests = null;
         UnattendedAccess.PollForTests = TimeSpan.FromSeconds(1);
+        MachineIdentity.ForTests = "test-machine-1";
         Environment.SetEnvironmentVariable("MATGATE_AGENT_SCREEN_TEST", "1");
     }
 
@@ -50,6 +57,7 @@ internal sealed class TestData : IDisposable
     {
         ResetSharing();
         CloudSyncService.Stop();
+        H264Codec.ResetForTests();
         CloudClient.HandlerForTests = null;
         CloudHandoff.Folder = CloudHandoff.DefaultFolder();
         DeskServers.HandlerForTests = null;

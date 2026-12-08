@@ -169,13 +169,13 @@ public static class DeskClient
     /// Has the server make this computer a device (for the user, or for a group of theirs): the answer carries the Desk-ID and the token the agent attaches with - shown
     /// once, so it goes straight into the setup of the agent and nowhere else. <paramref name="replaceDeskId"/>: the user's own, offline device again (same ID, new token).
     /// </summary>
-    public static async Task<DeviceResponse> RegisterDeviceAsync(Guid serverId, string name, string os, Guid? groupId, string? replaceDeskId, CancellationToken cancellationToken = default)
+    public static async Task<DeviceResponse> RegisterDeviceAsync(Guid serverId, string name, string os, Guid? groupId, string? replaceDeskId, string? installId = null, CancellationToken cancellationToken = default)
     {
         var (account, token) = DeskServers.RequireSignedIn(serverId);
         var answer = await CallAsync(account, token, async http =>
         {
-            using var response = await http.PostAsJsonAsync(account.ServerUrl + DeskApi.DevicesPath, new DeviceRequest(name, os, AppInfo.Version, groupId, replaceDeskId), DeskApi.Json, cancellationToken);
-            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict or HttpStatusCode.NotImplemented or HttpStatusCode.BadRequest)
+            using var response = await http.PostAsJsonAsync(account.ServerUrl + DeskApi.DevicesPath, new DeviceRequest(name, os, AppInfo.Version, groupId, replaceDeskId, installId), DeskApi.Json, cancellationToken);
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict or HttpStatusCode.NotImplemented or HttpStatusCode.BadRequest or HttpStatusCode.Forbidden)
             {
                 throw new BusinessException(await DeviceRefusalAsync(account, response, cancellationToken));
             }
@@ -218,6 +218,7 @@ public static class DeskClient
         return error switch
         {
             "too_many_devices" => $"Auf „{account.Name}“ sind schon zehn PCs für den unbeaufsichtigten Zugriff eingerichtet – bitte einen nicht mehr benötigten dort entfernen.",
+            "not_allowed" => $"Dein Konto darf bei „{account.Name}“ keinen PC für den unbeaufsichtigten Zugriff einrichten: für den eigenen PC fehlt das Recht „Verbindungen anlegen“, für eine Gruppe „Verbindungen verwalten“ – bitte den Administrator des Servers fragen.",
             "unknown_group" => "Diese Gruppe gibt es nicht (mehr), oder du gehörst ihr nicht an.",
             "unknown_device" => "Das Gerät kennt der Server nicht (mehr).",
             "not_supported" => $"„{account.Name}“ richtet keine PCs für den unbeaufsichtigten Zugriff ein.",

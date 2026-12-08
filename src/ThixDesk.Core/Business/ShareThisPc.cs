@@ -35,6 +35,9 @@ public sealed record ShareState(SharePhase Phase, Guid? ServerId, string ServerN
 {
     public static ShareState Off { get; } = new(SharePhase.Off, null, "", "", null, "", null, null);
 
+    /// <summary>What the one who watches may do besides looking and steering (the page and the red bar show the switches).</summary>
+    public ShareAllowance Allowed { get; init; } = ShareAllowance.All;
+
     /// <summary>"123 456 789".</summary>
     public string FormattedId => DeskId is null ? "" : DeskApi.FormatId(DeskId);
 
@@ -52,9 +55,14 @@ public static class ShareThisPc
 {
     private static readonly object Gate = new();
     private static Running? _running;
+    private static ShareState? _waiting;
+    private static CancellationTokenSource? _retry;
 
     /// <summary>The state, the ID or the password changed (any thread).</summary>
     public static event Action? Changed;
+
+    /// <summary>The one who watches used the clipboard or the sound, or sent a file (any thread): the red bar and the page say so - nothing of it happens unnoticed.</summary>
+    public static event Action<DeskNotice>? Notice;
 
     /// <summary>
     /// The question to the person at the screen ("Max Mustermann möchte Ihren Bildschirm sehen"): the app shows it and answers true for "Zulassen". Nothing set: nobody is let in. It is
@@ -72,13 +80,64 @@ public static class ShareThisPc
         get
         {
             Running? running;
+            ShareState? waiting;
             lock (Gate)
             {
                 running = _running;
+                waiting = _waiting;
             }
 
-            return running is null ? ShareState.Off : running.State();
+            return running?.State() ?? waiting ?? ShareState.Off with { Allowed = Allowed };
         }
+    }
+
+    /// <summary>One use of the clipboard, the sound or a file, with the time and who watched: the page lists the last few (nothing happens unnoticed).</summary>
+    public sealed record ShareNoticeEntry(DateTime Time, DeskNotice Notice, string? Viewer);
+
+    private static readonly List<ShareNoticeEntry> Recent = [];
+
+    /// <summary>The last five uses, oldest first; they are kept until the share is switched off.</summary>
+    public static IReadOnlyList<ShareNoticeEntry> RecentNotices
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return [.. Recent];
+            }
+        }
+    }
+
+    private static void Remember(DeskNotice notice, string? viewer)
+    {
+        lock (Gate)
+        {
+            Recent.Add(new ShareNoticeEntry(AppClock.UtcNow.LocalDateTime, notice, viewer));
+            if (Recent.Count > 5)
+            {
+                Recent.RemoveAt(0);
+            }
+        }
+    }
+
+    /// <summary>What the one who watches may do besides looking and steering (remembered; on to begin with).</summary>
+    public static ShareAllowance Allowed => SettingsService.Get().ShareAllowed;
+
+    /// <summary>The person switches the clipboard, files or the sound (null: unchanged) - also while somebody watches: what is no longer allowed ends at once. Remembered.</summary>
+    public static void SetAllowed(bool? clipboard = null, bool? files = null, bool? audio = null)
+    {
+        SettingsService.UpdateShare(settings => settings with
+        {
+            ShareAllowed = new ShareAllowance(clipboard ?? settings.ShareAllowed.Clipboard, files ?? settings.ShareAllowed.Files, audio ?? settings.ShareAllowed.Audio),
+        });
+        Running? running;
+        lock (Gate)
+        {
+            running = _running;
+        }
+
+        running?.Host.Policy.Set(clipboard, files, audio);
+        Changed?.Invoke();
     }
 
     public static bool IsOn => State.IsOn;
@@ -125,12 +184,87 @@ public static class ShareThisPc
                 return;
             }
 
-            Begin(await PrepareAsync(account, cancellationToken));
+            try
+            {
+                Begin(await PrepareAsync(account, cancellationToken));
+            }
+            catch (BusinessException exception)
+            {
+                // The server is not there yet (ThixDesk started with the computer, before the network) or is down: the switch stays on, the page says why, and ThixDesk tries again.
+                Log.Warning($"Share this PC could not start again: {exception.Message}");
+                WaitForServer(account, exception.Message);
+            }
         }
         catch (BusinessException exception)
         {
             Log.Warning($"Share this PC could not start again: {exception.Message}");
         }
+    }
+
+    /// <summary>
+    /// The switch is on but the server cannot be reached (or an invitation could not be made): the state is "Reconnecting" with the reason and the share is tried again - after
+    /// <see cref="RetryDelayForTests"/> or 30 seconds, then longer up to five minutes - until it works, the person switches it off, or ThixDesk ends.
+    /// </summary>
+    private static void WaitForServer(DeskServerAccount account, string problem)
+    {
+        CancellationTokenSource retry;
+        lock (Gate)
+        {
+            _retry?.Cancel();
+            retry = _retry = new CancellationTokenSource();
+            _waiting = new ShareState(SharePhase.Reconnecting, account.Id, account.Name, ServerAddress(account.ServerUrl), null, "", null, problem) { Allowed = Allowed };
+        }
+
+        Changed?.Invoke();
+        _ = Task.Run(async () =>
+        {
+            var delay = RetryDelayForTests ?? TimeSpan.FromSeconds(30);
+            while (!retry.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(delay, retry.Token);
+                    var current = DeskServers.Find(account.Id);
+                    if (current is null || !SettingsService.Get().ShareThisPc)
+                    {
+                        return;
+                    }
+
+                    var running = await PrepareAsync(current, retry.Token);
+                    lock (Gate)
+                    {
+                        if (retry.IsCancellationRequested)
+                        {
+                            return;
+                        }
+
+                        _waiting = null;
+                        _retry = null;
+                    }
+
+                    Begin(running);
+                    return;
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (BusinessException exception)
+                {
+                    Log.Warning($"Share this PC: still no server: {exception.Message}");
+                    lock (Gate)
+                    {
+                        if (_waiting is not null)
+                        {
+                            _waiting = _waiting with { Problem = exception.Message };
+                        }
+                    }
+
+                    Changed?.Invoke();
+                    delay = RetryDelayForTests ?? TimeSpan.FromSeconds(Math.Min(300, delay.TotalSeconds * 2));
+                }
+            }
+        });
     }
 
     /// <summary>The user switches it off: the host stops (a session in progress ends), the frame goes, and the switch is off for the next start too.</summary>
@@ -173,9 +307,12 @@ public static class ShareThisPc
 
     private static async Task<Running> PrepareAsync(DeskServerAccount account, CancellationToken cancellationToken)
     {
-        if (IsOn)
+        lock (Gate)
         {
-            throw new BusinessException("Dieser PC ist schon freigegeben.");
+            if (_running is not null)
+            {
+                throw new BusinessException("Dieser PC ist schon freigegeben.");
+            }
         }
 
         var check = await DeskServers.CheckAsync(account.ServerUrl, cancellationToken);
@@ -198,10 +335,61 @@ public static class ShareThisPc
                 throw new BusinessException($"„{account.Name}“ nimmt nur PCs mit einer Einladung an – bitte erst dort anmelden (Einstellungen › Server).");
             }
 
-            invite = (await DeskClient.CreateInviteAsync(account.Id, InviteNote(), cancellationToken)).Code;
+            // The one made before is used again while it lasts (the server keeps one for a week): not a new one at every start. One that the server no longer knows is replaced (RenewInviteAsync).
+            var kept = SettingsService.Get().ShareInvite;
+            if (kept is not null && kept.ServerId == account.Id && AppClock.UtcNow - kept.Created < InviteKeptFor)
+            {
+                invite = kept.Code;
+            }
+            else
+            {
+                invite = (await DeskClient.CreateInviteAsync(account.Id, InviteNote(), cancellationToken)).Code;
+                var made = new ShareInvite(account.Id, invite, AppClock.UtcNow);
+                SettingsService.UpdateShare(settings => settings with { ShareInvite = made });
+            }
         }
 
         return new Running(account, invite);
+    }
+
+    /// <summary>The server forgets an invitation after seven days; ThixDesk makes a new one a day earlier.</summary>
+    private static readonly TimeSpan InviteKeptFor = TimeSpan.FromDays(6);
+
+    /// <summary>
+    /// The server no longer knows the invitation of this computer (it ran out, or somebody deleted it): a new one is made and the share starts again - the person did not switch anything off
+    /// and should not have to find out that it stopped.
+    /// </summary>
+    private static async Task RenewInviteAsync(Running old)
+    {
+        lock (Gate)
+        {
+            if (_running != old)
+            {
+                return;
+            }
+
+            _running = null;
+        }
+
+        old.Stop();
+        SettingsService.UpdateShare(settings => settings with { ShareInvite = null });
+        var account = DeskServers.Find(old.ServerId);
+        if (account is null)
+        {
+            Changed?.Invoke();
+            return;
+        }
+
+        Log.Info("Share this PC: the invitation of this computer ran out - making a new one.");
+        try
+        {
+            Begin(await PrepareAsync(account, CancellationToken.None));
+        }
+        catch (BusinessException exception)
+        {
+            Log.Warning($"Share this PC: a new invitation could not be made: {exception.Message}");
+            WaitForServer(account, exception.Message);
+        }
     }
 
     /// <summary>The note of this computer's own invitation: a computer's name can be long (a Mac's host name often is), and the server takes 80 characters.</summary>
@@ -235,6 +423,10 @@ public static class ShareThisPc
         {
             running = _running;
             _running = null;
+            _waiting = null;
+            _retry?.Cancel();
+            _retry = null;
+            Recent.Clear();
         }
 
         running?.Stop();
@@ -247,14 +439,21 @@ public static class ShareThisPc
         private readonly DeskServerAccount _account;
         private readonly CancellationTokenSource _stop = new();
         private readonly object _gate = new();
+        private readonly bool _invited;
         private bool _accepted;
+        private bool _renewing;
         private string? _lastViewer;
 
         public Running(DeskServerAccount account, string? invite)
         {
             _account = account;
+            _invited = invite is not null;
+            var allowed = SettingsService.Get().ShareAllowed;
             Host = new DeskHost(new DeskHostOptions
             {
+                AllowClipboard = allowed.Clipboard,
+                AllowFiles = allowed.Files,
+                AllowAudio = allowed.Audio,
                 Server = new Uri(account.ServerUrl),
                 Invite = invite,
                 Name = AppInfo.MachineName,
@@ -265,9 +464,18 @@ public static class ShareThisPc
                 NewPassword = PasswordForTests,
             });
             Host.Changed += OnHostChanged;
+            Host.Policy.Changed += () => ShareThisPc.Changed?.Invoke();
+            Host.Notice += notice =>
+            {
+                Remember(notice, LastViewer);
+                ShareThisPc.Notice?.Invoke(notice);
+                ShareThisPc.Changed?.Invoke();
+            };
         }
 
         public DeskHost Host { get; }
+
+        public Guid ServerId => _account.Id;
 
         public string? LastViewer
         {
@@ -322,7 +530,10 @@ public static class ShareThisPc
                 DeskState.Failed => SharePhase.Failed,
                 _ => SharePhase.Off,
             };
-            return new ShareState(phase, _account.Id, _account.Name, ServerAddress(_account.ServerUrl), Host.DeskId, Host.Password, viewer, ProblemText(Host.Problem));
+            return new ShareState(phase, _account.Id, _account.Name, ServerAddress(_account.ServerUrl), Host.DeskId, Host.Password, viewer, ProblemText(Host.Problem))
+            {
+                Allowed = new ShareAllowance(Host.Policy.Clipboard, Host.Policy.Files, Host.Policy.Audio),
+            };
         }
 
         private async Task<bool> ConfirmAsync(DeskRequest request)
@@ -353,6 +564,12 @@ public static class ShareThisPc
 
         private void OnHostChanged()
         {
+            if (_invited && Host.State == DeskState.Failed && Host.Problem == "invite_unknown" && !_renewing)
+            {
+                _renewing = true;
+                _ = Task.Run(() => RenewInviteAsync(this));
+            }
+
             if (Host.Viewer is null)
             {
                 bool wasWatching;

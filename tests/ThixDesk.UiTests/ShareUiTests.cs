@@ -277,6 +277,7 @@ public sealed partial class UiTests
         WaitFor(() => ConfirmDialog.Current is not null, window);
         Assert.Contains("Administratorrechten", ConfirmDialogText(ConfirmDialog.Current!));
         Assert.Contains("jederzeit erreichbar", ConfirmDialogText(ConfirmDialog.Current!));
+        Assert.Contains("Administratoren dieses Servers", ConfirmDialogText(ConfirmDialog.Current!));
         Assert.Empty(fake.DeviceRequests);
         ConfirmDialog.Current!.Answer(false);
         WaitFor(() => panel.UnattendedSwitch.IsChecked == false && ConfirmDialog.Current is null, window);

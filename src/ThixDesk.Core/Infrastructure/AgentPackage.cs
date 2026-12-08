@@ -6,8 +6,24 @@ using ThixDesk.Core.Models;
 
 namespace ThixDesk.Core.Infrastructure;
 
-/// <summary>The Matgate agent program as it was loaded and checked: where it is, which version, for which system.</summary>
-public sealed record AgentProgram(string Path, string Version, string Platform);
+/// <summary>
+/// The Matgate agent program as it was loaded and checked: where it is, which version, for which system, and its sha256. The file is HELD open (nobody else may write, rename or delete it)
+/// from the check - made through this very handle - until this object is disposed: so it cannot be swapped between the check and the start with administrator rights. On macOS such a
+/// lock is only advisory; there the elevated shell command checks <see cref="Sha256"/> again on a copy only root can write (<see cref="ElevatedAgent"/>).
+/// </summary>
+public sealed class AgentProgram(string path, string version, string platform, string sha256, FileStream? hold) : IDisposable
+{
+    public string Path { get; } = path;
+
+    public string Version { get; } = version;
+
+    public string Platform { get; } = platform;
+
+    /// <summary>The checksum of the manifest the file was checked against (upper case hex).</summary>
+    public string Sha256 { get; } = sha256;
+
+    public void Dispose() => hold?.Dispose();
+}
 
 /// <summary>
 /// The Matgate agent (the program ThixDesk installs as a service for "Unbeaufsichtigter Zugriff"): loaded from the rolling release <c>agent-latest</c> of the public
@@ -44,7 +60,7 @@ internal static class AgentPackage
     public static bool IsNewEnough(string? version) =>
         Version.TryParse(version, out var found) && found >= Version.Parse(MinimumVersion);
 
-    /// <summary>Loads (once) and checks the agent of this system and returns the file.</summary>
+    /// <summary>Loads (once) and checks the agent of this system and returns the file, held open: the caller disposes the result when the program has been started.</summary>
     public static async Task<AgentProgram> EnsureAsync(CancellationToken cancellationToken)
     {
         var platform = Platform ?? throw new BusinessException("Für dieses System gibt es keinen Matgate-Agent (Windows x64, macOS).");
@@ -62,9 +78,9 @@ internal static class AgentPackage
 
             var folder = Path.Combine(AppPaths.DataDirectory, "agent", manifest.Version);
             var path = Path.Combine(folder, ProgramName(platform));
-            if (File.Exists(path) && Matches(path, manifest))
+            if (File.Exists(path) && HoldIfMatches(path, manifest) is { } held)
             {
-                return new AgentProgram(path, manifest.Version, platform);
+                return new AgentProgram(path, manifest.Version, platform, manifest.Sha256, held);
             }
 
             Directory.CreateDirectory(folder);
@@ -81,20 +97,22 @@ internal static class AgentPackage
                 await source.CopyToAsync(target, cancellationToken);
             }
 
-            if (!Matches(partial, manifest))
-            {
-                File.Delete(partial);
-                throw new BusinessException("Der geladene Matgate-Agent passt nicht zu seiner Prüfsumme (die Veröffentlichung wird vielleicht gerade ausgetauscht) – bitte gleich noch einmal versuchen.");
-            }
-
             File.Move(partial, path, overwrite: true);
             if (!OperatingSystem.IsWindows())
             {
                 File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
             }
 
+            // Held first, then checked through the same handle: what was checked is what stays.
+            var loaded = HoldIfMatches(path, manifest);
+            if (loaded is null)
+            {
+                File.Delete(path);
+                throw new BusinessException("Der geladene Matgate-Agent passt nicht zu seiner Prüfsumme (die Veröffentlichung wird vielleicht gerade ausgetauscht) – bitte gleich noch einmal versuchen.");
+            }
+
             Log.Info($"Matgate agent {manifest.Version} ({platform}) loaded from {feed}.");
-            return new AgentProgram(path, manifest.Version, platform);
+            return new AgentProgram(path, manifest.Version, platform, manifest.Sha256, loaded);
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
@@ -133,9 +151,28 @@ internal static class AgentPackage
         return response;
     }
 
-    private static bool Matches(string path, Manifest manifest)
+    /// <summary>
+    /// Opens the file so that nobody else can write to it, rename it or delete it (read sharing only, no delete sharing), checks size and sha256 through that handle and gives the handle
+    /// back to be kept; null when the file is not the one of the manifest (or cannot be held: somebody else has it open for writing).
+    /// </summary>
+    private static FileStream? HoldIfMatches(string path, Manifest manifest)
     {
-        using var stream = File.OpenRead(path);
-        return stream.Length == manifest.Size && Convert.ToHexString(SHA256.HashData(stream)) == manifest.Sha256;
+        FileStream? stream = null;
+        try
+        {
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length == manifest.Size && Convert.ToHexString(SHA256.HashData(stream)) == manifest.Sha256)
+            {
+                stream.Position = 0;
+                return stream;
+            }
+        }
+        catch (IOException)
+        {
+            // held by somebody for writing: not trusted
+        }
+
+        stream?.Dispose();
+        return null;
     }
 }

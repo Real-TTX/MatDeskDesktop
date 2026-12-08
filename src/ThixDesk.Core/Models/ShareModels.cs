@@ -33,3 +33,12 @@ public sealed record UnattendedAccessState
     /// </summary>
     public bool ServerRemovalPending { get; init; }
 }
+
+/// <summary>What the person lets the one who watches do through "Diesen PC freigeben" besides looking and steering: the clipboard, files into the Downloads folder, the sound. All on to begin with (like QuickDesk) - every use is shown in the bar and on the page.</summary>
+public sealed record ShareAllowance(bool Clipboard = true, bool Files = true, bool Audio = true)
+{
+    public static ShareAllowance All { get; } = new();
+}
+
+/// <summary>The invitation ThixDesk made for this computer on a server that only takes hosts with one: kept, so that it is not a new one at every start (it lasts a week on the server).</summary>
+public sealed record ShareInvite(Guid ServerId, string Code, DateTimeOffset Created);

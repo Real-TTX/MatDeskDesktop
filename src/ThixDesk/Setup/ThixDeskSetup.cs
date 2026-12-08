@@ -34,8 +34,10 @@ internal static class ThixDeskSetup
             {
                 if (isUninstall)
                 {
+                    // The agent of the unattended access and its device on the server must not stay behind: first (the uninstall may delete the settings that know about them).
+                    var left = await Task.Run(() => UnattendedAccess.TearDownForUninstallAsync(Report));
                     removeProgramFolder = await Task.Run(() => InstallService.Uninstall(run.DeleteData, Report));
-                    window!.Steps[^1].Text = UninstalledText(run.DeleteData);
+                    window!.Steps[^1].Text = UninstalledText(run.DeleteData) + (left is null ? "" : "\n\n" + left);
                 }
                 else
                 {

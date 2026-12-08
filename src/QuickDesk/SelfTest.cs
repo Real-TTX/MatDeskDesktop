@@ -150,6 +150,17 @@ internal static class SelfTest
         {
         }
 
+        public QuickDeskShare Share { get; private set; } = QuickDeskShare.All;
+
+        public event Action<Matgate.Agent.Desk.DeskNotice>? Notice
+        {
+            add { }
+            remove { }
+        }
+
+        public void SetShare(bool? clipboard = null, bool? files = null, bool? audio = null) =>
+            Share = new QuickDeskShare(clipboard ?? Share.Clipboard, files ?? Share.Files, audio ?? Share.Audio);
+
         public void Stop()
         {
         }

@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
@@ -17,25 +19,40 @@ public sealed class SessionOverlay
     /// <summary>The width of the frame in device-independent pixels.</summary>
     public const double Thickness = 6;
 
-    private const double BarWidth = 600;
-    private const double BarHeight = 46;
+    private const double BarWidth = 760;
+    private const double BarHeight = 58;
 
     private readonly Func<IReadOnlyList<Screen>> _screens;
     private readonly Action _end;
     private readonly string _product;
     private readonly string _endDescription;
     private readonly List<Window> _windows = [];
+    private readonly Action<ShareSwitches>? _shareChanged;
+    private ToggleButton _clipboard = new();
+    private ToggleButton _files = new();
+    private ToggleButton _audio = new();
+    private ShareSwitches _share = ShareSwitches.All;
     private TextBlock? _text;
+    private TextBlock? _notice;
+    private string _noticeText = "";
+    private bool _setting;
     private bool _hiding;
 
     /// <param name="screens">the screens of this computer</param>
     /// <param name="end">what "Beenden" does: ends QuickDesk altogether, or in ThixDesk the session alone</param>
+    /// <param name="shareChanged">the person switched clipboard, files or sound in the bar</param>
     /// <param name="product">the name of the windows ("QuickDesk", "ThixDesk")</param>
     /// <param name="endDescription">what a screen reader says of "Beenden"</param>
-    public SessionOverlay(Func<IReadOnlyList<Screen>> screens, Action end, string product = "QuickDesk", string endDescription = "Sitzung beenden und QuickDesk schließen")
+    public SessionOverlay(
+        Func<IReadOnlyList<Screen>> screens,
+        Action end,
+        Action<ShareSwitches>? shareChanged = null,
+        string product = "QuickDesk",
+        string endDescription = "Sitzung beenden und QuickDesk schließen")
     {
         _screens = screens;
         _end = end;
+        _shareChanged = shareChanged;
         _product = product;
         _endDescription = endDescription;
     }
@@ -50,6 +67,50 @@ public sealed class SessionOverlay
 
     /// <summary>The text in the bar (tests).</summary>
     public string? BarText => _text?.Text;
+
+    /// <summary>The line under it: what the support did last with the clipboard, the sound or files (tests).</summary>
+    public string? NoticeText => _notice?.Text;
+
+    /// <summary>The three switches of the bar (tests): clipboard, files, sound.</summary>
+    public (ToggleButton Clipboard, ToggleButton Files, ToggleButton Audio) Switches => (_clipboard, _files, _audio);
+
+    /// <summary>The switches show what is allowed (the person may have switched in the window).</summary>
+    public void ShowShare(ShareSwitches share)
+    {
+        _share = share;
+        _setting = true;
+        _clipboard.IsChecked = share.Clipboard;
+        _files.IsChecked = share.Files;
+        _audio.IsChecked = share.Audio;
+        _setting = false;
+    }
+
+    /// <summary>What the support did, in a line under the text of the bar. It stays until the next one - and is gone with the session.</summary>
+    public void ShowNotice(string text)
+    {
+        _noticeText = text;
+        if (_notice is not null)
+        {
+            _notice.Text = text;
+            _notice.IsVisible = text.Length > 0;
+        }
+    }
+
+    // The switches of a bar are made with the bar (a window that was taken down keeps its controls).
+    private ToggleButton Switch(string icon, string name, bool on)
+    {
+        var button = new ToggleButton { Content = new MatIcon { Icon = icon, Size = 16 }, IsChecked = on };
+        ToolTip.SetTip(button, name + " – ein oder aus");
+        AutomationProperties.SetName(button, name);
+        button.IsCheckedChanged += (_, _) =>
+        {
+            if (!_setting)
+            {
+                _shareChanged?.Invoke(new ShareSwitches(_clipboard.IsChecked == true, _files.IsChecked == true, _audio.IsChecked == true));
+            }
+        };
+        return button;
+    }
 
     /// <summary>Puts the frame and the bar up for <paramref name="who"/>; a second call only changes the text.</summary>
     public void Show(string who)
@@ -113,6 +174,8 @@ public sealed class SessionOverlay
 
         _windows.Clear();
         _text = null;
+        _notice = null;
+        _noticeText = "";
     }
 
     private Window NewOverlayWindow(PixelRect area, double scaling)
@@ -160,15 +223,24 @@ public sealed class SessionOverlay
         var height = (int)Math.Round(BarHeight * scaling);
         var area = new PixelRect(screen.X + ((screen.Width - width) / 2), screen.Y + (int)Math.Round(Thickness * scaling), width, height);
         var window = NewOverlayWindow(area, scaling);
-        _text = new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        _text = new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         _text.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
+        _notice = new TextBlock { Text = _noticeText, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = _noticeText.Length > 0 };
+        _notice.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
         var end = ShareUi.Button("power", "Beenden");
         end.Click += (_, _) => _end();
         Avalonia.Automation.AutomationProperties.SetName(end, _endDescription);
         var content = new DockPanel { Margin = new Thickness(16, 0, 8, 0), LastChildFill = true };
         DockPanel.SetDock(end, Dock.Right);
         content.Children.Add(end);
-        content.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new MatIcon { Icon = "eye", Size = 18 }.Use(MatIcon.ForegroundProperty, "Mat.OnDanger"), _text } });
+        _clipboard = Switch("clipboard", "Zwischenablage", _share.Clipboard);
+        _files = Switch("upload", "Dateien empfangen", _share.Files);
+        _audio = Switch("volume", "Ton", _share.Audio);
+        var switches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center, Children = { _clipboard, _files, _audio } };
+        DockPanel.SetDock(switches, Dock.Right);
+        content.Children.Add(switches);
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _text, _notice } };
+        content.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new MatIcon { Icon = "eye", Size = 18, VerticalAlignment = VerticalAlignment.Center }.Use(MatIcon.ForegroundProperty, "Mat.OnDanger"), texts } });
         window.Content = new Border { Child = content };
         window.Show();
     }

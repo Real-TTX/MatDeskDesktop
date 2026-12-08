@@ -21,18 +21,25 @@ internal static class ShareCoordinator
     internal static AccessDialog? Dialog { get; private set; }
 
     /// <summary>The frame and the bar (tests look at them).</summary>
-    internal static SessionOverlay Overlay => _overlay ??= new SessionOverlay(CurrentScreens, () => _ = ShareThisPc.EndSessionAsync(), "ThixDesk", "Sitzung beenden");
+    internal static SessionOverlay Overlay => _overlay ??= new SessionOverlay(
+        CurrentScreens,
+        () => _ = ShareThisPc.EndSessionAsync(),
+        share => ShareThisPc.SetAllowed(share.Clipboard, share.Files, share.Audio),
+        "ThixDesk",
+        "Sitzung beenden");
 
     /// <summary>The app starts: the question and the frame follow the business.</summary>
     public static void Install()
     {
         ShareThisPc.Ask = AskAsync;
         ShareThisPc.Changed += OnChanged;
+        ShareThisPc.Notice += OnNotice;
     }
 
     public static void Uninstall()
     {
         ShareThisPc.Changed -= OnChanged;
+        ShareThisPc.Notice -= OnNotice;
         ShareThisPc.Ask = null;
         Ui.Post(() => _overlay?.Hide());
     }
@@ -50,10 +57,18 @@ internal static class ShareCoordinator
 
     private static void OnChanged() => Ui.Post(Update);
 
+    // What the one who watches did with the clipboard, the sound or files: a line in the red bar - nothing of it happens unnoticed (the page lists the last ones).
+    private static void OnNotice(DeskNotice notice)
+    {
+        var viewer = ShareThisPc.State.Viewer;
+        Ui.Post(() => Overlay.ShowNotice(ShareNotices.Describe(notice, viewer)));
+    }
+
     /// <summary>The frame is up exactly while somebody is let in.</summary>
     internal static void Update()
     {
         var state = ShareThisPc.State;
+        Overlay.ShowShare(new ShareSwitches(state.Allowed.Clipboard, state.Allowed.Files, state.Allowed.Audio));
         if (state.Phase == SharePhase.Watching)
         {
             Overlay.Show(state.Viewer ?? "Jemand");

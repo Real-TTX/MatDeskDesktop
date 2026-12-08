@@ -37,6 +37,14 @@ public sealed class QuickDeskWindow : MatWindow
     private readonly Button _newPassword = Ui.Button("refresh", "Neues Kennwort");
     private readonly Button _quit = Ui.Button("power", "Beenden");
     private readonly Button _otherAddress = Ui.Button("edit", "Andere Adresse");
+    private readonly ToggleSwitch _shareClipboard = new() { OnContent = "", OffContent = "" };
+    private readonly ToggleSwitch _shareFiles = new() { OnContent = "", OffContent = "" };
+    private readonly ToggleSwitch _shareAudio = new() { OnContent = "", OffContent = "" };
+    private readonly StackPanel _notices = new() { Spacing = 4 };
+    private readonly Control _sharePanel;
+    private readonly List<string> _noticeLines = [];
+    private bool _settingShare;
+    private string? _viewerName;
     private readonly TextBox _address = new() { Watermark = "support.example.com", MinWidth = 280 };
     private readonly Button _connect = Ui.Button("plug", "Verbinden", "MatButton.Primary");
     private readonly TextBlock _addressError = new() { TextWrapping = TextWrapping.Wrap };
@@ -56,7 +64,7 @@ public sealed class QuickDeskWindow : MatWindow
     {
         _makeHost = makeHost;
         _lookUp = lookUp ?? ((server, token) => QuickDeskInfo.LookUpAsync(server, token));
-        _overlay = new SessionOverlay(() => Screens.All, EndQuickDesk);
+        _overlay = new SessionOverlay(() => Screens.All, EndQuickDesk, share => _host?.SetShare(share.Clipboard, share.Files, share.Audio));
         Title = "QuickDesk";
         Width = 540;
         SizeToContent = SizeToContent.Height;
@@ -137,8 +145,35 @@ public sealed class QuickDeskWindow : MatWindow
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { _password, new Border { VerticalAlignment = VerticalAlignment.Center, Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _copyPassword, _newPassword } } } } },
             },
         };
+        AutomationProperties.SetName(_shareClipboard, "Zwischenablage für Ihren Support");
+        AutomationProperties.SetName(_shareFiles, "Dateien von Ihrem Support empfangen");
+        AutomationProperties.SetName(_shareAudio, "Ton für Ihren Support");
+        foreach (var toggle in new[] { _shareClipboard, _shareFiles, _shareAudio })
+        {
+            toggle.IsCheckedChanged += (_, _) =>
+            {
+                if (!_settingShare)
+                {
+                    _host?.SetShare(_shareClipboard.IsChecked == true, _shareFiles.IsChecked == true, _shareAudio.IsChecked == true);
+                }
+            };
+        }
+
+        _sharePanel = Card(new StackPanel
+        {
+            Spacing = 10,
+            Children =
+            {
+                new TextBlock { Text = "Das darf Ihr Support zusätzlich", FontWeight = FontWeight.SemiBold }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
+                ShareRow("Zwischenablage", "Text und Bilder, die Sie oder Ihr Support kopieren, werden ausgetauscht.", _shareClipboard),
+                ShareRow("Dateien empfangen", "Ihr Support kann Dateien schicken. Sie landen im Ordner Downloads – nirgendwo sonst.", _shareFiles),
+                ShareRow("Ton", "Ihr Support hört den Ton Ihres Computers mit.", _shareAudio),
+                _notices,
+            },
+        });
+        _sharePanel.Margin = new Thickness(0, 12, 0, 0);
         _hint = new StackPanel { Spacing = 8, Margin = new Thickness(0, 16, 0, 0) };
-        _connectionPanel = new StackPanel { Margin = new Thickness(0, 18, 0, 0), Children = { Card(new StackPanel { Children = { _status, _problem, new Border { Margin = new Thickness(0, 14, 0, 0), Child = idRow }, passwordRow } }), _hint } };
+        _connectionPanel = new StackPanel { Margin = new Thickness(0, 18, 0, 0), Children = { Card(new StackPanel { Children = { _status, _problem, new Border { Margin = new Thickness(0, 14, 0, 0), Child = idRow }, passwordRow } }), _sharePanel, _hint } };
 
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 20, 0, 0), Children = { _quit, _otherAddress } };
         Content = new StackPanel { Margin = new Thickness(28, 24), Children = { header, server, _addressPanel, _connectionPanel, footer } };
@@ -203,6 +238,25 @@ public sealed class QuickDeskWindow : MatWindow
 
     /// <summary>The question on the screen now (tests answer it).</summary>
     public AccessDialog? Dialog { get; private set; }
+
+    private static Control ShareRow(string title, string description, ToggleSwitch toggle)
+    {
+        var text = new StackPanel
+        {
+            Spacing = 2,
+            Children =
+            {
+                new TextBlock { Text = title }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
+                new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, FontSize = 12 }.Use(TextBlock.ForegroundProperty, "Mat.TextMuted"),
+            },
+        };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        grid.Children.Add(text);
+        Grid.SetColumn(toggle, 1);
+        toggle.VerticalAlignment = VerticalAlignment.Top;
+        grid.Children.Add(toggle);
+        return grid;
+    }
 
     private static Border Card(Control content) =>
         new Border { Child = content, Padding = new Thickness(20) }.Themed("MatCard");
@@ -284,6 +338,7 @@ public sealed class QuickDeskWindow : MatWindow
         }
 
         _host.Changed += () => Dispatcher.UIThread.Post(OnHostChanged);
+        _host.Notice += notice => Dispatcher.UIThread.Post(() => OnNotice(notice));
         Render(_host.State with { Phase = QuickDeskPhase.Connecting });
         _host.Start();
     }
@@ -331,6 +386,14 @@ public sealed class QuickDeskWindow : MatWindow
         _problem.IsVisible = !string.IsNullOrEmpty(state.Problem);
         _problem.Margin = new Thickness(0, 6, 0, 0);
 
+        _sharePanel.IsVisible = state.Phase is QuickDeskPhase.Online or QuickDeskPhase.Asking or QuickDeskPhase.Watching or QuickDeskPhase.Reconnecting;
+        _settingShare = true;
+        _shareClipboard.IsChecked = state.Share.Clipboard;
+        _shareFiles.IsChecked = state.Share.Files;
+        _shareAudio.IsChecked = state.Share.Audio;
+        _settingShare = false;
+        _overlay.ShowShare(new ShareSwitches(state.Share.Clipboard, state.Share.Files, state.Share.Audio));
+
         ShowHints(state);
         if (state.Phase == QuickDeskPhase.Watching)
         {
@@ -340,7 +403,50 @@ public sealed class QuickDeskWindow : MatWindow
         {
             _overlay.Hide();
         }
+
+        if (state.Phase != QuickDeskPhase.Watching)
+        {
+            _viewerName = null;
+        }
+        else
+        {
+            _viewerName = state.Viewer;
+        }
     }
+
+    // What the support did with the clipboard, the sound or files: a line in the bar over the whole screen and in the list of the window (the last five).
+    private void OnNotice(DeskNotice notice)
+    {
+        if (_ended)
+        {
+            return;
+        }
+
+        var line = QuickDeskNotices.Describe(notice, _viewerName);
+        if (line.Length == 0)
+        {
+            return;
+        }
+
+        _overlay.ShowNotice(line);
+        _noticeLines.Add($"{DateTime.Now:HH:mm}  {line}");
+        if (_noticeLines.Count > 5)
+        {
+            _noticeLines.RemoveAt(0);
+        }
+
+        _notices.Children.Clear();
+        foreach (var entry in _noticeLines)
+        {
+            _notices.Children.Add(new TextBlock { Text = entry, TextWrapping = TextWrapping.Wrap, FontSize = 12 }.Use(TextBlock.ForegroundProperty, "Mat.Text"));
+        }
+    }
+
+    /// <summary>The lines of what the support did, newest last (tests).</summary>
+    public IReadOnlyList<string> NoticeLines => _noticeLines;
+
+    /// <summary>The three switches of the window (tests): clipboard, files, sound.</summary>
+    public (ToggleSwitch Clipboard, ToggleSwitch Files, ToggleSwitch Audio) ShareSwitches => (_shareClipboard, _shareFiles, _shareAudio);
 
     private void ShowHints(QuickDeskState state)
     {

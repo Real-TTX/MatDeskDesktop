@@ -10,7 +10,7 @@ namespace ThixDesk.Tests;
 /// "Diesen PC freigeben" (attended): the host of QuickDesk behind the server of the user's choice - ID and password, the question before every access, who may ask
 /// (the password, or the user's own invitation), what happens when the person says no, when the switch goes off and when ThixDesk starts again.
 /// </summary>
-public sealed class ShareThisPcTests
+public sealed partial class ShareThisPcTests
 {
     private static async Task Until(Func<bool> condition, string what)
     {

@@ -76,6 +76,27 @@ internal static class SelfTest
             return Task.FromResult("");
         });
 
+        await Check("H.264 decoder (Cisco's OpenH264: fetch, unpack, decode)", async () =>
+        {
+            // The trimmed program must be able to unpack Cisco's .bz2 and to bind the library; the network may be missing where this runs: then it is only said.
+            SettingsService.Update(settings => settings with { SessionH264 = true });
+            var library = await H264Codec.PrepareAsync(CancellationToken.None);
+            if (library is null)
+            {
+                return $"not checked: {H264Codec.Problem ?? "no binary for this system"}";
+            }
+
+            using var decoder = H264Codec.Open(library, out var problem) ?? throw new InvalidOperationException(problem);
+            var stream = new Matgate.Display.Video.H264PcmStream(32, 16);
+            var grey = new byte[32 * 16];
+            Array.Fill(grey, (byte)126);
+            var chroma = new byte[16 * 8];
+            Array.Fill(chroma, (byte)128);
+            var picture = new Matgate.Display.Video.BgrxPicture();
+            Ensure(decoder.Decode(stream.KeyPicture(grey, chroma, chroma), picture) == Matgate.Display.Video.H264Result.Picture && picture is { Width: 32, Height: 16 }, "a test picture was not decoded");
+            return $"OpenH264 {decoder.Version}";
+        });
+
         await Check("servers (settings, vault, Desk-API calls)", async () =>
         {
             SampleData.Create();

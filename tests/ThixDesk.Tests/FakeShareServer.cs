@@ -39,6 +39,12 @@ internal sealed class FakeShareServer : IAsyncDisposable
 
     public List<InviteRequest> Invites { get; } = [];
 
+    /// <summary>False: the info answers 503, as a server that is down or not reachable yet.</summary>
+    public bool Reachable { get; set; } = true;
+
+    /// <summary>The invitations the server knows; one registered with is refused as "invite_unknown" when it is not in here.</summary>
+    public HashSet<string> KnownInvites { get; } = [];
+
     public static async Task<FakeShareServer> StartAsync()
     {
         var builder = WebApplication.CreateBuilder();
@@ -47,7 +53,7 @@ internal sealed class FakeShareServer : IAsyncDisposable
         var app = builder.Build();
         FakeShareServer? self = null;
         app.UseWebSockets();
-        app.MapGet(DeskApi.InfoPath, () => Results.Json(new DeskInfo(1, DeskApi.KindMatgate, "Büro", "0.68.0", self!.Mode != DeskApi.QuickOff, DeskApi.Features) { QuickDeskMode = self.Mode }, DeskApi.Json));
+        app.MapGet(DeskApi.InfoPath, () => !self!.Reachable ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable) : Results.Json(new DeskInfo(1, DeskApi.KindMatgate, "Büro", "0.68.0", self!.Mode != DeskApi.QuickOff, DeskApi.Features) { QuickDeskMode = self.Mode }, DeskApi.Json));
         app.MapPost(DeskApi.InvitesPath, async (HttpContext context) =>
         {
             if (context.Request.Headers.Authorization != "Bearer " + UserToken)
@@ -57,7 +63,9 @@ internal sealed class FakeShareServer : IAsyncDisposable
 
             var request = await context.Request.ReadFromJsonAsync<InviteRequest>(DeskApi.Json);
             self!.Invites.Add(request!);
-            return Results.Json(new InviteResponse("K7Q2", request!.Note, DateTimeOffset.UtcNow.AddDays(7), new Dictionary<string, string>()), DeskApi.Json);
+            var code = "K7Q" + (1 + self.Invites.Count);
+            self.KnownInvites.Add(code);
+            return Results.Json(new InviteResponse(code, request!.Note, DateTimeOffset.UtcNow.AddDays(7), new Dictionary<string, string>()), DeskApi.Json);
         });
         app.MapPost(DeskApi.QuickPath, async (HttpContext context) =>
         {
@@ -66,6 +74,11 @@ internal sealed class FakeShareServer : IAsyncDisposable
             if (self.Mode == DeskApi.QuickOff)
             {
                 return Results.Json(new { error = "quickdesk_off" }, statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            if (request!.Invite is { } invite && !self.KnownInvites.Contains(invite))
+            {
+                return Results.Json(new { error = "invite_unknown" }, statusCode: StatusCodes.Status403Forbidden);
             }
 
             return self.Mode == DeskApi.QuickInvite && request!.Invite is null

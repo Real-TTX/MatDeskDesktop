@@ -278,6 +278,13 @@ public partial class App : Application
         {
             if (request.Quiet)
             {
+                // The agent of the unattended access and its device on the server go first (they need the settings that the uninstall may delete).
+                if (UnattendedAccess.TearDownForUninstallAsync(Log.Info).GetAwaiter().GetResult() is { } left)
+                {
+                    Log.Warning(left);
+                    Console.Error.WriteLine(left);
+                }
+
                 if (InstallService.Uninstall(deleteUserData: false, Log.Info))
                 {
                     InstallService.ScheduleProgramFolderRemoval();

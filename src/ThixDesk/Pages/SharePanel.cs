@@ -10,6 +10,7 @@ using ThixDesk.Core.Business;
 using ThixDesk.Core.Infrastructure;
 using ThixDesk.Core.Models;
 using ThixDesk.Dialogs;
+using ThixDesk.Share;
 
 namespace ThixDesk.Pages;
 
@@ -35,6 +36,13 @@ public sealed class SharePanel : UserControl
     private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap };
     private readonly InfoBar _message = new();
     private readonly StackPanel _details = new() { Spacing = 12 };
+    private readonly ToggleSwitch _allowClipboard = new() { OnContent = "", OffContent = "" };
+    private readonly ToggleSwitch _allowFiles = new() { OnContent = "", OffContent = "" };
+    private readonly ToggleSwitch _allowAudio = new() { OnContent = "", OffContent = "" };
+    private readonly StackPanel _allowance = new() { Spacing = 8, Margin = new Thickness(0, 14, 0, 0) };
+    private readonly StackPanel _notices = new() { Spacing = 4 };
+    private readonly InfoBar _orphan = new();
+    private readonly Button _removeOrphan = Ui.Button("trash", "Agent entfernen");
 
     private readonly ToggleSwitch _unattended = new() { OnContent = "", OffContent = "" };
     private readonly StatePill _unattendedState = new();
@@ -60,6 +68,21 @@ public sealed class SharePanel : UserControl
         AutomationProperties.SetName(_group, "Das Gerät gehört");
         AutomationProperties.SetName(_id, "Deine Desk-ID");
         AutomationProperties.SetName(_password, "Dein Kennwort");
+        AutomationProperties.SetName(_allowClipboard, "Zwischenablage für den, der zusieht");
+        AutomationProperties.SetName(_allowFiles, "Dateien von dem, der zusieht, empfangen");
+        AutomationProperties.SetName(_allowAudio, "Ton für den, der zusieht");
+        foreach (var toggle in new[] { _allowClipboard, _allowFiles, _allowAudio })
+        {
+            toggle.IsCheckedChanged += (_, _) =>
+            {
+                if (!_updating)
+                {
+                    ShareThisPc.SetAllowed(_allowClipboard.IsChecked == true, _allowFiles.IsChecked == true, _allowAudio.IsChecked == true);
+                }
+            };
+        }
+
+        _removeOrphan.Click += async (_, _) => await RemoveOrphanAsync();
         _hint.Themed("MatText.Muted");
         _unattendedHint.Themed("MatText.Muted");
         _progress.Themed("MatText.Muted");
@@ -112,6 +135,17 @@ public sealed class SharePanel : UserControl
 
     public ToggleSwitch UnattendedSwitch => _unattended;
 
+    /// <summary>The three switches of what the one who watches may do besides looking and steering (tests): clipboard, files, sound.</summary>
+    public (ToggleSwitch Clipboard, ToggleSwitch Files, ToggleSwitch Audio) AllowSwitches => (_allowClipboard, _allowFiles, _allowAudio);
+
+    /// <summary>The lines of what the one who watches did with the clipboard, the sound or files (tests).</summary>
+    public IReadOnlyList<string> NoticeLines => [.. _notices.Children.OfType<TextBlock>().Select(block => block.Text ?? "")];
+
+    /// <summary>"Agent entfernen": an agent is on this computer that ThixDesk has no state for (tests).</summary>
+    public Button RemoveAgentButton => _removeOrphan;
+
+    public InfoBar AgentMessage => _orphan;
+
     public ComboBox GroupChoice => _group;
 
     public Button NewPasswordButton => _newPassword;
@@ -139,7 +173,7 @@ public sealed class SharePanel : UserControl
     /// <summary>The group chosen for "Unbeaufsichtigter Zugriff"; null: the account alone.</summary>
     public Guid? ChosenGroup => (_group.SelectedItem as GroupItem)?.Id;
 
-    private sealed record GroupItem(Guid? Id, string Name)
+    private sealed record GroupItem(Guid? Id, string Name, string? GroupName = null)
     {
         public override string ToString() => Name;
     }
@@ -165,6 +199,11 @@ public sealed class SharePanel : UserControl
         };
         _details.Children.Add(idBlock);
         _details.Children.Add(passwordBlock);
+        _allowance.Children.Add(Ui.Colored("Das darf, wer zusieht, zusätzlich", "Mat.TextMuted", 12));
+        _allowance.Children.Add(AllowRow("Zwischenablage", "Text und Bilder, die du oder der andere kopiert, werden ausgetauscht.", _allowClipboard));
+        _allowance.Children.Add(AllowRow("Dateien empfangen", "Er kann dir Dateien schicken. Sie landen im Ordner Downloads – nirgendwo sonst.", _allowFiles));
+        _allowance.Children.Add(AllowRow("Ton", "Er hört den Ton dieses PCs mit.", _allowAudio));
+        _allowance.Children.Add(_notices);
 
         var serverRow = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 0, 14), Children = { Ui.Colored("Über welchen Server", "Mat.TextMuted", 12), _server } };
         var shareRow = new DockPanel
@@ -196,6 +235,7 @@ public sealed class SharePanel : UserControl
                 serverRow,
                 shareRow,
                 _details,
+                _allowance,
                 new Border { Margin = new Thickness(0, 10, 0, 0), Child = _hint },
                 new Border { Margin = new Thickness(0, 10, 0, 0), Child = _message },
                 Ui.Line(new Thickness(0, 22, 0, 18)),
@@ -205,7 +245,28 @@ public sealed class SharePanel : UserControl
                 new Border { Margin = new Thickness(0, 12, 0, 0), Child = _unattendedId },
                 new Border { Margin = new Thickness(0, 8, 0, 0), Child = _progress },
                 new Border { Margin = new Thickness(0, 10, 0, 0), Child = _unattendedMessage },
+                new Border { Margin = new Thickness(0, 10, 0, 0), Child = _orphan },
+                new Border { Margin = new Thickness(0, 8, 0, 0), Child = _removeOrphan },
             ]);
+    }
+
+    private static Control AllowRow(string title, string description, ToggleSwitch toggle)
+    {
+        var text = new StackPanel
+        {
+            Spacing = 2,
+            Children =
+            {
+                new TextBlock { Text = title }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
+                new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, FontSize = 12 }.Use(TextBlock.ForegroundProperty, "Mat.TextMuted"),
+            },
+        };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        grid.Children.Add(text);
+        Grid.SetColumn(toggle, 1);
+        toggle.VerticalAlignment = VerticalAlignment.Top;
+        grid.Children.Add(toggle);
+        return grid;
     }
 
     // ---- state ----
@@ -277,6 +338,29 @@ public sealed class SharePanel : UserControl
         _id.Use(TextBlock.ForegroundProperty, showCode ? "Mat.Text" : "Mat.TextFaint");
         _password.Use(TextBlock.ForegroundProperty, showCode ? "Mat.Text" : "Mat.TextFaint");
         _copyId.IsEnabled = _copyPassword.IsEnabled = _newPassword.IsEnabled = showCode;
+        _updating = true;
+        try
+        {
+            _allowClipboard.IsChecked = state.Allowed.Clipboard;
+            _allowFiles.IsChecked = state.Allowed.Files;
+            _allowAudio.IsChecked = state.Allowed.Audio;
+        }
+        finally
+        {
+            _updating = false;
+        }
+
+        _allowance.IsVisible = state.IsOn;
+        _notices.Children.Clear();
+        foreach (var entry in ShareThisPc.RecentNotices)
+        {
+            var line = ShareNotices.Describe(entry.Notice, entry.Viewer);
+            if (line.Length > 0)
+            {
+                _notices.Children.Add(new TextBlock { Text = $"{entry.Time:HH:mm}  {line}", TextWrapping = TextWrapping.Wrap, FontSize = 12 }.Use(TextBlock.ForegroundProperty, "Mat.Text"));
+            }
+        }
+
         switch (state.Phase)
         {
             case SharePhase.Off:
@@ -302,6 +386,11 @@ public sealed class SharePanel : UserControl
             case SharePhase.Watching:
                 _state.Show($"{state.Viewer} sieht deinen Bildschirm", "eye", Tone.Danger);
                 _hint.Text = "Ein roter Rahmen und eine Leiste zeigen das auf jedem Bildschirm. „Beenden“ in der Leiste beendet die Sitzung.";
+                break;
+            case SharePhase.Reconnecting when state.DeskId is null:
+                // ThixDesk started with the switch on and the server was not there (yet): it keeps trying.
+                _state.Show("Wartet auf den Server", "refresh", Tone.Warning);
+                _hint.Text = $"{state.Problem} ThixDesk versucht es weiter; der Schalter bleibt an.";
                 break;
             case SharePhase.Reconnecting:
                 _state.Show("Verbindung unterbrochen", "refresh", Tone.Warning);
@@ -334,6 +423,7 @@ public sealed class SharePanel : UserControl
         }
 
         var on = _unattended.IsChecked == true;
+        ShowOrphan();
         _unattended.IsEnabled = available && allowed && !_busy && (on || (account is { IsSignedIn: true } && state is null));
         _groupRow.IsVisible = !on && _group.ItemCount > 1;
         _unattendedId.IsVisible = on && state is not null;
@@ -363,16 +453,55 @@ public sealed class SharePanel : UserControl
         {
             var server = DeskServers.Find(state.ServerId);
             _unattendedState.Show("Eingerichtet", "check", Tone.Success);
-            _unattendedHint.Text = $"Dieser PC ist über „{server?.Name ?? "den Server"}“ jederzeit erreichbar – ohne dass jemand davor sitzt: nur {(state.Assigned == DeviceAssignment.Group ? $"für die Gruppe „{state.GroupName}“" : "mit deinem Konto")}. Der Agent läuft als Dienst; sein Symbol im Infobereich zeigt, wenn jemand zusieht. Ausschalten entfernt ihn wieder.";
+            _unattendedHint.Text = $"Dieser PC ist über „{server?.Name ?? "den Server"}“ jederzeit erreichbar – ohne dass jemand davor sitzt: {(state.Assigned == DeviceAssignment.Group ? $"für die Mitglieder der Gruppe „{state.GroupName}“" : "mit deinem Konto")} – und für die Administratoren des Servers, die dort jede Verbindung benutzen dürfen. Der Agent läuft als Dienst; sein Symbol im Infobereich zeigt, wenn jemand zusieht. Ausschalten entfernt ihn wieder.";
             return;
         }
 
+        ShowOrphan();
         _unattendedState.Show("Aus", "lock", Tone.Muted);
         _unattendedHint.Text = account is null
             ? "Zuerst einen Server einrichten."
             : !account.IsSignedIn
                 ? $"Zuerst bei „{account.Name}“ anmelden: Der PC wird auf dem Server deinem Konto zugeordnet."
                 : "Dieser PC lässt sich dann von deinem Konto aus steuern, ohne dass jemand davor sitzt: auch bei gesperrtem Bildschirm und nach einem Neustart. Dazu richtet ThixDesk den Matgate-Agent als Dienst ein – das braucht Administratorrechte (Windows fragt, macOS fragt nach dem Kennwort).";
+    }
+
+    /// <summary>An agent is here that ThixDesk has no state for (settings lost, a setup that was interrupted): say so and offer to remove it.</summary>
+    private void ShowOrphan()
+    {
+        var unknown = UnattendedAccess.HasUnknownAgent && !AccessPolicy.IsUnattendedDisabled;
+        _removeOrphan.IsVisible = unknown;
+        if (unknown)
+        {
+            _orphan.Show("Auf diesem PC läuft ein Matgate-Agent, von dem ThixDesk nichts mehr weiß (die Einstellungen sind verloren oder ein Einrichten wurde unterbrochen). Wurde er von ThixDesk eingerichtet, kann er so entfernt werden; ein von Hand installierter bleibt.", InfoSeverity.Warning);
+        }
+        else if (_orphan.IsVisible && _orphan.Text?.StartsWith("Auf diesem PC läuft", StringComparison.Ordinal) == true)
+        {
+            _orphan.Hide();
+        }
+    }
+
+    private async Task RemoveOrphanAsync()
+    {
+        _unattendedMessage.Hide();
+        _busy = true;
+        _removeOrphan.IsEnabled = false;
+        try
+        {
+            var text = await UnattendedAccess.RemoveUnknownAgentAsync();
+            _orphan.Hide();
+            _unattendedMessage.Show(text, InfoSeverity.Success);
+        }
+        catch (BusinessException exception)
+        {
+            _unattendedMessage.Show(exception.Message, InfoSeverity.Error);
+        }
+        finally
+        {
+            _busy = false;
+            _removeOrphan.IsEnabled = true;
+            ShowUnattended();
+        }
     }
 
     /// <summary>Asks the server whether it sees the agent (every twenty seconds while the panel is shown).</summary>
@@ -422,7 +551,7 @@ public sealed class SharePanel : UserControl
         {
             try
             {
-                choices.AddRange((await UnattendedAccess.GroupsAsync(account.Id)).Select(group => new GroupItem(group.Id, $"Der Gruppe „{group.Name}“")));
+                choices.AddRange((await UnattendedAccess.GroupsAsync(account.Id)).Select(group => new GroupItem(group.Id, $"Der Gruppe „{group.Name}“", group.Name)));
             }
             catch (BusinessException)
             {
@@ -493,9 +622,9 @@ public sealed class SharePanel : UserControl
                 }
 
                 var group = ChosenGroup;
-                var who = group is null ? $"„{account.DisplayName.NullIfEmpty() ?? account.UserName.NullIfEmpty() ?? "deinem Konto"}“" : "den Mitgliedern der Gruppe";
+                var who = group is null ? $"„{account.DisplayName.NullIfEmpty() ?? account.UserName.NullIfEmpty() ?? "dein Konto"}“" : $"die Mitglieder der Gruppe „{(_group.SelectedItem as GroupItem)?.GroupName}“";
                 var agreed = await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Unbeaufsichtigten Zugriff einrichten?",
-                    $"Dieser PC ist danach über „{account.Name}“ jederzeit erreichbar, auch ohne dass jemand davor sitzt – nur für {who}. ThixDesk richtet dafür den Matgate-Agent als Dienst ein und fragt dazu nach Administratorrechten. Mit dem Schalter lässt es sich wieder ausschalten.",
+                    $"Dieser PC ist danach über „{account.Name}“ jederzeit erreichbar, auch ohne dass jemand davor sitzt – für {who} und für die Administratoren dieses Servers (sie dürfen dort jede Verbindung benutzen). ThixDesk richtet dafür den Matgate-Agent als Dienst ein und fragt dazu nach Administratorrechten. Der Agent zeigt nur den Bildschirm und nimmt keine Programme vom Server an. Mit dem Schalter lässt es sich wieder ausschalten.",
                     "Einrichten");
                 if (!agreed)
                 {

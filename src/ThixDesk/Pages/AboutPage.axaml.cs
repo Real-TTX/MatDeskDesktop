@@ -18,6 +18,8 @@ public partial class AboutPage : UserControl
         ChannelText.Text = AppInfo.Channel switch { "release" => "Release (stabil)", "nightly" => "Nightly (Vorschau)", _ => "Lokaler Build" };
         SystemText.Text = $"{RuntimeInformation.OSDescription} ({UpdateService.PlatformKey}), .NET {Environment.Version}";
         DataText.Text = AppPaths.DataDirectory;
+        CodecNotice.Text = H264Codec.Notice;
+        CodecLicense.Text = H264Codec.LicenseText;
         AttachedToVisualTree += (_, _) => RefreshUpdate();
         UpdateCoordinator.Checked += (_, _) => Ui.Post(RefreshUpdate);
     }

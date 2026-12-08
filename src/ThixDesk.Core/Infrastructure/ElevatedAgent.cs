@@ -26,31 +26,49 @@ internal static class ElevatedAgent
 
     public static bool IsInstalled => File.Exists(InstalledProgramPath);
 
+    /// <summary>The exit code the macOS shell command reports when the copy of the program is not the checked one (nothing was run).</summary>
+    internal const int PackageCheckFailed = 97;
+
+    private const string ExitMarker = "__exit=";
+
     /// <summary>
     /// Runs <paramref name="program"/> with <paramref name="arguments"/> as an administrator and waits for it (at most five minutes: somebody has to answer the question). The exit code.
-    /// While it runs, nobody can write to the program file (it is held open for reading): between the check of the file and its start with administrator rights it cannot be swapped.
+    /// <paramref name="expectedSha256"/> (setup, from a folder of the user): on macOS the shell command first copies the program to a folder only root can write and checks the checksum THERE,
+    /// then runs that copy - so a swap in the user's folder cannot reach root. On Windows the caller holds the file (<see cref="AgentProgram"/>) while this runs. Null for the installed program
+    /// (only administrators may write there).
     /// </summary>
-    public static async Task<int> RunAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken, bool holdProgram = true)
+    public static async Task<int> RunAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken, string? expectedSha256 = null)
     {
         if (RunnerForTests is { } runner)
         {
             return await runner(program, arguments, cancellationToken);
         }
 
-        // Not for the installed program (only administrators may write there, and its own uninstall removes it): the hold is for a copy in a folder of the user.
-        using var hold = holdProgram ? new FileStream(program, FileMode.Open, FileAccess.Read, FileShare.Read) : null;
+        return OperatingSystem.IsWindows()
+            ? await RunWindowsAsync(program, arguments, cancellationToken)
+            : await RunMacAsync(program, arguments, expectedSha256, administrator: true, cancellationToken);
+    }
+
+    private static async Task<int> RunWindowsAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(TimeSpan.FromMinutes(5));
         try
         {
-            using var process = Process.Start(StartInfo(program, arguments)) ?? throw new BusinessException("Das Einrichten konnte nicht gestartet werden.");
+            var info = new ProcessStartInfo(program) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden };
+            foreach (var argument in arguments)
+            {
+                info.ArgumentList.Add(argument);
+            }
+
+            using var process = Process.Start(info) ?? throw new BusinessException("Das Einrichten konnte nicht gestartet werden.");
             await process.WaitForExitAsync(limit.Token);
             return process.ExitCode;
         }
         catch (Win32Exception exception) when (exception.NativeErrorCode == 1223 || exception.Message.Contains("canceled", StringComparison.OrdinalIgnoreCase))
         {
             // ERROR_CANCELLED: the question was answered with "Nein".
-            throw new BusinessException("Die Rückfrage nach Administratorrechten wurde abgelehnt – ohne sie lässt sich der Agent nicht als Dienst einrichten.");
+            throw new BusinessException(DeclinedText);
         }
         catch (Win32Exception exception)
         {
@@ -59,29 +77,108 @@ internal static class ElevatedAgent
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new BusinessException("Das Einrichten hat nicht in fünf Minuten geantwortet (wurde die Rückfrage nach Administratorrechten übersehen?).");
+            throw new BusinessException(TimeoutText);
         }
     }
 
-    private static ProcessStartInfo StartInfo(string program, IReadOnlyList<string> arguments)
+    private const string DeclinedText = "Die Rückfrage nach Administratorrechten wurde abgelehnt – ohne sie lässt sich der Agent nicht als Dienst einrichten oder entfernen.";
+
+    private const string TimeoutText = "Das Einrichten hat nicht in fünf Minuten geantwortet (wurde die Rückfrage nach Administratorrechten übersehen?).";
+
+    /// <summary>
+    /// macOS: <c>osascript</c> with <c>do shell script ... with administrator privileges</c>. AppleScript turns every exit status other than 0 into an error and <c>osascript</c> itself then ends
+    /// with 1, so the status of the agent is carried in the output (<c>__exit=N</c>) and read from there. The user's "Abbrechen" in the password window is error -128 on stderr.
+    /// <paramref name="administrator"/> false is for the test on a Mac (no password window).
+    /// </summary>
+    internal static async Task<int> RunMacAsync(string program, IReadOnlyList<string> arguments, string? expectedSha256, bool administrator, CancellationToken cancellationToken)
     {
-        if (OperatingSystem.IsWindows())
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromMinutes(5));
+        Process? process = null;
+        try
         {
-            var info = new ProcessStartInfo(program) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden };
-            foreach (var argument in arguments)
+            process = Process.Start(MacStartInfo(MacShellCommand(program, arguments, expectedSha256), administrator)) ?? throw new BusinessException("Das Einrichten konnte nicht gestartet werden.");
+            var output = process.StandardOutput.ReadToEndAsync(limit.Token);
+            var errors = process.StandardError.ReadToEndAsync(limit.Token);
+            await process.WaitForExitAsync(limit.Token);
+            var parsed = ParseMacResult(await output, await errors, process.ExitCode);
+            if (parsed.Declined)
             {
-                info.ArgumentList.Add(argument);
+                throw new BusinessException(DeclinedText);
             }
 
-            return info;
+            return parsed.Exit;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new BusinessException(TimeoutText);
+        }
+        finally
+        {
+            // A password window nobody answered would install later, with the device already taken away: it goes with its process.
+            if (process is { HasExited: false })
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
+                {
+                    Log.Warning("The password window of the setup could not be closed: " + exception.Message);
+                }
+            }
+
+            process?.Dispose();
+        }
+    }
+
+    internal static ProcessStartInfo MacStartInfo(string shellCommand, bool administrator)
+    {
+        var info = new ProcessStartInfo("/usr/bin/osascript") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        info.ArgumentList.Add("-e");
+        info.ArgumentList.Add($"do shell script \"{shellCommand.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"{(administrator ? " with administrator privileges" : "")}");
+        return info;
+    }
+
+    /// <summary>
+    /// The shell command of the elevated run. With a checksum: a folder of root's own (<c>mktemp -d</c>, mode 700), the program copied there, its sha256 checked there and only then run from there
+    /// (exit <see cref="PackageCheckFailed"/> when it does not match, nothing is run); the folder is removed afterwards. Whatever happens, the last line says <c>__exit=N</c>.
+    /// </summary>
+    internal static string MacShellCommand(string program, IReadOnlyList<string> arguments, string? expectedSha256)
+    {
+        var args = string.Join(' ', arguments.Select(ShellQuote));
+        if (expectedSha256 is null)
+        {
+            return $"{ShellQuote(program)} {args}; rc=$?; echo; echo {ExitMarker}$rc";
         }
 
-        // macOS: AppleScript runs a shell command "with administrator privileges" - the system asks for the password.
-        var command = string.Join(' ', new[] { program }.Concat(arguments).Select(ShellQuote));
-        var script = new ProcessStartInfo("/usr/bin/osascript") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
-        script.ArgumentList.Add("-e");
-        script.ArgumentList.Add($"do shell script \"{command.Replace("\\", "\\\\").Replace("\"", "\\\"")}\" with administrator privileges");
-        return script;
+        var name = ShellQuote(Path.GetFileName(program));
+        return "rc=" + PackageCheckFailed + "; d=$(/usr/bin/mktemp -d -t thixdesk); "
+            + $"if [ -n \"$d\" ] && /bin/cp {ShellQuote(program)} \"$d\"/{name} && /bin/chmod 700 \"$d\"/{name} "
+            + $"&& [ \"$(/usr/bin/shasum -a 256 \"$d\"/{name} | /usr/bin/cut -d' ' -f1 | /usr/bin/tr 'A-F' 'a-f')\" = {ShellQuote(expectedSha256.ToLowerInvariant())} ]; then "
+            + $"\"$d\"/{name} {args}; rc=$?; fi; "
+            + "[ -n \"$d\" ] && /bin/rm -rf \"$d\"; echo; echo " + ExitMarker + "$rc";
+    }
+
+    /// <summary>The agent's exit status out of what <c>osascript</c> printed; "declined" when the person closed the password window (AppleScript error -128, "User canceled").</summary>
+    internal static (int Exit, bool Declined) ParseMacResult(string output, string errors, int osascriptExit)
+    {
+        var at = output.LastIndexOf(ExitMarker, StringComparison.Ordinal);
+        if (at >= 0)
+        {
+            var digits = new string(output[(at + ExitMarker.Length)..].TakeWhile(char.IsAsciiDigit).ToArray());
+            if (int.TryParse(digits, out var exit))
+            {
+                return (exit, false);
+            }
+        }
+
+        if (errors.Contains("(-128)", StringComparison.Ordinal) || errors.Contains("User canceled", StringComparison.OrdinalIgnoreCase))
+        {
+            return (osascriptExit, true);
+        }
+
+        return (osascriptExit, false);
     }
 
     private static string ShellQuote(string text) => "'" + text.Replace("'", "'\\''") + "'";

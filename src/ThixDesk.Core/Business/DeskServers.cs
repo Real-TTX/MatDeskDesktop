@@ -103,7 +103,14 @@ public static class DeskServers
     public static void Delete(Guid id)
     {
         AccessPolicy.EnsureConfigurationEditable();
-        Require(id);
+        var account = Require(id);
+        EnsureNotUnattendedThrough(account, "entfernen");
+        if (ShareThisPc.State.ServerId == id || SettingsService.Get().ShareServerId == id)
+        {
+            // The share goes through this server: it ends with it (the switch is off then).
+            ShareThisPc.Stop();
+        }
+
         ForgetSignIn(id);
         SettingsService.UpdateServers(settings =>
         {
@@ -302,6 +309,7 @@ public static class DeskServers
     public static async Task SignOutAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var account = Require(id);
+        EnsureNotUnattendedThrough(account, "abmelden");
         if (ReadToken(account) is { } token)
         {
             try
@@ -319,6 +327,21 @@ public static class DeskServers
         }
 
         MarkSignedOut(id);
+    }
+
+    /// <summary>
+    /// The unattended access of this computer hangs on this account (its device is registered there, switching off needs the sign-in to take it away again): signing out or removing the
+    /// account would leave the device on the server and the agent here, with nobody able to remove them from ThixDesk. A device that is only waiting to be taken away does not count.
+    /// </summary>
+    internal static bool IsUnattendedThrough(Guid id) =>
+        SettingsService.Get().Unattended is { ServerRemovalPending: false } state && state.ServerId == id;
+
+    private static void EnsureNotUnattendedThrough(DeskServerAccount account, string what)
+    {
+        if (IsUnattendedThrough(account.Id))
+        {
+            throw new BusinessException($"Der unbeaufsichtigte Zugriff dieses PCs läuft über „{account.Name}“. Bitte ihn erst auf der Startseite ausschalten (dafür braucht ThixDesk die Anmeldung dort) und dann {what}.");
+        }
     }
 
     /// <summary>The server said 401: the device was signed out over there. Forgets the token here; the next use asks to sign in again.</summary>

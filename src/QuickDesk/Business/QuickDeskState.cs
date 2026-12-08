@@ -36,4 +36,14 @@ public sealed record QuickDeskState(
     string Password,
     string? Viewer,
     string? Problem,
-    bool Invited);
+    bool Invited)
+{
+    /// <summary>What the support may do besides looking and steering: the clipboard, the sound, files into the Downloads folder.</summary>
+    public QuickDeskShare Share { get; init; } = QuickDeskShare.All;
+}
+
+/// <summary>What the person lets the support do besides looking and steering (all allowed to begin with; every use is shown).</summary>
+public sealed record QuickDeskShare(bool Clipboard, bool Files, bool Audio)
+{
+    public static readonly QuickDeskShare All = new(true, true, true);
+}

@@ -425,6 +425,7 @@ public sealed partial class UiTests
         view.MeasureStatus();
         Assert.NotNull(view.LatestStatus);
         Assert.True(view.StatusBar.IsVisible);
+        Assert.Equal("Kacheln", view.FormatLabel); // no decoder in the tests (the fetch fails): the picture format is shown
 
         // The host ends the session: "Getrennt", with the reason, and the way to connect again.
         Pump(FakeDeskScreenServer.Send(far, "screen.ended", new() { ["message"] = "Der andere PC hat die Sitzung beendet." }), window);
