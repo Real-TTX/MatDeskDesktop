@@ -1,0 +1,172 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Mat.Remote.Contracts.Desk;
+using ThixDesk.Core.Business;
+using ThixDesk.Core.Infrastructure;
+
+namespace ThixDesk.Tests;
+
+/// <summary>
+/// A desk server as far as ThixDesk speaks to it over HTTP (Desk-API v1): <c>/app/api/desk/info</c> (anonymous), the sign-in
+/// (<c>/app/api/token</c> with PKCE, <c>/app/api/logout</c>), the waiting sessions and the invitations (Bearer <see cref="Token"/>). Shared by the
+/// tests of the core and the UI tests (one file, compiled into both).
+/// </summary>
+internal sealed class FakeDeskServer : HttpMessageHandler
+{
+    public const string Token = "mgd_test-token";
+    public static readonly Guid DeviceId = Guid.Parse("0d000000-0000-4000-8000-000000000001");
+
+    public string? Challenge { get; set; }
+
+    public string Code { get; } = "one-time-code";
+
+    public bool TokenValid { get; set; } = true;
+
+    /// <summary>The answer of /app/api/desk/info; null: the server does not know the path (404).</summary>
+    public DeskInfo? Info { get; set; } = new(1, DeskApi.KindMatgate, "Matgate Labor", "0.66.0", true, DeskApi.Features);
+
+    /// <summary>Set: the answer of info is this raw text (not JSON, say).</summary>
+    public string? InfoText { get; set; }
+
+    public bool Unreachable { get; set; }
+
+    public int LogoutCalls { get; private set; }
+
+    public List<string?> Authorizations { get; } = [];
+
+    public List<InviteRequest?> Invites { get; } = [];
+
+    public List<DeskSessionEntry> Sessions { get; set; } =
+    [
+        new("482915307", "MUELLER-PC", "windows", "quick", DateTimeOffset.UtcNow.AddMinutes(-2), "K7Q2", false),
+        new("731640258", "Kasse Hamburg", "windows", "device", DateTimeOffset.UtcNow.AddHours(-5), null, false),
+        new("905312674", "MacBook Anna", "macos", "quick", DateTimeOffset.UtcNow.AddMinutes(-18), null, true),
+    ];
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (Unreachable)
+        {
+            throw new HttpRequestException("no route to host");
+        }
+
+        var path = request.RequestUri!.AbsolutePath;
+        if (path == DeskApi.InfoPath)
+        {
+            if (InfoText is { } text)
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8, "text/html") };
+            }
+
+            return Info is { } info ? Json(info) : new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+
+        if (path == "/app/api/token")
+        {
+            var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)).RootElement;
+            var verifier = body.GetProperty("codeVerifier").GetString()!;
+            var computed = Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            if (body.GetProperty("code").GetString() != Code || computed != Challenge || !body.GetProperty("redirectUri").GetString()!.StartsWith("http://127.0.0.1:", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.BadRequest);
+            }
+
+            return Json(new { token = Token, deviceId = DeviceId, user = new { userName = "anna", displayName = "Anna Schmidt" } });
+        }
+
+        Authorizations.Add(request.Headers.Authorization?.ToString());
+        if (request.Headers.Authorization?.Parameter != Token || !TokenValid)
+        {
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        }
+
+        switch (path)
+        {
+            case DeskApi.SessionsPath:
+                return Json(Sessions);
+            case DeskApi.InvitesPath:
+                var invite = await request.Content!.ReadFromJsonAsync<InviteRequest>(DeskApi.Json, cancellationToken);
+                Invites.Add(invite);
+                return Json(new InviteResponse("K7Q2", invite?.Note, DateTimeOffset.UtcNow.AddDays(7), new Dictionary<string, string>
+                {
+                    ["windows"] = "/desk/quick/K7Q2/windows",
+                    ["macos"] = "/desk/quick/K7Q2/macos",
+                }));
+            case "/app/api/logout":
+                LogoutCalls++;
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }
+
+        return new HttpResponseMessage(HttpStatusCode.NotFound);
+    }
+
+    private static HttpResponseMessage Json<T>(T value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value, options: DeskApi.Json) };
+}
+
+/// <summary>
+/// The server end of the screen socket (<c>/app/api/desk/&lt;id&gt;/screen</c>): <see cref="Install"/> makes ThixDesk's connection a WebSocket
+/// pair whose other end the test drives - hello, auth, accepted, ready, tiles - exactly as Matgate's DeskRelay passes the host's messages on.
+/// </summary>
+internal sealed class FakeDeskScreenServer : IDisposable
+{
+    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly TaskCompletionSource<WebSocket> _far = new();
+
+    /// <summary>The address ThixDesk opened.</summary>
+    public Uri? Asked { get; private set; }
+
+    public string? Token { get; private set; }
+
+    /// <summary>When set, ThixDesk's connect fails as if the server answered with this status.</summary>
+    public HttpStatusCode? Refuse { get; set; }
+
+    public static FakeDeskScreenServer Install()
+    {
+        var server = new FakeDeskScreenServer();
+        server._listener.Start();
+        ServerSocket.ConnectForTests = server.ConnectAsync;
+        return server;
+    }
+
+    /// <summary>The server's end of the socket, once ThixDesk connected.</summary>
+    public Task<WebSocket> Far => _far.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+    private async Task<WebSocket> ConnectAsync(Uri uri, string token, CancellationToken cancellationToken)
+    {
+        Asked = uri;
+        Token = token;
+        if (Refuse is { } status)
+        {
+            throw new ServerSocketException(status, "refused");
+        }
+
+        var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)_listener.LocalEndpoint).Port, cancellationToken);
+        var far = await _listener.AcceptTcpClientAsync(cancellationToken);
+        _far.TrySetResult(WebSocket.CreateFromStream(far.GetStream(), isServer: true, subProtocol: null, keepAliveInterval: TimeSpan.Zero));
+        return WebSocket.CreateFromStream(client.GetStream(), isServer: false, subProtocol: null, keepAliveInterval: TimeSpan.Zero);
+    }
+
+    public static Task Send(WebSocket socket, string op, JsonObject data, byte[]? payload = null) =>
+        socket.SendAsync(DeskWire.Encode(op, data, payload), WebSocketMessageType.Binary, true, CancellationToken.None);
+
+    public static async Task<(string Op, JsonObject Data)> Receive(WebSocket socket)
+    {
+        var buffer = new byte[64 * 1024];
+        var result = await socket.ReceiveAsync(buffer, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+        var (op, data, _) = DeskWire.Decode(buffer.AsMemory(0, result.Count));
+        return (op, data);
+    }
+
+    public void Dispose()
+    {
+        ServerSocket.ConnectForTests = null;
+        _listener.Stop();
+    }
+}

@@ -1,0 +1,499 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Mat.Remote.Contracts.Desk;
+using MatDesktop;
+using ThixDesk.Controls;
+using ThixDesk.Core.Business;
+using ThixDesk.Core.Infrastructure;
+using ThixDesk.Core.Models;
+using ThixDesk.Dialogs;
+using ThixDesk.Sessions;
+
+namespace ThixDesk.Pages;
+
+/// <summary>
+/// The start page, in two columns like TeamViewer. Left, "Diesen PC freigeben": the ID and the password of this computer - not yet there (the
+/// plan's steps 6 and 9), so a note says so. Right, "Anderen PC steuern": the server to go through, the Desk-ID of the other computer
+/// (Verbinden), the waiting sessions of that server (hosts that started a QuickDesk with this user's invitation, devices this user may
+/// connect to) and "QuickDesk erstellen" (an invitation: its code and where the program is loaded from).
+/// </summary>
+public sealed class StartPage : UserControl
+{
+    private static readonly TimeSpan SessionsEvery = TimeSpan.FromSeconds(15);
+
+    /// <summary>The width of the page (without its margins) from which the two columns stand side by side.</summary>
+    private const double TwoColumnsFrom = 1000;
+
+    private readonly ComboBox _server = new() { MinWidth = 240 };
+    private readonly StatePill _serverState = new();
+    private readonly Button _serverSignIn = Ui.Button("login", "Anmelden");
+    private readonly TextBox _id = new() { Watermark = "123 456 789", MaxLength = 24, MinWidth = 220, FontSize = MatTokens.Type.FsXl, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") };
+    private readonly Button _connect = Ui.Button("play", "Verbinden", "MatButton.Primary");
+    private readonly InfoBar _message = new();
+    private readonly InfoBar _sessionsMessage = new();
+    private readonly ListBox _sessions = new();
+    private readonly TextBlock _sessionsHint = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Button _refresh = Ui.Button("refresh", "Aktualisieren");
+    private readonly Button _quickDesk = Ui.Button("plus", "QuickDesk erstellen");
+    private readonly ContentControl _invite = new();
+    private readonly DispatcherTimer _timer = new() { Interval = SessionsEvery };
+    private readonly MatFormField _idField = new() { Label = "Desk-ID des anderen PCs" };
+    private CancellationTokenSource? _loading;
+
+    public StartPage()
+    {
+        this.Use(BackgroundProperty, "Mat.Surface");
+
+        _server.DisplayMemberBinding = new Avalonia.Data.Binding(nameof(DeskServerAccount.Name));
+        AutomationProperties.SetName(_server, "Server");
+        _server.SelectionChanged += (_, _) =>
+        {
+            ShowServerState();
+            _ = LoadSessionsAsync();
+        };
+        _serverSignIn.Click += async (_, _) =>
+        {
+            if (Server is { } account)
+            {
+                await ServerForm.SignInOrOutAsync(this, account, _message.Show);
+                Refresh();
+            }
+        };
+        AutomationProperties.SetName(_id, "Desk-ID");
+        _idField.Content = _id;
+        _id.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                _ = ConnectToIdAsync();
+            }
+        };
+        _connect.IsDefault = true;
+        _connect.Click += (_, _) => _ = ConnectToIdAsync();
+        _refresh.Click += (_, _) => _ = LoadSessionsAsync();
+        _quickDesk.Click += async (_, _) => await CreateInviteAsync();
+
+        _sessions.Themed("MatList");
+        _sessions.ItemContainerTheme = Ui.Theme("MatCardRow");
+        _sessions.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<DeskSessionEntry>((item, _) => item is null ? new Panel() : Row(item), supportsRecycling: false);
+        AutomationProperties.SetName(_sessions, "Wartende Sitzungen");
+        _sessions.DoubleTapped += async (_, _) =>
+        {
+            if (_sessions.SelectedItem is DeskSessionEntry entry)
+            {
+                await ConnectAsync(entry.DeskId, entry.Name);
+            }
+        };
+        _sessions.KeyDown += async (_, e) =>
+        {
+            if (e.Key == Key.Enter && _sessions.SelectedItem is DeskSessionEntry entry)
+            {
+                e.Handled = true;
+                await ConnectAsync(entry.DeskId, entry.Name);
+            }
+        };
+        _sessionsHint.Themed("MatText.Muted");
+
+        // Two columns like TeamViewer where there is room; in a narrower window one under the other (the working column first).
+        var share = BuildShareColumn();
+        var control = BuildControlColumn();
+        var columns = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+        void Arrange(double width)
+        {
+            var two = width >= TwoColumnsFrom;
+            columns.ColumnDefinitions = new ColumnDefinitions(two ? "*,28,*" : "*");
+            columns.RowDefinitions = new RowDefinitions(two ? "Auto" : "Auto,24,Auto");
+            columns.MaxWidth = two ? 1180 : 760;
+            columns.Children.Clear();
+            columns.Children.Add(two ? Ui.Cell(share, 0, 0) : Ui.Cell(share, 2, 0));
+            columns.Children.Add(two ? Ui.Cell(control, 0, 2) : Ui.Cell(control, 0, 0));
+        }
+
+        Arrange(double.MaxValue);
+        SizeChanged += (_, e) => Arrange(e.NewSize.Width - 72);
+
+        var page = new StackPanel { Margin = new Thickness(36, 28, 36, 28), Spacing = 6 };
+        page.Children.Add(new TextBlock { Text = "ThixDesk" }.Themed("MatText.PageTitle"));
+        page.Children.Add(new TextBlock
+        {
+            Text = "Einen anderen PC über seine ID und sein Kennwort sehen und steuern – und später den eigenen PC freigeben. Verbunden wird über deinen Server.",
+            TextWrapping = TextWrapping.Wrap,
+            MaxWidth = 900,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 0, 0, 18),
+        }.Themed("MatText.Muted"));
+        page.Children.Add(columns);
+        Content = new ScrollViewer { Content = page, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+
+        _timer.Tick += (_, _) => _ = LoadSessionsAsync();
+        Ui.WhileShown(this, () =>
+        {
+            SettingsService.Changed += OnChanged;
+            _timer.Start();
+        }, () =>
+        {
+            SettingsService.Changed -= OnChanged;
+            _timer.Stop();
+        }, Refresh);
+    }
+
+    public ComboBox ServerChoice => _server;
+
+    public TextBox IdBox => _id;
+
+    public Button ConnectButton => _connect;
+
+    public Button QuickDeskButton => _quickDesk;
+
+    public ListBox Sessions => _sessions;
+
+    public InfoBar Message => _message;
+
+    public MatFormField IdField => _idField;
+
+    /// <summary>The invitation just made, as a card (tests); null before.</summary>
+    public Control? InviteCard => _invite.Content as Control;
+
+    public DeskServerAccount? Server => _server.SelectedItem as DeskServerAccount;
+
+    public void ShowMessage(string text, InfoSeverity severity) => _message.Show(text, severity);
+
+    // ---- the columns ----
+
+    private Control BuildShareColumn()
+    {
+        var id = new TextBlock { Text = "––– ––– –––", FontSize = 30, FontWeight = FontWeight.SemiBold, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") }
+            .Use(TextBlock.ForegroundProperty, "Mat.TextFaint");
+        var password = new TextBlock { Text = "– – – – – –", FontSize = 22, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") }
+            .Use(TextBlock.ForegroundProperty, "Mat.TextFaint");
+        var note = new InfoBar();
+        note.Show("Kommt mit einer der nächsten Versionen: dann steht hier die ID dieses PCs mit dem Kennwort, und wer sie kennt, kann nach deinem Ja deinen Bildschirm sehen (Schritte 6 und 9 des Plans: QuickDesk und „Diesen PC freigeben“). Bis dahin kann ein anderer PC mit QuickDesk freigegeben werden – siehe rechts.", InfoSeverity.Info);
+        return Card(
+            "monitor", "Diesen PC freigeben", "Zeig deinen Bildschirm jemandem, dem du die ID und das Kennwort gibst.",
+            [
+                new StackPanel { Spacing = 4, Children = { Ui.Colored("Deine ID", "Mat.TextMuted", 12), id } },
+                new StackPanel { Spacing = 4, Margin = new Thickness(0, 12, 0, 0), Children = { Ui.Colored("Kennwort", "Mat.TextMuted", 12), password } },
+                new Border { Margin = new Thickness(0, 18, 0, 0), Child = note },
+            ]);
+    }
+
+    private Control BuildControlColumn()
+    {
+        var serverRow = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = false };
+        serverRow.Children.Add(Ui.Docked(_server, Dock.Left));
+        serverRow.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(12, 0, 0, 0), Children = { _serverState, _serverSignIn } }, Dock.Left));
+
+        var idRow = new DockPanel { LastChildFill = false };
+        idRow.Children.Add(Ui.Docked(_idField, Dock.Left));
+        idRow.Children.Add(Ui.Docked(new Border { Child = _connect, Margin = new Thickness(12, 25, 0, 0), VerticalAlignment = VerticalAlignment.Top }, Dock.Left));
+
+        var sessionsHead = new DockPanel { Margin = new Thickness(0, 22, 0, 6) };
+        sessionsHead.Children.Add(Ui.Docked(_refresh, Dock.Right));
+        sessionsHead.Children.Add(new TextBlock { Text = "Wartende Sitzungen", FontWeight = FontWeight.SemiBold, FontSize = MatTokens.Type.FsLg, VerticalAlignment = VerticalAlignment.Center });
+
+        var list = new Panel { MinHeight = 60, Children = { _sessions, _sessionsHint } };
+        return Card(
+            "monitor", "Anderen PC steuern", "Gib die ID des anderen PCs ein – oder wähle einen der wartenden.",
+            [
+                serverRow,
+                idRow,
+                new Border { Margin = new Thickness(0, 6, 0, 0), Child = _message },
+                sessionsHead,
+                _sessionsMessage,
+                list,
+                new StackPanel { Margin = new Thickness(0, 14, 0, 0), Spacing = 12, Children = { new ActionBar { Children = { _quickDesk } }, _invite } },
+            ]);
+    }
+
+    private static Border Card(string icon, string title, string subtitle, IEnumerable<Control> content)
+    {
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 16) };
+        head.Children.Add(Ui.Docked(Ui.IconTile(icon, 44, 22), Dock.Left));
+        head.Children.Add(new StackPanel
+        {
+            Margin = new Thickness(14, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 2,
+            Children = { new TextBlock { Text = title, FontSize = MatTokens.Type.FsXl, FontWeight = FontWeight.SemiBold }, new TextBlock { Text = subtitle, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left }.Use(TextBlock.ForegroundProperty, "Mat.TextMuted") },
+        });
+        var body = new StackPanel { Children = { head } };
+        foreach (var control in content)
+        {
+            body.Children.Add(control);
+        }
+
+        return new Border { Child = body, Padding = new Thickness(24), VerticalAlignment = VerticalAlignment.Top }.Themed("MatCard");
+    }
+
+    // ---- state ----
+
+    private void OnChanged(object? sender, AppSettings settings) => Ui.Post(Refresh);
+
+    /// <summary>Shows the servers (again after every change of the settings) and loads the waiting sessions of the chosen one.</summary>
+    public void Refresh()
+    {
+        var accounts = DeskServers.Accounts().OrderBy(account => account.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var chosen = Server?.Id ?? DeskServers.Default()?.Id;
+        _server.ItemsSource = accounts;
+        _server.SelectedItem = accounts.FirstOrDefault(account => account.Id == chosen) ?? accounts.FirstOrDefault();
+        var any = accounts.Count > 0;
+        _server.IsVisible = any;
+        _idField.IsEnabled = _connect.IsEnabled = any;
+        _quickDesk.IsEnabled = false;
+        ShowServerState();
+        if (!any)
+        {
+            _message.Show("ThixDesk braucht einen Server (Matgate, MatDesk oder MatRemote), über den es verbindet. Trag ihn unter Einstellungen › Server ein.", InfoSeverity.Info);
+            _sessions.ItemsSource = null;
+            _sessionsHint.Text = "";
+        }
+
+        _ = LoadSessionsAsync();
+    }
+
+    private void ShowServerState()
+    {
+        var account = Server;
+        _serverState.IsVisible = _serverSignIn.IsVisible = account is not null;
+        if (account is null)
+        {
+            return;
+        }
+
+        if (account.IsSignedIn)
+        {
+            _serverState.Show("Angemeldet", "check", Tone.Success);
+            ToolTip.SetTip(_serverState, account.DisplayName.Length > 0 ? $"Angemeldet als {account.DisplayName}" : $"Angemeldet als {account.UserName}");
+            _serverSignIn.IsVisible = false;
+        }
+        else
+        {
+            _serverState.Show("Nicht angemeldet", "help-circle", Tone.Warning);
+            ToolTip.SetTip(_serverState, null);
+            _serverSignIn.IsVisible = !AccessPolicy.AreServersDisabled;
+        }
+
+        _quickDesk.IsEnabled = account.IsSignedIn && account.QuickDeskMode != DeskApi.QuickOff;
+        ToolTip.SetTip(_quickDesk, account.IsSignedIn
+            ? account.QuickDeskMode == DeskApi.QuickOff ? "Dieser Server erlaubt keine QuickDesk-Programme." : null
+            : "Zuerst beim Server anmelden.");
+    }
+
+    /// <summary>Reads the waiting sessions of the chosen server (no more than one read at a time; the last one wins).</summary>
+    public async Task LoadSessionsAsync()
+    {
+        _loading?.Cancel();
+        var account = Server;
+        _sessionsMessage.Hide();
+        if (account is null)
+        {
+            return;
+        }
+
+        if (!account.IsSignedIn)
+        {
+            _sessions.ItemsSource = null;
+            _sessionsHint.Text = $"Melde dich bei „{account.Name}“ an, dann siehst du hier die PCs, die auf dich warten.";
+            _sessionsHint.IsVisible = true;
+            return;
+        }
+
+        var loading = _loading = new CancellationTokenSource();
+        try
+        {
+            var entries = await DeskClient.SessionsAsync(account.Id, loading.Token);
+            if (loading.IsCancellationRequested)
+            {
+                return;
+            }
+
+            var selected = (_sessions.SelectedItem as DeskSessionEntry)?.DeskId;
+            _sessions.ItemsSource = entries;
+            _sessions.SelectedItem = entries.FirstOrDefault(entry => entry.DeskId == selected);
+            _sessionsHint.Text = entries.Count == 0
+                ? "Im Moment wartet kein PC auf dich. Erstelle ein QuickDesk-Programm und schick es dem, den du unterstützen willst – oder gib oben eine ID ein."
+                : "";
+            _sessionsHint.IsVisible = entries.Count == 0;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (BusinessException exception)
+        {
+            if (!loading.IsCancellationRequested)
+            {
+                _sessions.ItemsSource = null;
+                _sessionsHint.IsVisible = false;
+                _sessionsMessage.Show(exception.Message, InfoSeverity.Warning);
+                ShowServerState();
+            }
+        }
+    }
+
+    // ---- connecting ----
+
+    private async Task ConnectToIdAsync()
+    {
+        _idField.Error = null;
+        if (DeskApi.ParseId(_id.Text) is not { } deskId)
+        {
+            _idField.Error = "Die Desk-ID hat neun Ziffern, zum Beispiel 123 456 789.";
+            _id.Focus();
+            return;
+        }
+
+        await ConnectAsync(deskId, null);
+    }
+
+    private async Task ConnectAsync(string deskId, string? name)
+    {
+        _message.Hide();
+        if (Server is not { } account)
+        {
+            _message.Show("Bitte zuerst einen Server wählen (Einstellungen › Server).", InfoSeverity.Warning);
+            return;
+        }
+
+        if (!account.IsSignedIn)
+        {
+            _message.Show($"Dieser Computer ist bei „{account.Name}“ nicht angemeldet. Melde dich an, dann kannst du verbinden.", InfoSeverity.Warning);
+            return;
+        }
+
+        // Where the server named the computer (the list), its name leads; typed by hand it is its ID.
+        name ??= (_sessions.ItemsSource as IEnumerable<DeskSessionEntry>)?.FirstOrDefault(entry => entry.DeskId == deskId)?.Name;
+        SessionHub.Open(new DeskTarget(account.Id, account.Name, deskId, name ?? ""));
+        await Task.CompletedTask;
+    }
+
+    private Control Row(DeskSessionEntry entry)
+    {
+        var details = new List<string> { DeskApi.FormatId(entry.DeskId), entry.Os == "macos" ? "macOS" : entry.Os == "windows" ? "Windows" : entry.Os };
+        if (entry.Invite is { Length: > 0 } invite)
+        {
+            details.Add($"Einladung {invite}");
+        }
+
+        details.Add(entry.Kind == "device" ? "Gerät" : "QuickDesk");
+        var text = new StackPanel
+        {
+            Margin = new Thickness(14, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 2,
+            Children =
+            {
+                new TextBlock { Text = entry.Name.Length > 0 ? entry.Name : DeskApi.FormatId(entry.DeskId), FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Text = string.Join(" · ", details), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 }.Themed("MatText.Muted"),
+                new TextBlock { Text = $"wartet seit {Formats.When(entry.Since)}", TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 }.Themed("MatText.Faint"),
+            },
+        };
+        var connect = Ui.Button("play", "Verbinden", entry.Busy ? null : "MatButton.Primary");
+        connect.IsEnabled = !entry.Busy;
+        AutomationProperties.SetName(connect, $"Mit {entry.Name} verbinden");
+        connect.Click += async (_, _) => await ConnectAsync(entry.DeskId, entry.Name);
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        if (entry.Busy)
+        {
+            right.Children.Add(new StatePill("Besetzt", "users", Tone.Warning));
+        }
+
+        right.Children.Add(connect);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), MinHeight = 56 };
+        row.Children.Add(Ui.IconTile("monitor", 38, 19));
+        row.Children.Add(Ui.Cell(text, 0, 1));
+        row.Children.Add(Ui.Cell(right, 0, 2));
+        return row;
+    }
+
+    // ---- QuickDesk ----
+
+    private async Task CreateInviteAsync()
+    {
+        if (Server is not { IsSignedIn: true })
+        {
+            return;
+        }
+
+        var note = await PromptDialog.AskAsync(Ui.WindowOf(this), "QuickDesk erstellen",
+            "Für wen? (Notiz, nur für dich – zum Beispiel „Frau Müller“)", "", "Erstellen");
+        if (note is not null)
+        {
+            await MakeInviteAsync(note);
+        }
+    }
+
+    /// <summary>Asks the server for an invitation (the note is for the supporter) and shows its card.</summary>
+    internal async Task MakeInviteAsync(string note)
+    {
+        if (Server is not { IsSignedIn: true } account)
+        {
+            return;
+        }
+
+        _quickDesk.IsEnabled = false;
+        try
+        {
+            var invite = await DeskClient.CreateInviteAsync(account.Id, note);
+            _invite.Content = InviteCardOf(account, invite, note.Trim());
+            _message.Hide();
+            await LoadSessionsAsync();
+        }
+        catch (BusinessException exception)
+        {
+            _message.Show(exception.Message, InfoSeverity.Error);
+        }
+        finally
+        {
+            ShowServerState();
+        }
+    }
+
+    /// <summary>The invitation: its code, the link of the program for each system with "Kopieren", and what happens next.</summary>
+    private Control InviteCardOf(DeskServerAccount account, InviteResponse invite, string note)
+    {
+        var code = new SelectableTextBlock { Text = invite.Code, FontSize = 28, FontWeight = FontWeight.SemiBold, LetterSpacing = 4, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") }
+            .Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
+        AutomationProperties.SetName(code, "Code der Einladung");
+        var links = new StackPanel { Spacing = 8, Margin = new Thickness(0, 12, 0, 0) };
+        foreach (var (os, label) in new[] { ("windows", "Windows"), ("macos", "macOS") })
+        {
+            var address = DeskClient.DownloadAddress(account, invite, os);
+            var text = new TextBlock { Text = address, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }.Use(TextBlock.ForegroundProperty, "Mat.Text");
+            ToolTip.SetTip(text, address);
+            var copy = Ui.Button("copy", "Kopieren");
+            AutomationProperties.SetName(copy, $"Link für {label} kopieren");
+            copy.Click += async (_, _) => await Ui.CopyTextAsync(this, address);
+            var line = new Grid { ColumnDefinitions = new ColumnDefinitions("70,*,Auto") };
+            line.Children.Add(Ui.Cell(Ui.Colored(label, "Mat.TextMuted", 12.5), 0, 0));
+            line.Children.Add(Ui.Cell(text, 0, 1));
+            line.Children.Add(Ui.Cell(new Border { Margin = new Thickness(10, 0, 0, 0), Child = copy }, 0, 2));
+            links.Children.Add(line);
+        }
+
+        var head = note.Length > 0 ? $"Einladung für {note}" : "Neue Einladung";
+        var content = new StackPanel
+        {
+            Spacing = 4,
+            Children =
+            {
+                Ui.Colored(head, "Mat.TextMuted", 12.5),
+                code,
+                links,
+                new TextBlock
+                {
+                    Text = $"Schick den Link dem anderen. Sobald das Programm dort läuft, erscheint der PC oben unter „Wartende Sitzungen“ – ohne ID eintippen. Der Code gilt bis {Formats.When(invite.Expires)}. Das Programm ist ohne Installation und endet mit dem Schließen; der andere wird vor jedem Zugriff gefragt.",
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 10, 0, 0),
+                }.Themed("MatText.Muted"),
+            },
+        };
+        return new Border { Child = content, Padding = new Thickness(18), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1) }
+            .Use(Border.BackgroundProperty, "Mat.Bg").Use(Border.BorderBrushProperty, "Mat.Border");
+    }
+}

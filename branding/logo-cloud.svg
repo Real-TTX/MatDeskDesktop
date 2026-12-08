@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!--
+    The cloud tile of ThixDesk (home screen, 48 px and larger): the monitor of the app icon with a cloud badge bottom right.
+    Maskable: everything important sits inside the safe zone (centre circle of 80 %).
+  -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#C792FF"/>
+      <stop offset="1" stop-color="#9333EA"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="256" height="256" fill="url(#tile)"/>
+  <rect x="64" y="74" width="92" height="66" rx="12" fill="none" stroke="#FFFFFF" stroke-width="13"/>
+  <path d="M110 140V158M90 161H130" fill="none" stroke="#FFFFFF" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M96 96V122L104 114L110 128L117 125L111 112L122 112Z" fill="#FFFFFF" stroke="#9333EA" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M150 204h44a22 22 0 0 0 2-43.9 30 30 0 0 0-57.6 6.6A19 19 0 0 0 150 204z" fill="#4C1D95" stroke="#FFFFFF" stroke-width="8" stroke-linejoin="round"/>
+</svg>
