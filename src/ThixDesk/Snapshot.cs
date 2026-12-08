@@ -37,7 +37,7 @@ internal static class Snapshot
 
     private static readonly string[] Themes = ["light", "dark"];
 
-    private static readonly string[] SettingsTabs = [SettingsPage.GeneralTab, SettingsPage.SessionsTab, SettingsPage.ServersTab, SettingsPage.UpdatesTab, SettingsPage.AdvancedTab];
+    private static readonly string[] SettingsTabs = [SettingsPage.GeneralTab, SettingsPage.SessionsTab, SettingsPage.ServersTab, SettingsPage.CloudTab, SettingsPage.UpdatesTab, SettingsPage.AdvancedTab];
 
     private static readonly string[] ThemedPictures =
     [

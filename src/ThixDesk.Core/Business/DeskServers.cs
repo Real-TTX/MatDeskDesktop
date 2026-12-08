@@ -82,6 +82,7 @@ public static class DeskServers
             QuickDeskMode = info.QuickDesk ? info.QuickDeskMode : DeskApi.QuickOff,
             LastChecked = AppClock.UtcNow,
             UserName = account.UserName.Trim(),
+            UpdateDate = SyncLedger.NextStamp(Find(account.Id)?.UpdateDate),
         };
         if (Find(account.Id) is { } before && !string.Equals(before.ServerUrl, url, StringComparison.OrdinalIgnoreCase) && before.IsSignedIn)
         {
@@ -94,6 +95,7 @@ public static class DeskServers
             Servers = [.. settings.Servers.Where(item => item.Id != saved.Id), saved],
             DefaultServerId = settings.DefaultServerId ?? saved.Id,
         });
+        CloudSyncService.Kick();
         return saved;
     }
 
@@ -103,11 +105,24 @@ public static class DeskServers
         AccessPolicy.EnsureConfigurationEditable();
         Require(id);
         ForgetSignIn(id);
-        SettingsService.UpdateServers(settings => settings with
+        SettingsService.UpdateServers(settings =>
         {
-            Servers = [.. settings.Servers.Where(item => item.Id != id)],
-            DefaultServerId = settings.DefaultServerId == id ? null : settings.DefaultServerId,
+            var removed = SyncLedger.WithTombstone(settings, SyncCollections.Servers, id);
+
+            // the favourites on this server go with it
+            foreach (var favorite in settings.Favorites.Where(item => item.ServerId == id))
+            {
+                removed = SyncLedger.WithTombstone(removed, SyncCollections.Favorites, favorite.Id);
+            }
+
+            return removed with
+            {
+                Servers = [.. settings.Servers.Where(item => item.Id != id)],
+                Favorites = [.. settings.Favorites.Where(item => item.ServerId != id)],
+                DefaultServerId = settings.DefaultServerId == id ? null : settings.DefaultServerId,
+            };
         });
+        CloudSyncService.Kick();
     }
 
     /// <summary>Asks a server what it is. Never throws for an unreachable or foreign server: the message says why it does not count.</summary>

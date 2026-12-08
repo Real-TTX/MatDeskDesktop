@@ -55,6 +55,17 @@ public sealed record AppSettings
     /// <summary>The server used when none is chosen; null: the first.</summary>
     public Guid? DefaultServerId { get; init; }
 
+    /// <summary>The computers kept as favourites (a Desk-ID on one of the servers).</summary>
+    public IReadOnlyList<DeskFavorite> Favorites { get; init; } = [];
+
+    // ---- ThixCloud ----
+
+    /// <summary>The connection to ThixCloud (the servers and favourites of every device of the account).</summary>
+    public CloudSettings Cloud { get; init; } = new();
+
+    /// <summary>What the cloud has of the servers and favourites (see <see cref="Business.CloudSyncService"/>).</summary>
+    public SyncBook Sync { get; init; } = new();
+
     // ---- Updates ----
 
     public bool CheckForUpdates { get; init; } = true;

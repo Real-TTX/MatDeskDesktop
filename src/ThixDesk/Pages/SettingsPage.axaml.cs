@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using MatCloud.Contract;
 using MatDesktop;
 using ThixDesk.Controls;
 using ThixDesk.Core.Business;
@@ -25,10 +26,13 @@ public partial class SettingsPage : UserControl
     public const string GeneralTab = "general";
     public const string SessionsTab = "sessions";
     public const string ServersTab = "servers";
+    public const string CloudTab = "cloud";
     public const string UpdatesTab = "updates";
     public const string AdvancedTab = "advanced";
 
     private bool _isLoading;
+    private CancellationTokenSource? _browserSignIn;
+    private string? _browserAddress;
     private UpdateManifest? _availableUpdate;
 
     public SettingsPage()
@@ -50,6 +54,8 @@ public partial class SettingsPage : UserControl
         ConfirmCloseSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { ConfirmCloseSession = ConfirmCloseSwitch.IsChecked == true }));
         FullBarChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { FullScreenBar = FullBarChoice.SelectedIndex == 1 ? "always" : "edge" }));
         StatusSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { ShowSessionStatus = StatusSwitch.IsChecked == true }));
+        SyncServersSwitch.IsCheckedChanged += (_, _) => Apply(() => CloudSyncService.SetParts(SyncServersSwitch.IsChecked == true, SyncFavoritesSwitch.IsChecked == true));
+        SyncFavoritesSwitch.IsCheckedChanged += (_, _) => Apply(() => CloudSyncService.SetParts(SyncServersSwitch.IsChecked == true, SyncFavoritesSwitch.IsChecked == true));
         CheckUpdatesSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { CheckForUpdates = CheckUpdatesSwitch.IsChecked == true }));
         AutoInstallSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { InstallUpdatesAutomatically = AutoInstallSwitch.IsChecked == true }));
 
@@ -58,10 +64,14 @@ public partial class SettingsPage : UserControl
         Load();
     }
 
+    /// <summary>A sign-in in the browser is waiting for its confirmation (the main window stays open meanwhile).</summary>
+    public bool IsSigningInInBrowser => _browserSignIn is not null;
+
     public void SelectTab(string tab) => Tabs.SelectedItem = tab switch
     {
         SessionsTab => SessionsTabItem,
         ServersTab => ServersTabItem,
+        CloudTab => CloudTabItem,
         UpdatesTab => UpdatesTabItem,
         AdvancedTab => AdvancedTabItem,
         _ => GeneralTabItem,
@@ -70,14 +80,18 @@ public partial class SettingsPage : UserControl
     private void Subscribe()
     {
         SettingsService.Changed += OnSettingsChanged;
+        CloudSyncService.StatusChanged += OnCloudStatus;
     }
 
     private void Unsubscribe()
     {
         SettingsService.Changed -= OnSettingsChanged;
+        CloudSyncService.StatusChanged -= OnCloudStatus;
     }
 
     private void OnSettingsChanged(object? sender, AppSettings settings) => Ui.Post(Load);
+
+    private void OnCloudStatus(object? sender, SyncStatus status) => Ui.Post(LoadCloud);
 
     /// <summary>Shows the stored settings (again after every change, also from the tray or the sidebar).</summary>
     private void Load()
@@ -91,7 +105,7 @@ public partial class SettingsPage : UserControl
             {
                 PolicyNote.Show("Von deiner Organisation festgelegt: die Einstellungen sind gesperrt (Richtlinie LockConfiguration). Du kannst sie ansehen, aber nicht ändern.", InfoSeverity.Info);
             }
-            else if (AccessPolicy.AreUpdatesDisabled || AccessPolicy.AreServersDisabled)
+            else if (AccessPolicy.AreUpdatesDisabled || AccessPolicy.AreServersDisabled || AccessPolicy.IsCloudDisabled)
             {
                 PolicyNote.Show("Von deiner Organisation festgelegt: was eine Richtlinie bestimmt, ist hier ausgeschaltet.", InfoSeverity.Info);
             }
@@ -107,6 +121,8 @@ public partial class SettingsPage : UserControl
             ConfirmCloseSwitch.IsChecked = settings.ConfirmCloseSession;
             StatusSwitch.IsChecked = settings.ShowSessionStatus;
             FullBarChoice.SelectedIndex = settings.FullScreenBar == "always" ? 1 : 0;
+            SyncServersSwitch.IsChecked = settings.Cloud.SyncServers;
+            SyncFavoritesSwitch.IsChecked = settings.Cloud.SyncFavorites;
             CheckUpdatesSwitch.IsChecked = settings.CheckForUpdates;
             AutoInstallSwitch.IsChecked = settings.InstallUpdatesAutomatically;
             foreach (var control in new Control[]
@@ -129,11 +145,55 @@ public partial class SettingsPage : UserControl
             CheckUpdatesSwitch.IsEnabled = AutoInstallSwitch.IsEnabled = UpdateService.CanUpdate && !locked;
 
             DataFolderRow.Description = AppPaths.DataDirectory;
+            LoadCloud();
         }
         finally
         {
             _isLoading = false;
         }
+    }
+
+    private void LoadCloud()
+    {
+        var cloud = SettingsService.Get().Cloud;
+        var status = CloudSyncService.Status;
+        CloudLogin.IsVisible = !cloud.IsConnected;
+        CloudConnected.IsVisible = cloud.IsConnected;
+        CloudLogin.IsEnabled = !AccessPolicy.IsCloudDisabled;
+        if (AccessPolicy.IsCloudDisabled)
+        {
+            CloudMessage.Show("Von deiner Organisation festgelegt: der Abgleich mit der ThixCloud ist ausgeschaltet (Richtlinie DisableCloud).", InfoSeverity.Warning);
+        }
+        else if (status.State == CloudState.SignedOut)
+        {
+            CloudMessage.Show(status.Message, InfoSeverity.Warning);
+        }
+
+        if (!cloud.IsConnected)
+        {
+            if (string.IsNullOrEmpty(ServerUrlBox.Text))
+            {
+                ServerUrlBox.Text = cloud.ServerUrl;
+            }
+
+            if (string.IsNullOrEmpty(UserNameBox.Text))
+            {
+                UserNameBox.Text = cloud.UserName;
+            }
+
+            if (string.IsNullOrEmpty(DeviceNameBox.Text))
+            {
+                DeviceNameBox.Text = cloud.DeviceName.Length > 0 ? cloud.DeviceName : AppInfo.MachineName;
+            }
+
+            return;
+        }
+
+        CloudServerText.Text = cloud.ServerUrl;
+        CloudAccountText.Text = cloud.DisplayName.Length > 0 && cloud.DisplayName != cloud.UserName ? $"{cloud.DisplayName} ({cloud.UserName})" : cloud.UserName;
+        CloudDeviceText.Text = cloud.DeviceName;
+        CloudStateText.Text = status.Message;
+        CloudLastSyncText.Text = status.LastSync is { } last ? Formats.When(last) : "–";
     }
 
     private void Apply(Action change)
@@ -186,6 +246,133 @@ public partial class SettingsPage : UserControl
     {
         Directory.CreateDirectory(AppPaths.LogDirectory);
         Ui.OpenExternal(AppPaths.LogDirectory);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------- Cloud
+
+    /// <summary>The first way: MatCloud shows a code, the browser opens, the person confirms it there; ThixDesk waits (Abbrechen ends it).</summary>
+    private async void OnBrowserConnectClick(object? sender, RoutedEventArgs e)
+    {
+        if (_browserSignIn is not null)
+        {
+            return;
+        }
+
+        CloudMessage.Hide();
+        FormErrors.ShowError(this, null, "");
+        _browserSignIn = new CancellationTokenSource();
+        ServerUrlBox.IsEnabled = DeviceNameBox.IsEnabled = BrowserConnectButton.IsEnabled = ShowPasswordSignInButton.IsEnabled = false;
+        try
+        {
+            if (await CloudSyncService.ConnectInBrowserAsync(ServerUrlBox.Text ?? "", DeviceNameBox.Text ?? "", start => Ui.Post(() => ShowBrowserCode(start)),
+                    Ui.OpenExternal, _browserSignIn.Token))
+            {
+                CloudMessage.Show("Verbunden. Deine Server und Favoriten werden jetzt mit der ThixCloud abgeglichen (ohne Anmeldungen und Kennwörter).", InfoSeverity.Success);
+            }
+        }
+        catch (BusinessException exception)
+        {
+            if (!FormErrors.ShowError(this, exception.Field, exception.Message))
+            {
+                CloudMessage.Show(exception.Message, InfoSeverity.Error);
+            }
+        }
+        finally
+        {
+            _browserSignIn.Dispose();
+            _browserSignIn = null;
+            ServerUrlBox.IsEnabled = DeviceNameBox.IsEnabled = BrowserConnectButton.IsEnabled = ShowPasswordSignInButton.IsEnabled = true;
+            ShowSignInWay(password: false);
+            LoadCloud();
+        }
+    }
+
+    /// <summary>The code of a started sign-in in the browser, big, with the hint to confirm it there.</summary>
+    internal void ShowBrowserCode(DeviceLinkStart start)
+    {
+        _browserAddress = start.VerificationUrl;
+        BrowserCodeText.Text = start.Code;
+        BrowserSignIn.IsVisible = PasswordSignIn.IsVisible = false;
+        BrowserCode.IsVisible = true;
+        FocusAfterLayout(CancelLinkButton);
+    }
+
+    /// <summary>The way to sign in: in the browser (first) or with user name and password (second).</summary>
+    internal void ShowSignInWay(bool password)
+    {
+        BrowserCode.IsVisible = false;
+        BrowserSignIn.IsVisible = !password;
+        PasswordSignIn.IsVisible = password;
+    }
+
+    private void OnShowPasswordSignInClick(object? sender, RoutedEventArgs e)
+    {
+        ShowSignInWay(password: true);
+        FocusAfterLayout(string.IsNullOrEmpty(UserNameBox.Text) ? UserNameBox : PasswordBox);
+    }
+
+    private void OnShowBrowserSignInClick(object? sender, RoutedEventArgs e)
+    {
+        ShowSignInWay(password: false);
+        FocusAfterLayout(BrowserConnectButton);
+    }
+
+    /// <summary>A control that has just become visible takes the focus once it is laid out (before that it cannot).</summary>
+    private static void FocusAfterLayout(Control control) =>
+        Dispatcher.UIThread.Post(() => control.Focus(NavigationMethod.Tab), DispatcherPriority.Loaded);
+
+    private void OnOpenLinkClick(object? sender, RoutedEventArgs e)
+    {
+        if (_browserAddress is not null)
+        {
+            Ui.OpenExternal(_browserAddress);
+        }
+    }
+
+    private void OnCancelLinkClick(object? sender, RoutedEventArgs e) => _browserSignIn?.Cancel();
+
+    /// <summary>The second way: user name and password of a local account of MatCloud.</summary>
+    private async void OnConnectClick(object? sender, RoutedEventArgs e)
+    {
+        ConnectButton.IsEnabled = false;
+        CloudMessage.Hide();
+        try
+        {
+            FormErrors.ShowError(this, null, "");
+            await CloudSyncService.ConnectAsync(ServerUrlBox.Text ?? "", UserNameBox.Text ?? "", PasswordBox.Text ?? "", DeviceNameBox.Text ?? "");
+            PasswordBox.Text = "";
+            CloudMessage.Show("Verbunden. Deine Server und Favoriten werden jetzt mit der ThixCloud abgeglichen (ohne Anmeldungen und Kennwörter).", InfoSeverity.Success);
+        }
+        catch (BusinessException exception)
+        {
+            if (!FormErrors.ShowError(this, exception.Field, exception.Message))
+            {
+                CloudMessage.Show(exception.Message, InfoSeverity.Error);
+            }
+        }
+        finally
+        {
+            ConnectButton.IsEnabled = true;
+            LoadCloud();
+        }
+    }
+
+    private void OnSyncNowClick(object? sender, RoutedEventArgs e) => CloudSyncService.Kick();
+
+    private void OnOpenCloudClick(object? sender, RoutedEventArgs e) => Ui.OpenExternal(SettingsService.Get().Cloud.ServerUrl);
+
+    private async void OnDisconnectClick(object? sender, RoutedEventArgs e)
+    {
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Von der Cloud abmelden?",
+                "Dieser Computer wird aus deinem Cloud-Konto entfernt und gleicht nicht mehr ab. Die Server und Favoriten auf diesem Computer bleiben erhalten.",
+                "Abmelden", isDestructive: true))
+        {
+            return;
+        }
+
+        await CloudSyncService.DisconnectAsync();
+        CloudMessage.Show("Abgemeldet.", InfoSeverity.Info);
+        LoadCloud();
     }
 
     // ---------------------------------------------------------------------------------------------------------------- Updates

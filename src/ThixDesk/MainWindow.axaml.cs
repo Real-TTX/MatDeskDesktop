@@ -113,6 +113,7 @@ public partial class MainWindow : MatWindow
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         UpdateCoordinator.Checked += (_, _) => Ui.Post(ApplySidebar);
         SettingsService.Changed += (_, _) => Ui.Post(RefreshServerStatus);
+        CloudSyncService.StatusChanged += (_, _) => Ui.Post(RefreshCloudStatus);
         ApplySidebar();
     }
 
@@ -128,6 +129,8 @@ public partial class MainWindow : MatWindow
 
     public TextBlock ServerText { get; private set; } = null!;
 
+    public TextBlock CloudText { get; private set; } = null!;
+
     public StartPage StartPage => _start;
 
     public SettingsPage SettingsPage => _settings.Value;
@@ -139,6 +142,10 @@ public partial class MainWindow : MatWindow
     private Button ServerStatus { get; set; } = null!;
 
     private Ellipse ServerDot { get; set; } = null!;
+
+    private Button CloudStatus { get; set; } = null!;
+
+    private Ellipse CloudDot { get; set; } = null!;
 
     public void ToggleSidebar() => Sidebar.IsFolded = !Sidebar.IsFolded;
 
@@ -466,7 +473,7 @@ public partial class MainWindow : MatWindow
         ToolTip.SetTip(SessionStatus, string.Join("\n", open.Select(view => $"{view.Target.Title} – {view.StateText}")));
     }
 
-    /// <summary>The state of the default server at the foot of the menu (above the version); a click opens its settings.</summary>
+    /// <summary>The state of the default server and of ThixCloud at the foot of the menu (above the version); a click opens their settings.</summary>
     private void AddToMenuFoot()
     {
         ServerDot = new Ellipse { Width = 8, Height = 8, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -2, -1) };
@@ -483,16 +490,32 @@ public partial class MainWindow : MatWindow
             },
         }.Themed("MatButton.Ghost");
         ServerStatus.Click += (_, _) => ShowSettings(SettingsPage.ServersTab);
-        Sidebar.Foot = new StackPanel { Spacing = 10, Margin = new Thickness(0, 12, 0, 10), Children = { ServerStatus } };
+        CloudDot = new Ellipse { Width = 8, Height = 8, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -2, -1) };
+        CloudText = new TextBlock { FontSize = MatTokens.Type.FsSm, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 170 };
+        CloudStatus = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(8, 0),
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 9,
+                Children = { new Panel { Children = { new MatIcon { Icon = "cloud", Size = 18 }, CloudDot } }, CloudText },
+            },
+        }.Themed("MatButton.Ghost");
+        CloudStatus.Click += (_, _) => ShowSettings(SettingsPage.CloudTab);
+        Sidebar.Foot = new StackPanel { Spacing = 4, Margin = new Thickness(0, 12, 0, 10), Children = { ServerStatus, CloudStatus } };
     }
 
     private void ApplySidebar()
     {
         var folded = IsSidebarCollapsed;
-        ServerText.IsVisible = !folded;
+        ServerText.IsVisible = CloudText.IsVisible = !folded;
+        CloudStatus.HorizontalContentAlignment = folded ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         ServerStatus.HorizontalContentAlignment = folded ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         Sidebar.UpdateVersion = UpdateService.LastResult is { IsUpdateAvailable: true, Manifest: { } manifest } ? manifest.Version : null;
         RefreshServerStatus();
+        RefreshCloudStatus();
     }
 
     private void RefreshServerStatus()
@@ -512,5 +535,29 @@ public partial class MainWindow : MatWindow
 
         ToolTip.SetTip(ServerStatus, IsSidebarCollapsed ? ServerText.Text : "Server: Einstellungen › Server");
         AutomationProperties.SetName(ServerStatus, ServerText.Text);
+    }
+
+    private void RefreshCloudStatus()
+    {
+        var cloud = SettingsService.Get().Cloud;
+        var status = CloudSyncService.Status;
+        (CloudText.Text, var dot) = status.State switch
+        {
+            CloudState.Online => ($"Abgeglichen · {cloud.UserName}", "Mat.Success"),
+            CloudState.Syncing => ("Gleiche ab …", "Mat.Accent"),
+            CloudState.Connecting => ("Verbinde …", "Mat.Accent"),
+            CloudState.Offline => ("ThixCloud nicht erreichbar", "Mat.Warning"),
+            CloudState.SignedOut => ("Abgemeldet – neu anmelden", "Mat.Danger"),
+            _ => cloud.IsConnected ? ("ThixCloud verbunden", "Mat.Success") : ("Mit ThixCloud verbinden", (string?)null),
+        };
+        CloudDot.IsVisible = dot is not null;
+        if (dot is not null)
+        {
+            CloudDot.Use(Shape.FillProperty, dot);
+        }
+
+        var tip = status.LastSync is { } last ? $"{status.Message} (zuletzt {last.ToLocalTime():HH:mm:ss})" : status.Message;
+        ToolTip.SetTip(CloudStatus, IsSidebarCollapsed ? $"{CloudText.Text}\n{tip}" : tip);
+        AutomationProperties.SetName(CloudStatus, CloudText.Text);
     }
 }

@@ -1,3 +1,4 @@
+using MatCloud.Contract;
 using ThixDesk.Core.Business;
 using ThixDesk.Core.Infrastructure;
 
@@ -21,12 +22,18 @@ internal sealed class TestData : IDisposable
         AccessPolicy.UsePolicyReaderForTests(_ => false);
         DeskServers.HandlerForTests = null;
         ServerSocket.ConnectForTests = null;
+        CloudHandoff.Folder = Path.Combine(Folder, "handoff"); // never the sign-in a real ThixLauncher left
+        CloudClient.HandlerForTests = null;
+        CloudSyncService.ResetForTests();
     }
 
     public string Folder { get; }
 
     public void Dispose()
     {
+        CloudSyncService.Stop();
+        CloudClient.HandlerForTests = null;
+        CloudHandoff.Folder = CloudHandoff.DefaultFolder();
         DeskServers.HandlerForTests = null;
         ServerSocket.ConnectForTests = null;
         AccessPolicy.UsePolicyReaderForTests(null);

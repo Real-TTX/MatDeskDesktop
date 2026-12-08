@@ -76,7 +76,7 @@ internal static class ThixDeskSetup
         {
             MatSetupMode.Uninstall =>
             [
-                MatSetupStep.Uninstall("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Auf deinen Servern ändert sich nichts."),
+                MatSetupStep.Uninstall("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Auf deinen Servern und in der ThixCloud ändert sich nichts."),
             ],
             MatSetupMode.Update =>
             [
@@ -104,7 +104,7 @@ internal static class ThixDeskSetup
             InstalledVersion = installedVersion ?? "eine ältere Version",
             Finish = finish,
             DeleteDataText = "Auch meine Einstellungen und Server löschen",
-            DeleteDataDescription = "Einstellungen und die eingetragenen Server mit ihren Anmeldungen auf diesem Computer. Ohne Haken bleiben sie für eine spätere Installation erhalten. Auf den Servern selbst ändert sich nichts.",
+            DeleteDataDescription = "Einstellungen und die eingetragenen Server mit ihren Anmeldungen auf diesem Computer. Ohne Haken bleiben sie für eine spätere Installation erhalten. Auf den Servern und in der ThixCloud selbst ändert sich nichts.",
         });
         return window;
     }

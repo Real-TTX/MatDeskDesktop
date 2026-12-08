@@ -1,3 +1,4 @@
+using System.Net.NetworkInformation;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -17,7 +18,7 @@ namespace ThixDesk;
 ///  - The look is MatDesktop's theme with ThixDesk's accent (DESK-02).
 ///  - One instance per user and data folder (MatSingleInstance, DESK-05): a second start opens the window of the first one.
 ///  - "--autostart" (sign-in) and "--tray" (after an update) start hidden in the tray / menu bar.
-///  - The end closes the open sessions.
+///  - The cloud sync (ThixCloud: servers and favourites) starts with the app; the end stops it and closes the open sessions.
 /// </summary>
 public partial class App : Application
 {
@@ -106,6 +107,9 @@ public partial class App : Application
         _mainWindow = new MainWindow();
         _trayIcon = new TrayIcon(this);
 
+        CloudSyncService.Start();
+        _ = ConnectFromLauncherAsync();
+
         var startHidden = args.Contains(TrayArgument) || args.Contains(AutostartService.StartupArgument);
         if (!startHidden)
         {
@@ -137,6 +141,33 @@ public partial class App : Application
         };
         UpdateCoordinator.Start();
 
+        // After sleep, a network change or a new Wi-Fi the cloud is asked at once.
+        NetworkChange.NetworkAvailabilityChanged += (_, availability) =>
+        {
+            if (availability.IsAvailable)
+            {
+                CloudSyncService.Kick();
+            }
+        };
+        NetworkChange.NetworkAddressChanged += (_, _) => CloudSyncService.Kick();
+
+        CloudSyncService.StatusChanged += (_, status) =>
+        {
+            if (status.State == CloudState.SignedOut)
+            {
+                Ui.Post(() => _trayIcon?.ShowNotification("ThixCloud", status.Message, isWarning: true));
+            }
+        };
+    }
+
+    /// <summary>Installed by ThixLauncher: its sign-in at MatCloud goes along (in the background; a cloud that does not answer changes nothing).</summary>
+    private async Task ConnectFromLauncherAsync()
+    {
+        if (await Task.Run(() => CloudSyncService.ConnectFromLauncherAsync()) is { } account)
+        {
+            Ui.Post(() => _trayIcon?.ShowNotification("Mit der ThixCloud verbunden",
+                $"ThixDesk gleicht deine Server und Favoriten jetzt mit der ThixCloud ab (Konto {account}, angemeldet von ThixLauncher)."));
+        }
     }
 
     /// <summary>Opens the main window (tray, second start, Dock) and optionally navigates.</summary>
@@ -181,6 +212,7 @@ public partial class App : Application
             }
         }
 
+        Step("cloud sync", CloudSyncService.Stop);
         Step("sessions", Sessions.SessionHub.CloseAll);
         Step("tray icon", () => _trayIcon?.Dispose());
         if (_mainWindow is not null)

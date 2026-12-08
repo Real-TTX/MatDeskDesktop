@@ -4,13 +4,13 @@
              xmlns:controls="using:ThixDesk.Controls"
              xmlns:pages="using:ThixDesk.Pages"
              x:Class="ThixDesk.Pages.SettingsPage">
-  <!-- Settings in tabs: Allgemein | Sitzungen | Server | Updates | Erweitert. A switch applies at once (like macOS). -->
+  <!-- Settings in tabs: Allgemein | Sitzungen | Server | ThixCloud | Updates | Erweitert. A switch applies at once (like macOS). -->
   <Border Background="{DynamicResource Mat.Surface}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="36,28,36,28" MaxWidth="880" HorizontalAlignment="Left">
         <TextBlock Text="Einstellungen" Theme="{StaticResource MatText.PageTitle}" />
         <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,4,0,0"
-                   Text="Die Einstellungen dieses Computers: Erscheinungsbild, Sitzungen, die Server, über die du verbindest, und Updates." />
+                   Text="Die Einstellungen dieses Computers: Erscheinungsbild, Sitzungen, die Server, über die du verbindest, die ThixCloud und Updates. Server und Favoriten gleicht die ThixCloud ab, diese Einstellungen nicht." />
         <controls:InfoBar x:Name="PolicyNote" Margin="0,14,0,0" />
         <controls:InfoBar x:Name="PageMessage" Margin="0,14,0,0" />
 
@@ -65,6 +65,121 @@
             </StackPanel>
           </TabItem>
 
+          <!-- ===== Cloud ===== -->
+          <TabItem x:Name="CloudTabItem" Header="ThixCloud">
+            <StackPanel>
+              <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,0,0,16"
+                         Text="Mit der ThixCloud kennen alle deine Computer dieselben Server und Favoriten – du meldest dich nur noch beim Server an. Anmeldungen bei den Servern, Kennwörter und Einstellungen bleiben auf jedem Computer." />
+              <controls:InfoBar x:Name="CloudMessage" />
+
+              <!-- Not connected: sign in, in the browser (every account, also MatIdentity) or with user name and password -->
+              <StackPanel x:Name="CloudLogin" MaxWidth="520" HorizontalAlignment="Left">
+                <mat:MatFormField Label="Adresse der Cloud" controls:FormErrors.Field="ServerUrl" Hint="Die Adresse deiner ThixCloud, z. B. https://cloud.example.com">
+                  <TextBox x:Name="ServerUrlBox" Watermark="https://" />
+                </mat:MatFormField>
+                <mat:MatFormField Label="Name dieses Geräts" controls:FormErrors.Field="DeviceName" Hint="So erscheint dieser Computer in der ThixCloud unter „Geräte“.">
+                  <TextBox x:Name="DeviceNameBox" />
+                </mat:MatFormField>
+
+                <!-- The first way: in the browser -->
+                <StackPanel x:Name="BrowserSignIn" Margin="0,6,0,0">
+                  <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,0,0,12"
+                             Text="Die Anmeldung öffnet sich im Browser: Melde dich dort an – mit deinem Konto der ThixCloud oder über MatIdentity – und bestätige den Code, den ThixDesk dir zeigt." />
+                  <controls:ActionBar>
+                    <Button x:Name="BrowserConnectButton" Theme="{StaticResource MatButton.Primary}" Click="OnBrowserConnectClick">
+                      <controls:IconLabel Icon="globe" Text="Im Browser anmelden" />
+                    </Button>
+                    <Button x:Name="ShowPasswordSignInButton" Click="OnShowPasswordSignInClick">
+                      <controls:IconLabel Icon="key" Text="Mit Benutzername und Passwort" />
+                    </Button>
+                  </controls:ActionBar>
+                </StackPanel>
+
+                <!-- Waiting for the browser: the code to compare -->
+                <Border x:Name="BrowserCode" Theme="{StaticResource MatCard}" IsVisible="False" Margin="0,6,0,0">
+                  <StackPanel Spacing="10">
+                    <TextBlock Text="Dein Code" Theme="{StaticResource MatText.Muted}" />
+                    <SelectableTextBlock x:Name="BrowserCodeText" FontFamily="{DynamicResource Mat.Mono}" FontSize="{DynamicResource Mat.FontSize3xl}"
+                                         FontWeight="SemiBold" LetterSpacing="3" Foreground="{DynamicResource Mat.AccentText}" AutomationProperties.Name="Code" />
+                    <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="Bestätige den Code im Browser." />
+                    <TextBlock x:Name="BrowserCodeHint" Theme="{StaticResource MatText.Muted}"
+                               Text="Melde dich auf der Seite der ThixCloud an und prüfe, dass dort derselbe Code steht. ThixDesk verbindet sich, sobald du bestätigt hast." />
+                    <controls:ActionBar Margin="0,4,0,0">
+                      <Button x:Name="OpenLinkButton" Click="OnOpenLinkClick">
+                        <controls:IconLabel Icon="external" Text="Seite erneut öffnen" />
+                      </Button>
+                      <Button x:Name="CancelLinkButton" Click="OnCancelLinkClick">
+                        <controls:IconLabel Icon="x" Text="Abbrechen" />
+                      </Button>
+                    </controls:ActionBar>
+                  </StackPanel>
+                </Border>
+
+                <!-- The second way: user name and password of a local account -->
+                <StackPanel x:Name="PasswordSignIn" IsVisible="False" Margin="0,6,0,0">
+                  <mat:MatFormField Label="Benutzername" controls:FormErrors.Field="UserName">
+                    <TextBox x:Name="UserNameBox" />
+                  </mat:MatFormField>
+                  <mat:MatFormField Label="Passwort" controls:FormErrors.Field="Password" Hint="Wird nur für die Anmeldung gebraucht und nicht gespeichert.">
+                    <TextBox x:Name="PasswordBox" PasswordChar="●" />
+                  </mat:MatFormField>
+                  <controls:ActionBar Margin="0,6,0,0">
+                    <Button x:Name="ConnectButton" Theme="{StaticResource MatButton.Primary}" Click="OnConnectClick">
+                      <controls:IconLabel Icon="login" Text="Anmelden" />
+                    </Button>
+                    <Button x:Name="ShowBrowserSignInButton" Click="OnShowBrowserSignInClick">
+                      <controls:IconLabel Icon="globe" Text="Im Browser anmelden" />
+                    </Button>
+                  </controls:ActionBar>
+                </StackPanel>
+              </StackPanel>
+
+              <!-- Connected: state and actions -->
+              <StackPanel x:Name="CloudConnected" IsVisible="False" Spacing="16">
+                <Border Theme="{StaticResource MatCard}" MaxWidth="560" HorizontalAlignment="Left">
+                  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                    <TextBlock Text="Cloud" Theme="{StaticResource MatText.Muted}" Margin="0,4,24,4" />
+                    <SelectableTextBlock Grid.Column="1" x:Name="CloudServerText" Margin="0,4" />
+                    <TextBlock Grid.Row="1" Text="Konto" Theme="{StaticResource MatText.Muted}" Margin="0,4,24,4" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="CloudAccountText" Margin="0,4" />
+                    <TextBlock Grid.Row="2" Text="Dieses Gerät" Theme="{StaticResource MatText.Muted}" Margin="0,4,24,4" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" x:Name="CloudDeviceText" Margin="0,4" />
+                    <TextBlock Grid.Row="3" Text="Status" Theme="{StaticResource MatText.Muted}" Margin="0,4,24,4" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" x:Name="CloudStateText" Margin="0,4" TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="4" Text="Zuletzt" Theme="{StaticResource MatText.Muted}" Margin="0,4,24,4" />
+                    <TextBlock Grid.Row="4" Grid.Column="1" x:Name="CloudLastSyncText" Margin="0,4" />
+                  </Grid>
+                </Border>
+                <controls:ActionBar>
+                  <Button Theme="{StaticResource MatButton.Primary}" Click="OnSyncNowClick">
+                    <controls:IconLabel Icon="refresh" Text="Jetzt abgleichen" />
+                  </Button>
+                  <Button Click="OnOpenCloudClick">
+                    <controls:IconLabel Icon="external" Text="Im Browser öffnen" />
+                  </Button>
+                  <Button x:Name="DisconnectButton" Theme="{StaticResource MatButton.Danger}" controls:ActionBar.Separated="True" Click="OnDisconnectClick">
+                    <controls:IconLabel Icon="logout" Text="Abmelden" />
+                  </Button>
+                </controls:ActionBar>
+              </StackPanel>
+
+              <!-- What goes through the cloud (also before signing in: the choice counts from the first sync on) -->
+              <StackPanel Margin="0,28,0,0" MaxWidth="760" HorizontalAlignment="Left">
+                <TextBlock Text="Was abgeglichen wird" Theme="{StaticResource MatText.SectionTitle}" Margin="0,0,0,6" />
+                <mat:MatSettingRow Title="Server"
+                                   Description="Name, Adresse und Art jedes Servers (Matgate, MatDesk, MatRemote) – nie die Anmeldung. Aus: die Server bleiben auf diesem Computer.">
+                  <ToggleSwitch x:Name="SyncServersSwitch" OnContent="" OffContent="" AutomationProperties.Name="Server abgleichen" />
+                </mat:MatSettingRow>
+                <mat:MatSettingRow Title="Favoriten" BorderThickness="0"
+                                   Description="Name und Desk-ID der Computer, die du oft steuerst – nie ein Kennwort. Aus: die Favoriten bleiben auf diesem Computer.">
+                  <ToggleSwitch x:Name="SyncFavoritesSwitch" OnContent="" OffContent="" AutomationProperties.Name="Favoriten abgleichen" />
+                </mat:MatSettingRow>
+                <TextBlock Theme="{StaticResource MatText.Muted}" TextWrapping="Wrap" Margin="0,10,0,0" x:Name="SyncNeverText"
+                           Text="Nie abgeglichen: die Anmeldung bei einem Server (Gerätekennung und Schlüssel), Kennwörter von Sitzungen und die Einstellungen dieses Computers. Ausschalten löscht nichts – weder hier noch in der Cloud; wieder einschalten gleicht alles nach." />
+              </StackPanel>
+            </StackPanel>
+          </TabItem>
+
           <!-- ===== Updates ===== -->
           <TabItem x:Name="UpdatesTabItem" Header="Updates">
             <StackPanel>
@@ -116,13 +231,13 @@
                 </Button>
               </mat:MatSettingRow>
               <mat:MatSettingRow Title="Einstellungen zurücksetzen" BorderThickness="0"
-                                 Description="Alle Einstellungen dieses Computers auf den Anfang – die Server und ihre Anmeldungen bleiben.">
+                                 Description="Alle Einstellungen dieses Computers auf den Anfang – Server, Favoriten, ThixCloud und die Anmeldungen bleiben.">
                 <Button x:Name="ResetButton" Theme="{StaticResource MatButton.Danger}" Click="OnResetClick">
                   <controls:IconLabel Icon="restore" Text="Zurücksetzen" />
                 </Button>
               </mat:MatSettingRow>
               <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,16,0,0"
-                         Text="Administratoren können ThixDesk per Richtlinie einschränken (LockConfiguration, DisableUpdates, DisableServers) – unter Windows in HKLM\SOFTWARE\Policies\ThixDesk, unter macOS per Konfigurationsprofil info.schmoldt.thixdesk." />
+                         Text="Administratoren können ThixDesk per Richtlinie einschränken (LockConfiguration, DisableCloud, DisableUpdates, DisableServers) – unter Windows in HKLM\SOFTWARE\Policies\ThixDesk, unter macOS per Konfigurationsprofil info.schmoldt.thixdesk." />
             </StackPanel>
           </TabItem>
         </TabControl>

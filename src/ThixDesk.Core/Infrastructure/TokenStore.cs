@@ -10,6 +10,9 @@ internal enum SecretKind
 {
     /// <summary>The device token of a desk server (Matgate, MatDesk, MatRemote).</summary>
     Server,
+
+    /// <summary>The device token of ThixCloud.</summary>
+    Cloud,
 }
 
 /// <summary>

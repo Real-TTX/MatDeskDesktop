@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia.Threading;
+using MatCloud.Contract;
 using Mat.Remote.Contracts.Desk;
 using ThixDesk.Core.Business;
 using ThixDesk.Core.Infrastructure;
@@ -87,6 +88,16 @@ internal static class SelfTest
             var sessions = await DeskClient.SessionsAsync(SampleData.OfficeServerId);
             Ensure(sessions.Count == 3, "sessions not read");
             return $"{sessions.Count} waiting sessions";
+        });
+
+        await Check("MatCloud contract (JSON) and the sync items", () =>
+        {
+            var item = new SyncItemDto { Collection = SyncCollections.Favorites, Key = Guid.NewGuid().ToString("D"), Data = "{}", UpdatedAt = DateTimeOffset.UtcNow };
+            var json = JsonSerializer.Serialize(new SyncChangeSet([item], 3, false), CloudContract.Json);
+            var back = JsonSerializer.Deserialize<SyncChangeSet>(json, CloudContract.Json);
+            Ensure(back is { Latest: 3 } && back.Items.Count == 1 && back.Items[0].Key == item.Key, "the sync items did not survive JSON");
+            Ensure(CloudApps.Find(CloudApps.Desk)?.Name == "ThixDesk", "app id missing in the contract");
+            return Task.FromResult($"{SyncLedger.Pending(100).Count} changes for the cloud");
         });
 
         await Check("install options (installer.json, arguments)", () =>
