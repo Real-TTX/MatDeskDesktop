@@ -37,6 +37,12 @@ internal sealed class FakeDeskHostServer : IAsyncDisposable
 
     public List<QuickRequest> Registrations { get; } = [];
 
+    /// <summary>The next registrations are refused with 409 id_in_use (another program of this PC holds the ID); counts down.</summary>
+    public int IdInUseFor { get; set; }
+
+    /// <summary>The answer says the ID is this PC's fixed one (the host sent a key and the server keeps it).</summary>
+    public bool PcId { get; set; }
+
     public static async Task<FakeDeskHostServer> StartAsync()
     {
         var builder = WebApplication.CreateBuilder();
@@ -50,9 +56,15 @@ internal sealed class FakeDeskHostServer : IAsyncDisposable
         {
             var request = await context.Request.ReadFromJsonAsync<QuickRequest>(DeskApi.Json);
             self!.Registrations.Add(request!);
+            if (self.IdInUseFor > 0)
+            {
+                self.IdInUseFor--;
+                return Results.Json(new { error = QuickErrors.IdInUse }, statusCode: StatusCodes.Status409Conflict);
+            }
+
             return self.Refuse is { } word
                 ? Results.Json(new { error = word }, statusCode: StatusCodes.Status403Forbidden)
-                : Results.Json(new QuickResponse("123456789", "mdq_fake", 120), DeskApi.Json);
+                : Results.Json(new QuickResponse("123456789", "mdq_fake", 120) { PcId = self.PcId && request!.PcKey is not null, KeptDays = self.PcId ? 90 : null }, DeskApi.Json);
         });
         app.Map(DeskApi.AttachPath, async (HttpContext context) =>
         {
@@ -86,8 +98,19 @@ internal sealed class FakeDeskHostServer : IAsyncDisposable
         await AgentWire.SendAsync(socket, new AgentFrame { Kind = "evt", Op = op, Data = data }, CancellationToken.None);
     }
 
-    public Task HelloAsync(string session, string viewer = "Max Mustermann", string server = "Support Schmoldt IT", bool inviteOwner = false) =>
-        SendAsync(DeskOps.Hello, new JsonObject { ["session"] = session, ["viewer"] = viewer, ["server"] = server, ["inviteOwner"] = inviteOwner });
+    public Task HelloAsync(string session, string viewer = "Max Mustermann", string server = "Support Schmoldt IT", bool inviteOwner = false, string? mode = null)
+    {
+        var hello = new JsonObject { ["session"] = session, ["viewer"] = viewer, ["server"] = server, ["inviteOwner"] = inviteOwner };
+        if (mode is not null)
+        {
+            hello["mode"] = mode;
+        }
+
+        return SendAsync(DeskOps.Hello, hello);
+    }
+
+    /// <summary>The viewer, who only watches, asks to steer now.</summary>
+    public Task RequestControlAsync(string session) => SendAsync(DeskOps.RequestControl, new JsonObject { ["session"] = session });
 
     public Task PasswordAsync(string session, string password) =>
         SendAsync(DeskOps.Password, new JsonObject { ["session"] = session, ["password"] = password });

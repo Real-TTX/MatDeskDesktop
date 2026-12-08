@@ -45,6 +45,15 @@ internal sealed class FakeShareServer : IAsyncDisposable
     /// <summary>The invitations the server knows; one registered with is refused as "invite_unknown" when it is not in here.</summary>
     public HashSet<string> KnownInvites { get; } = [];
 
+    /// <summary>The next registrations are refused with 409 id_in_use (another program of this PC holds the ID); counts down.</summary>
+    public int IdInUseFor { get; set; }
+
+    /// <summary>The answer says the ID is this PC's fixed one (the host sent a key).</summary>
+    public bool PcId { get; set; }
+
+    /// <summary>The devices of the signed-in user (GET /app/api/desk/devices): the installed agent of this PC among them.</summary>
+    public List<DeviceEntry> Devices { get; } = [];
+
     public static async Task<FakeShareServer> StartAsync()
     {
         var builder = WebApplication.CreateBuilder();
@@ -67,10 +76,17 @@ internal sealed class FakeShareServer : IAsyncDisposable
             self.KnownInvites.Add(code);
             return Results.Json(new InviteResponse(code, request!.Note, DateTimeOffset.UtcNow.AddDays(7), new Dictionary<string, string>()), DeskApi.Json);
         });
+        app.MapGet(DeskApi.DevicesPath, (HttpContext context) => context.Request.Headers.Authorization != "Bearer " + UserToken ? Results.Unauthorized() : Results.Json(self!.Devices, DeskApi.Json));
         app.MapPost(DeskApi.QuickPath, async (HttpContext context) =>
         {
             var request = await context.Request.ReadFromJsonAsync<QuickRequest>(DeskApi.Json);
             self!.Registrations.Add(request!);
+            if (self.IdInUseFor > 0)
+            {
+                self.IdInUseFor--;
+                return Results.Json(new { error = QuickErrors.IdInUse }, statusCode: StatusCodes.Status409Conflict);
+            }
+
             if (self.Mode == DeskApi.QuickOff)
             {
                 return Results.Json(new { error = "quickdesk_off" }, statusCode: StatusCodes.Status403Forbidden);
@@ -83,7 +99,7 @@ internal sealed class FakeShareServer : IAsyncDisposable
 
             return self.Mode == DeskApi.QuickInvite && request!.Invite is null
                 ? Results.Json(new { error = "invite_required" }, statusCode: StatusCodes.Status403Forbidden)
-                : Results.Json(new QuickResponse("123456789", HostToken, 120), DeskApi.Json);
+                : Results.Json(new QuickResponse("123456789", HostToken, 120) { PcId = self.PcId && request!.PcKey is not null, KeptDays = self.PcId ? 90 : null }, DeskApi.Json);
         });
         app.Map(DeskApi.AttachPath, async (HttpContext context) =>
         {
@@ -123,8 +139,19 @@ internal sealed class FakeShareServer : IAsyncDisposable
         await AgentWire.SendAsync(socket, new AgentFrame { Kind = "evt", Op = op, Data = data }, CancellationToken.None);
     }
 
-    public Task HelloAsync(string session, string viewer = "Max Mustermann", string server = "Büro", bool inviteOwner = false) =>
-        SendAsync(DeskOps.Hello, new JsonObject { ["session"] = session, ["viewer"] = viewer, ["server"] = server, ["inviteOwner"] = inviteOwner });
+    public Task HelloAsync(string session, string viewer = "Max Mustermann", string server = "Büro", bool inviteOwner = false, string? mode = null)
+    {
+        var hello = new JsonObject { ["session"] = session, ["viewer"] = viewer, ["server"] = server, ["inviteOwner"] = inviteOwner };
+        if (mode is not null)
+        {
+            hello["mode"] = mode;
+        }
+
+        return SendAsync(DeskOps.Hello, hello);
+    }
+
+    /// <summary>The viewer, who only watches, asks to steer now.</summary>
+    public Task RequestControlAsync(string session) => SendAsync(DeskOps.RequestControl, new JsonObject { ["session"] = session });
 
     public Task PasswordAsync(string session, string password) =>
         SendAsync(DeskOps.Password, new JsonObject { ["session"] = session, ["password"] = password });

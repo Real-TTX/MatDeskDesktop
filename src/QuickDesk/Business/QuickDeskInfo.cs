@@ -77,6 +77,8 @@ public static class QuickDeskInfo
             "unreachable" => "Der Server ist nicht erreichbar. QuickDesk versucht es weiter – prüfen Sie Ihre Internetverbindung.",
             "too_many_requests" => "Der Server ist gerade beschäftigt. QuickDesk versucht es gleich noch einmal.",
             "too_many_hosts" => "Der Server hat im Moment keinen Platz. QuickDesk versucht es gleich noch einmal.",
+            QuickErrors.IdInUse => "Dieser Computer ist bereits mit diesem Server verbunden – ein anderes Programm (zum Beispiel ThixDesk oder ein zweites QuickDesk) oder eine alte Verbindung, die der Server noch nicht bemerkt hat. QuickDesk versucht es weiter.",
+            QuickErrors.BadPcKey => "Der Server hat den Schlüssel dieses Computers nicht angenommen. QuickDesk versucht es weiter.",
             _ => "Der Server hat QuickDesk abgewiesen (" + problem + ").",
         };
     }

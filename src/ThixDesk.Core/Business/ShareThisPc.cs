@@ -28,6 +28,12 @@ public enum SharePhase
 
     /// <summary>The server will not have this computer (<see cref="ShareState.Problem"/> says why).</summary>
     Failed,
+
+    /// <summary>
+    /// The installed agent of "Unbeaufsichtigter Zugriff" is connected with this computer's ID: no second host is registered (it would have the same ID), the page shows the agent's ID and
+    /// state. When the agent goes away, the host takes over.
+    /// </summary>
+    Agent,
 }
 
 /// <summary>What the page shows of the share. <see cref="Viewer"/> is who asks or watches (cleaned by the host), <see cref="Password"/> is empty while off.</summary>
@@ -37,6 +43,30 @@ public sealed record ShareState(SharePhase Phase, Guid? ServerId, string ServerN
 
     /// <summary>What the one who watches may do besides looking and steering (the page and the red bar show the switches).</summary>
     public ShareAllowance Allowed { get; init; } = ShareAllowance.All;
+
+    /// <summary>The mode of the one who watches: "view" (looks only) or "control" (steers); null when nobody is let in.</summary>
+    public string? ViewerMode { get; init; }
+
+    /// <summary>What is asked of the person right now: "view" or "control" (the first question of a session), or "control" again as the request of a watcher to steer (<see cref="AskedKind"/>); null when nothing is asked.</summary>
+    public string? AskedMode { get; init; }
+
+    /// <summary>The question on the screen is the first one of a session (<see cref="DeskRequestKind.Access"/>) or the request of a watcher to steer now (<see cref="DeskRequestKind.ControlRequest"/>).</summary>
+    public DeskRequestKind? AskedKind { get; init; }
+
+    /// <summary>The watcher asked to steer and the question is open.</summary>
+    public bool ControlRequested { get; init; }
+
+    /// <summary>The ID is this PC's fixed one (the server gave it by the key of this PC and keeps it) - the same at every start.</summary>
+    public bool IdIsFixed { get; init; }
+
+    /// <summary>How many days without use the server keeps the fixed ID (90).</summary>
+    public int? IdKeptDays { get; init; }
+
+    /// <summary>"View": somebody is let in and only watches; the person can let them steer again only by a request, and can take the control back with <see cref="ShareThisPc.RevokeControlAsync"/>.</summary>
+    public bool IsViewing => ViewerMode == DeskModes.View;
+
+    /// <summary>Somebody is let in and may steer (<see cref="ShareThisPc.RevokeControlAsync"/> takes it back).</summary>
+    public bool IsSteered => Phase == SharePhase.Watching && ViewerMode != DeskModes.View;
 
     /// <summary>"123 456 789".</summary>
     public string FormattedId => DeskId is null ? "" : DeskApi.FormatId(DeskId);
@@ -89,6 +119,25 @@ public static class ShareThisPc
 
             return running?.State() ?? waiting ?? ShareState.Off with { Allowed = Allowed };
         }
+    }
+
+    /// <summary>
+    /// The pictures of the documentation (the snapshot command) show the share in a state of the sample - ID, password, who is let in - without a server and a host behind it; null takes it away again. Does nothing
+    /// while a real host runs.
+    /// </summary>
+    public static void UseSampleState(ShareState? state)
+    {
+        lock (Gate)
+        {
+            if (_running is not null)
+            {
+                return;
+            }
+
+            _waiting = state;
+        }
+
+        Changed?.Invoke();
     }
 
     /// <summary>One use of the clipboard, the sound or a file, with the time and who watched: the page lists the last few (nothing happens unnoticed).</summary>
@@ -151,9 +200,26 @@ public static class ShareThisPc
         AccessPolicy.EnsureSharingAllowed();
         AccessPolicy.EnsureConfigurationEditable();
         var account = DeskServers.Require(serverId);
-        var running = await PrepareAsync(account, cancellationToken);
+        lock (Gate)
+        {
+            if (_waiting is { Phase: SharePhase.Agent })
+            {
+                throw new BusinessException("Dieser PC ist schon freigegeben (über den unbeaufsichtigten Zugriff).");
+            }
+        }
+
+        // The installed agent of this PC is connected with the PC's ID: it is shown instead of a second host (which the server would turn away with 409).
+        var agent = await AgentHoldingTheIdAsync(account, cancellationToken);
+        var running = agent is null ? await PrepareAsync(account, cancellationToken) : null;
         SettingsService.UpdateShare(settings => settings with { ShareThisPc = true, ShareServerId = serverId });
-        Begin(running);
+        if (running is not null)
+        {
+            Begin(running);
+        }
+        else
+        {
+            WatchAgent(account, agent!);
+        }
     }
 
     /// <summary>
@@ -186,6 +252,12 @@ public static class ShareThisPc
 
             try
             {
+                if (await AgentHoldingTheIdAsync(account, cancellationToken) is { } agent)
+                {
+                    WatchAgent(account, agent);
+                    return;
+                }
+
                 Begin(await PrepareAsync(account, cancellationToken));
             }
             catch (BusinessException exception)
@@ -227,6 +299,12 @@ public static class ShareThisPc
                     var current = DeskServers.Find(account.Id);
                     if (current is null || !SettingsService.Get().ShareThisPc)
                     {
+                        return;
+                    }
+
+                    if (await AgentHoldingTheIdAsync(current, retry.Token) is { } agent)
+                    {
+                        WatchAgent(current, agent);
                         return;
                     }
 
@@ -303,6 +381,140 @@ public static class ShareThisPc
             Log.Info($"Share this PC: the session of {running.LastViewer ?? "?"} was ended at this computer.");
             await running.Host.EndSessionAsync();
         }
+    }
+
+    /// <summary>
+    /// The person takes the control back ("Nur noch ansehen lassen"): the one who watches sees on, can no longer steer, and the session stays. They may ask again - the person decides every time.
+    /// False when nobody is let in or the session does not steer.
+    /// </summary>
+    public static async Task<bool> RevokeControlAsync()
+    {
+        Running? running;
+        lock (Gate)
+        {
+            running = _running;
+        }
+
+        if (running is null || !await running.Host.RevokeControlAsync())
+        {
+            return false;
+        }
+
+        Log.Info($"Share this PC: the control of {running.LastViewer ?? "?"} was taken back at this computer (the session goes on, watching).");
+        Changed?.Invoke();
+        return true;
+    }
+
+    // ---- the installed agent of this PC ----
+
+    /// <summary>
+    /// The unattended access of this PC on this server, when its agent is connected right now (the server says so): it holds this PC's ID. Null: no unattended access on this server, the agent is off, or the
+    /// server could not be asked (then a host is tried - and if the server says <c>id_in_use</c> after all, the page says so and ThixDesk goes on trying).
+    /// </summary>
+    private static async Task<UnattendedAccessState?> AgentHoldingTheIdAsync(DeskServerAccount account, CancellationToken cancellationToken)
+    {
+        if (UnattendedAccess.Current is not { ServerRemovalPending: false } agent || agent.ServerId != account.Id || !account.IsSignedIn)
+        {
+            return null;
+        }
+
+        var status = await UnattendedAccess.StatusAsync(askServer: true, cancellationToken);
+        return status.Online == true ? agent : null;
+    }
+
+    /// <summary>
+    /// The agent holds the ID: no host, the state is "Agent" with the agent's ID. Every twenty seconds the server is asked whether the agent is still there; when it is gone (switched off, PC
+    /// service stopped) the host takes over with the same ID. A server that cannot be asked leaves it as it is.
+    /// </summary>
+    private static void WatchAgent(DeskServerAccount account, UnattendedAccessState agent)
+    {
+        CancellationTokenSource watch;
+        lock (Gate)
+        {
+            _retry?.Cancel();
+            watch = _retry = new CancellationTokenSource();
+            _waiting = new ShareState(SharePhase.Agent, account.Id, account.Name, ServerAddress(account.ServerUrl), agent.DeskId, "", null, null)
+            {
+                Allowed = Allowed,
+                IdIsFixed = true,
+                IdKeptDays = (int)DeskApi.IdKeepTime.TotalDays,
+            };
+        }
+
+        Log.Info($"Share this PC: the agent of the unattended access holds this computer's ID {agent.DeskId} on {account.ServerUrl} - no second host.");
+        Changed?.Invoke();
+        _ = Task.Run(async () =>
+        {
+            var delay = RetryDelayForTests ?? TimeSpan.FromSeconds(20);
+            while (!watch.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(delay, watch.Token);
+                    if (!SettingsService.Get().ShareThisPc || DeskServers.Find(account.Id) is not { } current)
+                    {
+                        return;
+                    }
+
+                    if (UnattendedAccess.Current is { ServerRemovalPending: false } still && still.ServerId == current.Id)
+                    {
+                        var status = await UnattendedAccess.StatusAsync(askServer: true, watch.Token);
+                        if (status.Online != false)
+                        {
+                            continue;
+                        }
+                    }
+
+                    // The agent is gone: this program is the host of the PC's ID now.
+                    var running = await PrepareAsync(current, watch.Token);
+                    lock (Gate)
+                    {
+                        if (watch.IsCancellationRequested)
+                        {
+                            return;
+                        }
+
+                        _waiting = null;
+                        _retry = null;
+                    }
+
+                    Log.Info("Share this PC: the agent is gone - this program takes the ID over.");
+                    Begin(running);
+                    return;
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (BusinessException exception)
+                {
+                    Log.Warning($"Share this PC: the host could not take over from the agent yet: {exception.Message}");
+                }
+            }
+        });
+    }
+
+    /// <summary>
+    /// The unattended access was switched on or off: a share that runs as a host while the agent now holds the same ID (or the other way round) is made again, so that there is one holder of the ID.
+    /// A session in progress is left alone (the server then keeps the host and the agent apart).
+    /// </summary>
+    public static void AgentChanged()
+    {
+        Running? running;
+        ShareState? waiting;
+        lock (Gate)
+        {
+            running = _running;
+            waiting = _waiting;
+        }
+
+        if (!SettingsService.Get().ShareThisPc || (running is null && waiting?.Phase != SharePhase.Agent) || running?.State().Viewer is not null)
+        {
+            return;
+        }
+
+        End();
+        _ = ResumeAsync();
     }
 
     private static async Task<Running> PrepareAsync(DeskServerAccount account, CancellationToken cancellationToken)
@@ -443,6 +655,7 @@ public static class ShareThisPc
         private bool _accepted;
         private bool _renewing;
         private string? _lastViewer;
+        private (string Mode, DeskRequestKind Kind)? _asked;
 
         public Running(DeskServerAccount account, string? invite)
         {
@@ -515,9 +728,11 @@ public static class ShareThisPc
         {
             var viewer = Host.Viewer;
             bool accepted;
+            (string Mode, DeskRequestKind Kind)? asked;
             lock (_gate)
             {
                 accepted = _accepted;
+                asked = _asked;
             }
 
             var phase = Host.State switch
@@ -530,9 +745,16 @@ public static class ShareThisPc
                 DeskState.Failed => SharePhase.Failed,
                 _ => SharePhase.Off,
             };
+            var asking = phase == SharePhase.Asking || asked is { Kind: DeskRequestKind.ControlRequest };
             return new ShareState(phase, _account.Id, _account.Name, ServerAddress(_account.ServerUrl), Host.DeskId, Host.Password, viewer, ProblemText(Host.Problem))
             {
                 Allowed = new ShareAllowance(Host.Policy.Clipboard, Host.Policy.Files, Host.Policy.Audio),
+                ViewerMode = phase == SharePhase.Watching ? Host.ViewerMode ?? DeskModes.Control : null,
+                AskedMode = asking ? asked?.Mode : null,
+                AskedKind = asking ? asked?.Kind : null,
+                ControlRequested = Host.ControlRequested || asked is { Kind: DeskRequestKind.ControlRequest },
+                IdIsFixed = Host.IdIsFixed,
+                IdKeptDays = Host.IdKeptDays,
             };
         }
 
@@ -541,9 +763,38 @@ public static class ShareThisPc
             lock (_gate)
             {
                 _lastViewer = request.Viewer;
+                _asked = (request.Mode, request.Kind);
             }
 
-            Log.Info($"Share this PC: {request.Viewer} (through {request.Server}) asks to see the screen.");
+            ShareThisPc.Changed?.Invoke();
+            try
+            {
+                return await AskPersonAsync(request);
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _asked = null;
+                }
+
+                ShareThisPc.Changed?.Invoke();
+            }
+        }
+
+        private async Task<bool> AskPersonAsync(DeskRequest request)
+        {
+            if (request.Kind == DeskRequestKind.ControlRequest)
+            {
+                // The viewer is let in already and only watches: it asks to steer now. The answer is no unless the person says yes.
+                Log.Info($"Share this PC: {request.Viewer} asks to steer now.");
+                var steer = Ask;
+                var allowed = steer is not null && await steer(request) && !request.Cancelled.IsCancellationRequested;
+                Log.Info($"Share this PC: {request.Viewer} was {(allowed ? "given the control" : request.Cancelled.IsCancellationRequested ? "gone" : "not given the control")}.");
+                return allowed;
+            }
+
+            Log.Info($"Share this PC: {request.Viewer} (through {request.Server}) asks to {(request.Mode == DeskModes.View ? "watch" : "steer")} the screen.");
             var ask = Ask;
             var yes = ask is not null && await ask(request);
             if (yes && !request.Cancelled.IsCancellationRequested)
@@ -553,7 +804,7 @@ public static class ShareThisPc
                     _accepted = true;
                 }
 
-                Log.Info($"Share this PC: {request.Viewer} was let in.");
+                Log.Info($"Share this PC: {request.Viewer} was let in ({(request.Mode == DeskModes.View ? "watching" : "steering")}).");
                 ShareThisPc.Changed?.Invoke();
                 return true;
             }
@@ -593,6 +844,9 @@ public static class ShareThisPc
     private static string ServerAddress(string serverUrl) =>
         Uri.TryCreate(serverUrl, UriKind.Absolute, out var uri) ? (uri.IsDefaultPort ? uri.IdnHost : $"{uri.IdnHost}:{uri.Port}") : serverUrl;
 
+    /// <summary>What to say when the server refuses a second host with this PC's ID (<c>409 id_in_use</c>).</summary>
+    public const string IdInUseText = "Dieser PC ist bereits mit diesem Server verbunden (anderes Programm, zum Beispiel QuickDesk oder der unbeaufsichtigte Zugriff, oder eine alte Verbindung, die der Server noch nicht bemerkt hat) – ThixDesk versucht es weiter.";
+
     /// <summary>The server's word for why it turned this computer away, in the person's words.</summary>
     internal static string? ProblemText(string? problem) => problem switch
     {
@@ -600,6 +854,8 @@ public static class ShareThisPc
         "quickdesk_off" => "Der Server erlaubt es nicht, dass sich ein PC selbst anmeldet (QuickDesk ist dort ausgeschaltet).",
         "invite_required" => "Der Server nimmt nur PCs mit einer Einladung an.",
         "invite_unknown" => "Die Einladung dieses PCs ist abgelaufen oder dem Server unbekannt.",
+        QuickErrors.IdInUse => IdInUseText,
+        QuickErrors.BadPcKey => "Der Server hat den Schlüssel dieses PCs nicht angenommen; ThixDesk versucht es weiter.",
         _ => problem,
     };
 }

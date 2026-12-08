@@ -8,7 +8,7 @@ namespace ThixDesk.Core.Infrastructure;
 /// <summary>What a secret is: it decides the Keychain service (macOS) and the DPAPI entropy (Windows).</summary>
 internal enum SecretKind
 {
-    /// <summary>The device token of a desk server (Matgate, MatDesk, MatRemote).</summary>
+    /// <summary>The device token of a desk server (Matgate, MatDesk).</summary>
     Server,
 
     /// <summary>The device token of ThixCloud.</summary>

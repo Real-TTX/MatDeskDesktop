@@ -228,6 +228,7 @@ public static class UnattendedAccess
 
             progress?.Invoke("Warten, bis sich der Agent beim Server meldet …");
             var online = await WaitForOnlineAsync(serverId, device.DeskId, cancellationToken);
+            ShareThisPc.AgentChanged();
             return new UnattendedStatus(state, ElevatedAgent.IsInstalled, online,
                 online ? null : "Der Agent ist eingerichtet, hat sich beim Server aber noch nicht gemeldet. Das kann einen Moment dauern; sonst steht mehr in seinem Protokoll (Windows: C:\\ProgramData\\Matgate Agent\\agent.log).");
         }
@@ -260,6 +261,7 @@ public static class UnattendedAccess
 
         progress?.Invoke("Das Gerät beim Server entfernen …");
         await CompleteRemovalAsync(cancellationToken);
+        ShareThisPc.AgentChanged();
         return await StatusAsync(askServer: false, cancellationToken);
     }
 

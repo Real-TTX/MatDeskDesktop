@@ -1,3 +1,4 @@
+using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Desk;
 using ThixDesk.Core.Business;
 
@@ -23,6 +24,9 @@ public interface IQuickDeskHost
     /// <summary>Switches the clipboard, files or sound (null: unchanged) - also while somebody watches.</summary>
     void SetShare(bool? clipboard = null, bool? files = null, bool? audio = null);
 
+    /// <summary>The person takes the control back ("Nur noch ansehen lassen"): the one who watches sees on, the session stays. False when nobody steers.</summary>
+    Task<bool> RevokeControlAsync();
+
     /// <summary>The support used the clipboard or the sound, or sent a file; raised on any thread.</summary>
     event Action<DeskNotice>? Notice;
 
@@ -44,6 +48,7 @@ public sealed class QuickDeskHost : IQuickDeskHost
     private string _serverName;
     private bool _accepted;
     private bool _started;
+    private (string Mode, DeskRequestKind Kind)? _asked;
 
     /// <param name="target">the server, the invitation and the support's name, from the file name or typed</param>
     /// <param name="ask">asks the person at the screen; true = Zulassen</param>
@@ -79,6 +84,13 @@ public sealed class QuickDeskHost : IQuickDeskHost
 
     public void SetShare(bool? clipboard = null, bool? files = null, bool? audio = null) => _host.Policy.Set(clipboard, files, audio);
 
+    public async Task<bool> RevokeControlAsync()
+    {
+        var revoked = await _host.RevokeControlAsync();
+        Changed?.Invoke();
+        return revoked;
+    }
+
     public QuickDeskState State
     {
         get
@@ -95,10 +107,14 @@ public sealed class QuickDeskHost : IQuickDeskHost
                 _ => QuickDeskPhase.Stopped,
             };
             string name;
+            (string Mode, DeskRequestKind Kind)? asked;
             lock (_gate)
             {
                 name = _serverName;
+                asked = _asked;
             }
+
+            var asking = phase == QuickDeskPhase.Asking || asked is { Kind: DeskRequestKind.ControlRequest };
 
             return new QuickDeskState(
                 phase,
@@ -111,6 +127,12 @@ public sealed class QuickDeskHost : IQuickDeskHost
                 _target.Invite is not null)
             {
                 Share = Share,
+                ViewerMode = phase == QuickDeskPhase.Watching ? _host.ViewerMode ?? DeskModes.Control : null,
+                AskedMode = asking ? asked?.Mode : null,
+                AskedKind = asking ? asked?.Kind : null,
+                ControlRequested = _host.ControlRequested || asked is { Kind: DeskRequestKind.ControlRequest },
+                IdIsFixed = _host.IdIsFixed,
+                IdKeptDays = _host.IdKeptDays,
             };
         }
     }
@@ -161,7 +183,32 @@ public sealed class QuickDeskHost : IQuickDeskHost
 
     private async Task<bool> ConfirmAsync(DeskRequest request)
     {
-        var yes = await _ask(request);
+        lock (_gate)
+        {
+            _asked = (request.Mode, request.Kind);
+        }
+
+        Changed?.Invoke();
+        bool yes;
+        try
+        {
+            yes = await _ask(request);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _asked = null;
+            }
+        }
+
+        if (request.Kind == DeskRequestKind.ControlRequest)
+        {
+            // The viewer is let in already and only watches: yes gives the control, anything else - the question run out included - leaves it as it is.
+            Changed?.Invoke();
+            return yes && !request.Cancelled.IsCancellationRequested;
+        }
+
         if (yes && !request.Cancelled.IsCancellationRequested)
         {
             lock (_gate)

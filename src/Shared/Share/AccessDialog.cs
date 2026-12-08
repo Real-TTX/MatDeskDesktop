@@ -3,13 +3,16 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using MatDesktop;
+using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Desk;
 using ThixDesk.Core.Business;
 
 namespace ThixDesk.Share;
 
 /// <summary>
-/// The question that is always asked before anybody sees the screen: who wants to, through which server, "Zulassen" or "Ablehnen". It stands on top of every
+/// The question that is always asked before anybody sees the screen: who wants to - to WATCH it or to STEER the PC (<see cref="DeskRequest.Mode"/>) -, through which server, "Zulassen" or "Ablehnen".
+/// The same window asks when somebody who only watches asks to steer now (<see cref="DeskRequestKind.ControlRequest"/>: "möchte jetzt steuern", the answer is no unless the person says yes, and it
+/// closes by itself - as no - when the time is up). It stands on top of every
 /// window, the default (Enter, Esc) is "Ablehnen", and it closes by itself when the question has become pointless (the supporter left): then the answer is no.
 /// </summary>
 public sealed class AccessDialog : MatWindow
@@ -20,7 +23,8 @@ public sealed class AccessDialog : MatWindow
 
     public AccessDialog(DeskRequest request, string serverAddress, string product = "QuickDesk", string endWhere = "in der roten Leiste")
     {
-        Title = $"{product} – Zugriff erlauben?";
+        var controlRequest = request.Kind == DeskRequestKind.ControlRequest;
+        Title = controlRequest ? $"{product} – Steuerung erlauben?" : $"{product} – Zugriff erlauben?";
         Width = 480;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
@@ -32,14 +36,25 @@ public sealed class AccessDialog : MatWindow
         // Names that others chose (the viewer's, the server's own) are shown cleaned; the address is the one thing that is certain and comes first.
         var who = QuickDeskName.CleanDisplayName(request.Viewer) ?? "Jemand";
         var claimed = QuickDeskName.CleanDisplayName(request.Server);
-        var heading = new TextBlock { Text = "Darf jemand Ihren Bildschirm sehen?", FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+        var heading = new TextBlock { Text = Heading(request), FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
         var asking = new SelectableTextBlock { Text = who, FontSize = 22, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0) };
         asking.Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
         var from = ShareUi.Colored($"über {serverAddress}" + (claimed is not null && !claimed.Equals(serverAddress, StringComparison.OrdinalIgnoreCase) ? $" (nennt sich „{claimed}“)" : "") + (request.Invited ? " – mit der Einladung dieses Programms" : ""), "Mat.TextMuted", wrap: true);
-        var text = ShareUi.Colored(
-            $"möchte Ihren Bildschirm sehen und Maus und Tastatur benutzen. Erlauben Sie das nur, wenn Sie diese Person kennen und sie Sie darum gebeten hat. Sie können die Sitzung jederzeit mit „Beenden“ {endWhere} beenden.",
-            "Mat.Text");
-        text.Margin = new Thickness(0, 8, 0, 20);
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 20) };
+        text.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        foreach (var (part, bold) in Sentence(request, endWhere))
+        {
+            text.Inlines!.Add(new Avalonia.Controls.Documents.Run(part) { FontWeight = bold ? FontWeight.Bold : FontWeight.Normal });
+        }
+
+        Question = Heading(request);
+        Body = string.Concat(Sentence(request, endWhere).Select(piece => piece.Text));
+
+        if (controlRequest)
+        {
+            _allow.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new MatIcon { Icon = "check", Size = 16 }, new TextBlock { Text = "Steuern zulassen", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center } } };
+            Avalonia.Automation.AutomationProperties.SetName(_allow, "Steuern zulassen");
+        }
 
         _allow.Click += (_, _) => Answer(true);
         _decline.IsCancel = true;
@@ -55,6 +70,50 @@ public sealed class AccessDialog : MatWindow
         };
         Closed += (_, _) => _answer.TrySetResult(false);
         request.Cancelled.Register(() => Avalonia.Threading.Dispatcher.UIThread.Post(() => Answer(false)));
+    }
+
+    /// <summary>The heading and the sentence under the name (tests, screen readers).</summary>
+    public string Question { get; }
+
+    public string Body { get; }
+
+    /// <summary>"Darf jemand Ihren Bildschirm ansehen?", "Darf jemand Ihren PC steuern?", "Darf der Betrachter jetzt steuern?" - for a request, a question the person can answer at a glance.</summary>
+    public static string Heading(DeskRequest request) => request.Kind == DeskRequestKind.ControlRequest
+        ? "Darf er jetzt steuern?"
+        : request.Mode == DeskModes.View ? "Darf jemand Ihren Bildschirm ansehen?" : "Darf jemand Ihren PC steuern?";
+
+    /// <summary>
+    /// The sentence after the name, in pieces (the word that matters is bold): "möchte Ihren Bildschirm ansehen" - he sees, nothing more -, "möchte Ihren PC steuern" - mouse and keys -, or, while he watches,
+    /// "möchte jetzt steuern".
+    /// </summary>
+    public static IReadOnlyList<(string Text, bool Bold)> Sentence(DeskRequest request, string endWhere = "in der roten Leiste")
+    {
+        if (request.Kind == DeskRequestKind.ControlRequest)
+        {
+            return
+            [
+                ("möchte jetzt ", false),
+                ("steuern", true),
+                (" – Maus und Tastatur benutzen, nicht nur zusehen. Er sieht Ihren Bildschirm schon. Ohne Ihre Antwort wird abgelehnt; „Nur noch ansehen lassen“ " + endWhere + " nimmt die Steuerung jederzeit wieder zurück.", false),
+            ];
+        }
+
+        if (request.Mode == DeskModes.View)
+        {
+            return
+            [
+                ("möchte Ihren Bildschirm ", false),
+                ("ansehen", true),
+                (". Maus und Tastatur kann er dabei nicht benutzen; er kann später fragen, ob er steuern darf. Erlauben Sie das nur, wenn Sie diese Person kennen und sie Sie darum gebeten hat. Sie können die Sitzung jederzeit mit „Beenden“ " + endWhere + " beenden.", false),
+            ];
+        }
+
+        return
+        [
+            ("möchte Ihren PC ", false),
+            ("steuern", true),
+            (" – Ihren Bildschirm sehen und Maus und Tastatur benutzen. Erlauben Sie das nur, wenn Sie diese Person kennen und sie Sie darum gebeten hat. Sie können die Sitzung jederzeit mit „Beenden“ " + endWhere + " beenden.", false),
+        ];
     }
 
     public Button AllowButton => _allow;

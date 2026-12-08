@@ -40,6 +40,22 @@ public sealed record QuickDeskState(
 {
     /// <summary>What the support may do besides looking and steering: the clipboard, the sound, files into the Downloads folder.</summary>
     public QuickDeskShare Share { get; init; } = QuickDeskShare.All;
+
+    /// <summary>The mode of the one who is let in: "view" (only looks) or "control" (steers); null when nobody is.</summary>
+    public string? ViewerMode { get; init; }
+
+    /// <summary>What is asked right now ("view" / "control") and whether it is the first question of a session or the request of a watcher to steer; null when nothing is asked.</summary>
+    public string? AskedMode { get; init; }
+
+    public Matgate.Agent.Desk.DeskRequestKind? AskedKind { get; init; }
+
+    /// <summary>The watcher asked to steer now and the question is open.</summary>
+    public bool ControlRequested { get; init; }
+
+    /// <summary>The ID is this PC's fixed one: the same at every start (the server keeps it; 90 days without use).</summary>
+    public bool IdIsFixed { get; init; }
+
+    public int? IdKeptDays { get; init; }
 }
 
 /// <summary>What the person lets the support do besides looking and steering (all allowed to begin with; every use is shown).</summary>

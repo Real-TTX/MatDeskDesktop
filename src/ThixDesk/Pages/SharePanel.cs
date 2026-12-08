@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Mat.Remote.Contracts.Desk;
+using Matgate.Agent.Desk;
 using MatDesktop;
 using ThixDesk.Controls;
 using ThixDesk.Core.Business;
@@ -15,9 +16,11 @@ using ThixDesk.Share;
 namespace ThixDesk.Pages;
 
 /// <summary>
-/// The left column of the start page, "Diesen PC freigeben" (docs/thixdesk-plan.md, step 9.3): the server to go through, the switch, this computer's Desk-ID and its password (roll a
-/// new one, copy), what is going on (waiting, asked, somebody watches) - and below, "Unbeaufsichtigter Zugriff": the switch that sets this computer up as a device of the signed-in
-/// account (the agent as a service; administrator rights, said before they are asked for). The business is <see cref="ShareThisPc"/> and <see cref="UnattendedAccess"/>; this
+/// The left column of the start page, "Zugriff auf diesen PC erlauben" = INCOMING (docs/thixdesk-plan.md, step 9.3 and 10 D; the card is a <see cref="DirectionCard"/>): the server to go through, the switch
+/// "Diesen PC freigeben", this computer's Desk-ID - large, the same at every start - and its password (roll a new one, copy), what is going on (waiting, asked, somebody sees or steers: who, in which mode,
+/// "Nur noch ansehen lassen", "Beenden") - and below, "Unbeaufsichtigter Zugriff": the switch that sets this computer up as a device of the signed-in
+/// account (the agent as a service; administrator rights, said before they are asked for). While that agent is connected it holds this computer's ID, and this panel shows the ID and the state of the agent
+/// instead of starting a second host. The business is <see cref="ShareThisPc"/> and <see cref="UnattendedAccess"/>; this
 /// only shows and asks.
 /// </summary>
 public sealed class SharePanel : UserControl
@@ -28,7 +31,7 @@ public sealed class SharePanel : UserControl
     private readonly ComboBox _server = new() { MinWidth = 240 };
     private readonly ToggleSwitch _share = new() { OnContent = "", OffContent = "" };
     private readonly StatePill _state = new();
-    private readonly TextBlock _id = new() { FontSize = 30, FontWeight = FontWeight.SemiBold, FontFamily = Mono };
+    private readonly TextBlock _id = new() { FontSize = 40, FontWeight = FontWeight.SemiBold, FontFamily = Mono };
     private readonly TextBlock _password = new() { FontSize = 22, FontFamily = Mono };
     private readonly Button _copyId = Ui.Button("copy", "Kopieren");
     private readonly Button _copyPassword = Ui.Button("copy", "Kopieren");
@@ -41,6 +44,14 @@ public sealed class SharePanel : UserControl
     private readonly ToggleSwitch _allowAudio = new() { OnContent = "", OffContent = "" };
     private readonly StackPanel _allowance = new() { Spacing = 8, Margin = new Thickness(0, 14, 0, 0) };
     private readonly StackPanel _notices = new() { Spacing = 4 };
+    private readonly TextBlock _fixedNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, IsVisible = false };
+    private readonly Border _incoming = new() { Margin = new Thickness(0, 14, 0, 0), Padding = new Thickness(14, 12), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), IsVisible = false };
+    private readonly TextBlock _incomingText = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _incomingNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, IsVisible = false };
+    private readonly StatePill _incomingMode = new();
+    private readonly Button _revoke = Ui.Button("eye", "Nur noch ansehen lassen");
+    private readonly Button _endSession = Ui.Button("power", "Beenden", "MatButton.Danger");
+    private Border _head = new();
     private readonly InfoBar _orphan = new();
     private readonly Button _removeOrphan = Ui.Button("trash", "Agent entfernen");
 
@@ -83,6 +94,12 @@ public sealed class SharePanel : UserControl
         }
 
         _removeOrphan.Click += async (_, _) => await RemoveOrphanAsync();
+        _revoke.Click += async (_, _) => await ShareThisPc.RevokeControlAsync();
+        _endSession.Click += async (_, _) => await ShareThisPc.EndSessionAsync();
+        ToolTip.SetTip(_revoke, "Nimmt Maus und Tastatur zurück – der andere sieht weiter zu, die Sitzung bleibt.");
+        _fixedNote.Themed("MatText.Muted");
+        _incomingNote.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        AutomationProperties.SetName(_incoming, "Eingehende Sitzung");
         _hint.Themed("MatText.Muted");
         _unattendedHint.Themed("MatText.Muted");
         _progress.Themed("MatText.Muted");
@@ -128,6 +145,30 @@ public sealed class SharePanel : UserControl
             _timer.Stop();
         }, Refresh);
     }
+
+    /// <summary>"Nur noch ansehen lassen": takes the control back from the one who steers (tests).</summary>
+    public Button RevokeButton => _revoke;
+
+    /// <summary>"Beenden": ends the session in progress (tests).</summary>
+    public Button EndSessionButton => _endSession;
+
+    /// <summary>The box of the session that comes in (who, which mode): shown while somebody asks or is let in (tests).</summary>
+    public Border IncomingBox => _incoming;
+
+    public string IncomingText => _incoming.IsVisible ? _incomingText.Text ?? "" : "";
+
+    public string IncomingNote => _incomingNote.IsVisible ? _incomingNote.Text ?? "" : "";
+
+    public string IncomingModeText => _incoming.IsVisible ? _incomingMode.Text : "";
+
+    /// <summary>The note under the ID: it stays the ID of this PC (tests).</summary>
+    public string FixedIdNote => _fixedNote.IsVisible ? _fixedNote.Text ?? "" : "";
+
+    /// <summary>The words under the state of the share (tests).</summary>
+    public string HintText => _hint.IsVisible ? _hint.Text ?? "" : "";
+
+    /// <summary>The head of the card: the heading, the way, the tint (tests).</summary>
+    public Border Head => _head;
 
     public ComboBox ServerChoice => _server;
 
@@ -185,7 +226,7 @@ public sealed class SharePanel : UserControl
         var idBlock = new StackPanel
         {
             Spacing = 4,
-            Children = { Ui.Colored("Deine ID", "Mat.TextMuted", 12), new DockPanel { Children = { Ui.Docked(_copyId, Dock.Right), _id } } },
+            Children = { Ui.Colored("Ihre ID", "Mat.TextMuted", 12.5), new DockPanel { Children = { Ui.Docked(_copyId, Dock.Right), _id } }, _fixedNote },
         };
         var passwordBlock = new StackPanel
         {
@@ -193,7 +234,7 @@ public sealed class SharePanel : UserControl
             Margin = new Thickness(0, 12, 0, 0),
             Children =
             {
-                Ui.Colored("Kennwort", "Mat.TextMuted", 12),
+                Ui.Colored("Kennwort", "Mat.TextMuted", 12.5),
                 new DockPanel { Children = { Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _newPassword, _copyPassword } }, Dock.Right), _password } },
             },
         };
@@ -229,12 +270,13 @@ public sealed class SharePanel : UserControl
             },
         };
 
-        return StartPage.Card(
-            "monitor", "Diesen PC freigeben", "Zeig deinen Bildschirm jemandem, dem du die ID und das Kennwort gibst – er sieht ihn erst nach deinem Ja.",
+        BuildIncoming();
+        return DirectionCard.Build(Direction.Incoming, "Zeig deinen Bildschirm jemandem, dem du die ID und das Kennwort gibst – er sieht ihn erst nach deinem Ja. Du bestimmst, ob er nur zusehen oder auch steuern darf.",
             [
                 serverRow,
                 shareRow,
                 _details,
+                _incoming,
                 _allowance,
                 new Border { Margin = new Thickness(0, 10, 0, 0), Child = _hint },
                 new Border { Margin = new Thickness(0, 10, 0, 0), Child = _message },
@@ -247,7 +289,17 @@ public sealed class SharePanel : UserControl
                 new Border { Margin = new Thickness(0, 10, 0, 0), Child = _unattendedMessage },
                 new Border { Margin = new Thickness(0, 10, 0, 0), Child = _orphan },
                 new Border { Margin = new Thickness(0, 8, 0, 0), Child = _removeOrphan },
-            ]);
+            ], out _head);
+    }
+
+    // The session that comes in: who, in which mode, and what the person can do about it.
+    private void BuildIncoming()
+    {
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 10, 0, 0), Children = { _revoke, _endSession } };
+        _incoming.Child = new StackPanel { Spacing = 4, Children = { new DockPanel { Children = { Ui.Docked(_incomingMode, Dock.Right), _incomingText } }, _incomingNote, buttons } };
+        _incoming.Use(Border.BackgroundProperty, "Mat.DangerBg");
+        _incoming.Use(Border.BorderBrushProperty, "Mat.Danger");
+        _incomingText.Use(TextBlock.ForegroundProperty, "Mat.DangerText");
     }
 
     private static Control AllowRow(string title, string description, ToggleSwitch toggle)
@@ -332,12 +384,19 @@ public sealed class SharePanel : UserControl
         _server.IsEnabled = !state.IsOn && !_busy;
         _server.IsVisible = any;
         var showCode = state.IsOn && state.DeskId is not null;
+        var agent = state.Phase == SharePhase.Agent;
         _details.IsVisible = true;
         _id.Text = showCode ? state.FormattedId : "––– ––– –––";
-        _password.Text = showCode ? string.Join(' ', state.Password.ToCharArray()) : "– – – – – –";
+        _password.Text = showCode && !agent ? string.Join(' ', state.Password.ToCharArray()) : agent ? "kein Kennwort" : "– – – – – –";
+        _fixedNote.Text = agent
+            ? "Diese ID gehört dem unbeaufsichtigten Zugriff dieses PCs: sein Agent läuft und hält sie."
+            : state.IdIsFixed ? $"Das ist die ID dieses PCs: bei jedem Start dieselbe, solange {state.IdKeptDays ?? 90} Tage nicht ohne Nutzung vergehen. Das Kennwort ist bei jedem Start neu." : "";
+        _fixedNote.IsVisible = showCode && _fixedNote.Text.Length > 0;
         _id.Use(TextBlock.ForegroundProperty, showCode ? "Mat.Text" : "Mat.TextFaint");
         _password.Use(TextBlock.ForegroundProperty, showCode ? "Mat.Text" : "Mat.TextFaint");
-        _copyId.IsEnabled = _copyPassword.IsEnabled = _newPassword.IsEnabled = showCode;
+        _copyId.IsEnabled = showCode;
+        _copyPassword.IsEnabled = _newPassword.IsEnabled = showCode && !agent;
+        ShowIncoming(state);
         _updating = true;
         try
         {
@@ -350,7 +409,7 @@ public sealed class SharePanel : UserControl
             _updating = false;
         }
 
-        _allowance.IsVisible = state.IsOn;
+        _allowance.IsVisible = state.IsOn && !agent;
         _notices.Children.Clear();
         foreach (var entry in ShareThisPc.RecentNotices)
         {
@@ -368,24 +427,28 @@ public sealed class SharePanel : UserControl
                 _hint.Text = !allowed
                     ? "Ein Administrator hat das Freigeben dieses PCs ausgeschaltet."
                     : !any
-                        ? "ThixDesk braucht einen Server (Matgate, MatDesk oder MatRemote), über den es freigibt – trag ihn unter Einstellungen › Server ein."
+                        ? "ThixDesk braucht einen Server (Matgate oder MatDesk), über den es freigibt – trag ihn unter Einstellungen › Server ein."
                         : "Solange der Schalter an ist und ThixDesk läuft, steht hier die ID dieses PCs mit einem Kennwort. Wer beides kennt, kann fragen – und bekommt erst nach deinem Ja etwas zu sehen.";
                 break;
             case SharePhase.Connecting:
                 _state.Show("Verbinde …", "refresh", Tone.Info);
-                _hint.Text = "";
+                _hint.Text = state.Problem ?? "";
                 break;
             case SharePhase.Online:
                 _state.Show("Bereit – wartet auf jemanden", "check", Tone.Success);
                 _hint.Text = "Gib die ID und das Kennwort nur weiter, wenn du den anderen kennst. Jeder Zugriff wird bei dir erfragt; mit „Beenden“ in der roten Leiste beendest du eine Sitzung.";
                 break;
             case SharePhase.Asking:
-                _state.Show($"{state.Viewer} möchte zugreifen", "alert", Tone.Warning);
-                _hint.Text = "Die Frage steht auf dem Bildschirm: „Zulassen“ oder „Ablehnen“.";
+                _state.Show($"{state.Viewer} möchte {(state.AskedMode == DeskModes.View ? "ansehen" : "steuern")}", "alert", Tone.Warning);
+                _hint.Text = "";
                 break;
             case SharePhase.Watching:
-                _state.Show($"{state.Viewer} sieht deinen Bildschirm", "eye", Tone.Danger);
-                _hint.Text = "Ein roter Rahmen und eine Leiste zeigen das auf jedem Bildschirm. „Beenden“ in der Leiste beendet die Sitzung.";
+                _state.Show(state.IsViewing ? $"{state.Viewer} sieht deinen Bildschirm" : $"{state.Viewer} steuert deinen PC", state.IsViewing ? "eye" : "keyboard", Tone.Danger);
+                _hint.Text = "Ein roter Rahmen und eine Leiste zeigen das auf jedem Bildschirm. „Beenden“ in der Leiste beendet die Sitzung" + (state.IsViewing ? "." : "; „Nur noch ansehen lassen“ nimmt ihm Maus und Tastatur wieder weg.");
+                break;
+            case SharePhase.Agent:
+                _state.Show("Erreichbar über den unbeaufsichtigten Zugriff", "check", Tone.Success);
+                _hint.Text = $"Der Agent dieses PCs ist mit „{state.ServerName}“ verbunden und hält diese ID – ThixDesk meldet keinen zweiten Host mit derselben ID an. Wer zugreifen darf, steht beim unbeaufsichtigten Zugriff (dein Konto, die Gruppe). Ein Kennwort gibt es dafür nicht. Geht der Agent weg, übernimmt ThixDesk die ID.";
                 break;
             case SharePhase.Reconnecting when state.DeskId is null:
                 // ThixDesk started with the switch on and the server was not there (yet): it keeps trying.
@@ -403,6 +466,39 @@ public sealed class SharePanel : UserControl
         }
 
         _hint.IsVisible = _hint.Text.Length > 0;
+    }
+
+    // Who comes in and how: "Anna sieht Ihren Bildschirm" / "Anna steuert Ihren PC" with the mode, what is asked right now, the two buttons.
+    private void ShowIncoming(ShareState state)
+    {
+        var asking = state.Phase == SharePhase.Asking;
+        var inside = state.Phase == SharePhase.Watching;
+        _incoming.IsVisible = asking || inside;
+        if (!_incoming.IsVisible)
+        {
+            return;
+        }
+
+        var who = state.Viewer ?? "Jemand";
+        if (asking)
+        {
+            var view = state.AskedMode == DeskModes.View;
+            _incomingText.Text = view ? $"{who} möchte Ihren Bildschirm ansehen" : $"{who} möchte Ihren PC steuern";
+            _incomingMode.Show(view ? "Nur ansehen" : "Steuern", view ? "eye" : "keyboard", Tone.Muted);
+            _incomingNote.Text = "Die Frage steht auf dem Bildschirm: „Zulassen“ oder „Ablehnen“.";
+            _incomingNote.IsVisible = true;
+            _revoke.IsVisible = false;
+            _endSession.IsVisible = false;
+            return;
+        }
+
+        var viewing = state.IsViewing;
+        _incomingText.Text = SessionOverlay.Describe(who, viewing ? DeskModes.View : DeskModes.Control, false);
+        _incomingMode.Show(viewing ? "Nur ansehen" : "Steuert", viewing ? "eye" : "keyboard", Tone.Muted);
+        _incomingNote.Text = state.ControlRequested ? $"{who} möchte jetzt steuern – die Frage steht auf dem Bildschirm (ohne Antwort gilt: nein)." : "";
+        _incomingNote.IsVisible = _incomingNote.Text.Length > 0;
+        _revoke.IsVisible = state.IsSteered;
+        _endSession.IsVisible = true;
     }
 
     /// <summary>The unattended access: what is set up, and what could be.</summary>

@@ -31,7 +31,7 @@ namespace ThixDesk.Sessions;
 /// </summary>
 public sealed partial class SessionView : UserControl, IScreenHost
 {
-    private readonly DeskTarget _target;
+    private DeskTarget _target;
     private readonly Image _image = new() { Stretch = Stretch.Uniform, Focusable = true };
     private readonly Border _surface = new() { ClipToBounds = true, Focusable = true };
     private readonly TextBlock _state = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -80,20 +80,15 @@ public sealed partial class SessionView : UserControl, IScreenHost
 
         // The bar above the session: state, the name of the other computer and the server it goes through; Strg+Alt+Entf, Vollbild,
         // Abdocken, Trennen. Below it the status bar (SessionView.Status).
-        var title = new TextBlock { Text = target.Title, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }
-            .Use(TextBlock.ForegroundProperty, "Mat.Text");
-        var route = new Border
-        {
-            Child = new IconLabel { Icon = "route", Text = $"Über {target.ServerName}" }.Use(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, "Mat.AccentText"),
-            Padding = new Thickness(8, 2),
-            CornerRadius = new CornerRadius(999),
-            VerticalAlignment = VerticalAlignment.Center,
-        }.Use(Border.BackgroundProperty, "Mat.AccentSoft");
-        ToolTip.SetTip(route, RouteText());
+        var (direction, badge, request, modeMessage) = BuildMode();
         var bar = new DockPanel { Margin = new Thickness(12, 7), LastChildFill = true };
-        bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, BuildShare(), _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
+        bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, _controlInstead, request, BuildShare(), _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
         bar.Children.Add(Ui.Docked(new Border { Margin = new Thickness(0, 0, 12, 0), Child = _pill, VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
-        bar.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true, Children = { title, route } });
+        // The badge and the name of the other computer (it shrinks with an ellipsis when the window is narrow); the direction in words and the way it goes (the server) are in the tip, the status bar below and the tab.
+        var left = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
+        left.Children.Add(Ui.Cell(badge, 0, 0));
+        left.Children.Add(Ui.Cell(direction, 0, 1));
+        bar.Children.Add(left);
 
         _overlayTitle.Use(TextBlock.ForegroundProperty, "Mat.Text");
         _overlayText.Themed("MatText.Muted");
@@ -107,6 +102,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         var root = new DockPanel();
         _barHost = new Border { Child = bar, BorderThickness = new Thickness(0, 0, 0, 1) }.Use(Border.BackgroundProperty, "Mat.Surface").Use(Border.BorderBrushProperty, "Mat.Border");
         root.Children.Add(Ui.Docked(_barHost, Dock.Top));
+        root.Children.Add(Ui.Docked(modeMessage, Dock.Top));
         root.Children.Add(Ui.Docked(BuildStatusBar(), Dock.Bottom));
         root.Children.Add(_surface);
         Content = root;
@@ -262,6 +258,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 AskPassword = AskPasswordAsync,
                 PhaseChanged = phase => Ui.Post(() => ShowPhase(phase)),
                 CapabilitiesChanged = capabilities => Ui.Post(() => ApplyCapabilities(capabilities)),
+                ModeChanged = change => Ui.Post(() => ApplyMode(change)),
             }, decoder);
             _backend = backend;
             await backend.ConnectAsync(token);
@@ -344,6 +341,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _isConnected = false;
         StopStatus();
         EndShare();
+        ResetMode();
         ShowState("Getrennt", "x-circle", Tone.Muted, "Getrennt", message, "x-circle");
         _reconnect.IsVisible = true;
     }
@@ -354,8 +352,10 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _isConnected = false;
         StopStatus();
         EndShare();
+        ResetMode();
         var (word, title) = exception.Reason switch
         {
+            DeskDeniedReasons.ViewUnsupported => ("Nur ansehen nicht möglich", "„Nur ansehen“ geht hier nicht"),
             DeskDeniedReasons.Declined => ("Abgelehnt", "Abgelehnt"),
             DeskDeniedReasons.Password => ("Kennwort falsch", "Kennwort falsch"),
             DeskDeniedReasons.Busy => ("Besetzt", "Der PC ist besetzt"),
@@ -365,6 +365,12 @@ public sealed partial class SessionView : UserControl, IScreenHost
         };
         ShowState(word, "x-circle", Tone.Danger, title, exception.Message, "shield");
         _reconnect.IsVisible = true;
+        if (exception.IsViewUnsupported)
+        {
+            // Said in words, and the way out is one click: the same computer, steering.
+            _controlInstead.IsVisible = true;
+            _reconnect.IsVisible = false;
+        }
     }
 
     // The conversation with the other computer, step by step.
@@ -382,7 +388,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 ShowState("Kennwort", "key", Tone.Accent, "Kennwort nötig", "Das Kennwort steht auf dem Bildschirm des anderen PCs.", "key");
                 break;
             case DeskPhase.WaitingForConfirmation:
-                ShowState("Warte auf Bestätigung", "clock", Tone.Warning, "Warte auf Bestätigung am anderen PC …", "Die Person am anderen PC muss den Zugriff zulassen. Das kann einen Moment dauern.", "clock");
+                ShowState("Warte auf Bestätigung", "clock", Tone.Warning, "Warte auf Bestätigung am anderen PC …", IsViewOnly ? "Die Person am anderen PC muss zulassen, dass Sie den Bildschirm ansehen. Das kann einen Moment dauern." : "Die Person am anderen PC muss den Zugriff zulassen. Das kann einen Moment dauern.", "clock");
                 break;
             case DeskPhase.Opening:
                 ShowState("Öffne Bild", "refresh", Tone.Accent, "Zugelassen", "Das Bild wird geöffnet …", "check");
@@ -403,7 +409,8 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _image.Opacity = title is null ? 1 : 0.35;
 
         // Strg+Alt+Entf and Vollbild only mean something while the picture runs (the bar has no room for more than the way back otherwise).
-        _secureAttention.IsVisible = _fullScreen.IsVisible = _share.IsVisible = title is null;
+        _fullScreen.IsVisible = _share.IsVisible = title is null;
+        UpdateModeButtons();
     }
 
     private void ToggleFullScreen()
@@ -572,7 +579,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
 
     private void Send(JsonObject message)
     {
-        if (_isConnected)
+        if (_isConnected && !IsViewOnly)
         {
             _backend?.Input(EngineJson(message));
         }
