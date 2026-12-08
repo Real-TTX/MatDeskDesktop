@@ -12,6 +12,9 @@ public static class AppClock
 
     public static DateTimeOffset Now => _pinned?.ToLocalTime() ?? DateTimeOffset.Now;
 
+    /// <summary>The moment as a change stamp: whole milliseconds, so it comes back unchanged from the cloud.</summary>
+    public static DateTimeOffset Stamp() => DateTimeOffset.FromUnixTimeMilliseconds(UtcNow.ToUnixTimeMilliseconds());
+
     /// <summary>The local date (like <see cref="DateTime.Today"/>).</summary>
     public static DateTime Today => DateTime.SpecifyKind(Now.Date, DateTimeKind.Local);
 

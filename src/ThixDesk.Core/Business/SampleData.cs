@@ -43,6 +43,11 @@ public static class SampleData
                     LastChecked = now.AddDays(-1),
                 },
             ],
+            Favorites =
+            [
+                new DeskFavorite { Id = Guid.Parse("6f1c2a10-0000-4000-8000-000000000041"), ServerId = OfficeServerId, DeskId = "731640258", Name = "Kasse Hamburg", UpdateDate = now },
+                new DeskFavorite { Id = Guid.Parse("6f1c2a10-0000-4000-8000-000000000042"), ServerId = OfficeServerId, DeskId = "260814539", Name = "Büro Frau Müller", UpdateDate = now },
+            ],
             DefaultServerId = OfficeServerId,
         });
     }

@@ -3,6 +3,8 @@
   <!--
     Models, business layer (static classes) and infrastructure of the desktop app for Windows and macOS. No UI. Windows-only code is
     guarded by OperatingSystem.IsWindows() or [SupportedOSPlatform("windows")].
+    MatCloud/ is a COPY of the contract of MatCloud (ThixCloud: routes, DTOs, MatCloudClient): never edited here, copied again with
+    node ../MatCloud/tools/contract-copy.js src/ThixDesk.Core (see CLAUDE.md).
     The Desk-API v1 types (Mat.Remote.Contracts) and the screen interfaces of the engine (Mat.Remote) are Matgate's: the submodule
     external/Matgate (see CLAUDE.md).
   -->

@@ -26,6 +26,9 @@ public sealed record DeskServerAccount
 
     public DateTimeOffset? LastChecked { get; init; }
 
+    /// <summary>When the account (name, address, kind) was last changed on any device; the newer one wins in ThixCloud.</summary>
+    public DateTimeOffset UpdateDate { get; init; }
+
     /// <summary>The user on the server (filled in by the sign-in).</summary>
     public string UserName { get; init; } = "";
 

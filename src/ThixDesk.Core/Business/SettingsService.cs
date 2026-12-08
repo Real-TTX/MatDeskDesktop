@@ -14,12 +14,22 @@ public static class SettingsService
 
     public static AppSettings Get() => SettingsStore.Read();
 
-    /// <summary>Changes general settings (not the servers: <see cref="DeskServers"/>).</summary>
+    /// <summary>
+    /// Changes general settings (not the servers and favourites: <see cref="DeskServers"/>, <see cref="DeskFavorites"/>; not the cloud
+    /// connection: <see cref="CloudSyncService"/>).
+    /// </summary>
     public static AppSettings Update(Func<AppSettings, AppSettings> change)
     {
         AccessPolicy.EnsureConfigurationEditable();
         var current = SettingsStore.Read();
-        var next = change(current) with { Servers = current.Servers, DefaultServerId = current.DefaultServerId };
+        var next = change(current) with
+        {
+            Servers = current.Servers,
+            DefaultServerId = current.DefaultServerId,
+            Favorites = current.Favorites,
+            Cloud = current.Cloud,
+            Sync = current.Sync,
+        };
         Validate(next);
         return Save(_ => next);
     }
@@ -38,8 +48,12 @@ public static class SettingsService
         });
     }
 
-    /// <summary>The servers (only <see cref="DeskServers"/>, after its checks).</summary>
+    /// <summary>The servers, favourites and sync marks (only <see cref="DeskServers"/>, <see cref="DeskFavorites"/> and the sync, after their checks).</summary>
     internal static AppSettings UpdateServers(Func<AppSettings, AppSettings> change) => Save(change);
+
+    /// <summary>The cloud part (only <see cref="CloudSyncService"/>).</summary>
+    internal static AppSettings UpdateCloud(Func<CloudSettings, CloudSettings> change) =>
+        Save(settings => settings with { Cloud = change(settings.Cloud) });
 
     private static AppSettings Save(Func<AppSettings, AppSettings> change)
     {
