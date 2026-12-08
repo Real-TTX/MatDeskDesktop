@@ -634,6 +634,12 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         }
 
         _capabilities = capabilities;
+        if (!capabilities.Files)
+        {
+            // Switched off at the other computer: what is being sent stops now (it has dropped what arrived), instead of going on for nothing.
+            _transfer?.Done.TrySetException(new BusinessException(FileRefusalText(DeskFileRefusals.Off, null)));
+        }
+
         if (!capabilities.Audio)
         {
             // The other computer stopped the sound (or never had it): what was asked for is over; the wish stays for when it is allowed again.

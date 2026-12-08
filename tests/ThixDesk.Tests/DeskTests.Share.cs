@@ -363,6 +363,24 @@ public sealed partial class DeskTests
     }
 
     [Fact]
+    public async Task WhenTheHostSwitchesFilesOffDuringATransferTheSendingStopsAtOnce()
+    {
+        using var data = new TestData();
+        using var screenServer = FakeDeskScreenServer.Install();
+        await using var session = await OpenAsync(new FakeDeskServer(), screenServer);
+        await session.Features(clipboard: false, files: true, audio: false);
+        await session.WaitForAsync(() => session.Screen.Capabilities.Files);
+
+        var sending = session.Screen.SendFilesAsync([TempFile("big.bin", new byte[20_000_000])]);
+        await FakeDeskScreenServer.ReceiveWithPayload(session.Far);
+        // Only the features arrive (no screen.file.failed): the viewer ends the transfer itself.
+        await session.Features(clipboard: false, files: false, audio: false);
+
+        var failure = await Assert.ThrowsAsync<BusinessException>(() => sending.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Contains("abgeschaltet", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AnEndedSessionFailsTheTransferInsteadOfWaiting()
     {
         using var data = new TestData();
