@@ -10,4 +10,25 @@ Konzept und Plan: [Matgate/docs/thixdesk-plan.md](https://github.com/Real-TTX/Ma
 |---|---|
 | Akzent | `#9333EA` |
 | ThixCloud-App | `desk` |
-| Stand | Schritt 1 (Repository angelegt) – der Code folgt ab Schritt 5 |
+| Bildformat v1 | `tiles` (verlustfrei, ohne Decoder) |
+| Stand | Schritt 5: Gerüst und Betrachter – Server, Anmeldung im Browser, wartende Sitzungen, Einladungen, Sitzung mit Kennwort, Nachfrage am anderen PC, Bild, Maus und Tastatur |
+
+![Startseite](docs/images/main-start-light.png)
+
+## Was geht
+
+- **Server** (Einstellungen › Server): Matgate, MatDesk oder MatRemote eintragen – ThixDesk erkennt sie über `GET /app/api/desk/info` und lehnt Server ohne `api >= 1` mit einer klaren Meldung ab. Mehrere Konten, eines ist der Standard. Angemeldet wird im Browser (PKCE, `client_id=thixdesk`), das Geräte-Token liegt im Tresor (Windows DPAPI, macOS Schlüsselbund).
+- **Anderen PC steuern** (Start): Desk-ID eingeben und verbinden, oder einen der **wartenden PCs** wählen (Einladungen, Geräte). Das Kennwort steht auf dem Bildschirm des anderen PCs; danach fragt der andere PC die Person dort („Zulassen?“), bis dahin zeigt ThixDesk „Warte auf Bestätigung am anderen PC …“. Sagt die Person nein, steht dort „Abgelehnt“.
+- **QuickDesk erstellen**: legt eine Einladung auf dem Server an und zeigt Code und Links für Windows und macOS.
+- **Sitzung**: das Bild als Kacheln, Maus, Tastatur mit Scancodes, Strg+Alt+Entf, Vollbild mit schwebender Leiste, Statusleiste (Bilder/s, Latenz, Datenrate), als Tab oder eigenes Fenster.
+- **Noch nicht**: „Diesen PC freigeben“ und QuickDesk selbst (Schritte 6 und 9 des Plans), H.264, Zwischenablage, Ton, ThixCloud.
+
+## Bauen und testen
+
+```
+git clone --recurse-submodules https://github.com/Real-TTX/ThixDesk
+dotnet build ThixDesk.slnx
+dotnet test ThixDesk.slnx
+```
+
+Mehr (Ende-zu-Ende-Test gegen ein echtes Matgate, Snapshots, CI): [CLAUDE.md](CLAUDE.md). Die Bilder in `docs/images` stammen aus `dotnet run --project src/ThixDesk -- --snapshot docs/images`.

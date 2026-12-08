@@ -1,0 +1,45 @@
+using ThixDesk.Core.Business;
+using ThixDesk.Core.Infrastructure;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+namespace ThixDesk.Tests;
+
+/// <summary>
+/// Every test gets its own data folder, a token store in memory and no machine policies, and no server answers until a test says so.
+/// Nothing a test does touches the real data, settings, Keychain or registry.
+/// </summary>
+internal sealed class TestData : IDisposable
+{
+    public TestData()
+    {
+        Folder = Path.Combine(Path.GetTempPath(), "thixdesk-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Folder);
+        AppPaths.UseDirectoryForTests(Folder);
+        SettingsStore.Reset();
+        TokenStore.UseMemoryForTests(true);
+        AccessPolicy.UsePolicyReaderForTests(_ => false);
+        DeskServers.HandlerForTests = null;
+        ServerSocket.ConnectForTests = null;
+    }
+
+    public string Folder { get; }
+
+    public void Dispose()
+    {
+        DeskServers.HandlerForTests = null;
+        ServerSocket.ConnectForTests = null;
+        AccessPolicy.UsePolicyReaderForTests(null);
+        TokenStore.UseMemoryForTests(false);
+        SettingsStore.Reset();
+        AppPaths.UseDirectoryForTests(null);
+        AppClock.Pin(null);
+        try
+        {
+            Directory.Delete(Folder, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+}

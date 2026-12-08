@@ -1,0 +1,363 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Serialization;
+using Mat.Remote.Contracts.Desk;
+using ThixDesk.Core.Infrastructure;
+using ThixDesk.Core.Models;
+
+namespace ThixDesk.Core.Business;
+
+/// <summary>What a server answered at <c>/app/api/desk/info</c>: a desk server (with its info) or not (with the reason in German).</summary>
+public sealed record DeskServerCheck(DeskInfo? Info, string Message)
+{
+    public bool IsDeskServer => Info is not null;
+}
+
+/// <summary>
+/// The desk servers this computer knows (Matgate, MatDesk, MatRemote; docs/thixdesk-plan.md in Matgate). An account is found by
+/// <c>GET /app/api/desk/info</c> (a server without <c>api &gt;= 1</c> is refused), signed in through the browser (<c>/app/authorize</c>
+/// with PKCE and <c>client_id=thixdesk</c>, back to 127.0.0.1, a device token for this computer) and kept in the settings; the token
+/// lives in the vault (<see cref="TokenStore"/>: DPAPI / Keychain). One account is the default.
+/// </summary>
+public static class DeskServers
+{
+    public const string ClientId = "thixdesk";
+
+    internal static Func<HttpMessageHandler>? HandlerForTests { get; set; }
+
+    public static IReadOnlyList<DeskServerAccount> Accounts() => SettingsService.Get().Servers;
+
+    public static DeskServerAccount? Find(Guid id) => Accounts().FirstOrDefault(account => account.Id == id);
+
+    /// <summary>The server used when none is chosen: the one marked as default, else the first.</summary>
+    public static DeskServerAccount? Default()
+    {
+        var settings = SettingsService.Get();
+        return settings.Servers.FirstOrDefault(account => account.Id == settings.DefaultServerId) ?? settings.Servers.FirstOrDefault();
+    }
+
+    public static void SetDefault(Guid id)
+    {
+        AccessPolicy.EnsureConfigurationEditable();
+        Require(id);
+        SettingsService.UpdateServers(settings => settings with { DefaultServerId = id });
+    }
+
+    /// <summary>
+    /// Adds or changes an account: the address is normalised, the server must speak the Desk-API v1 (asked now), the name falls back to the
+    /// server's own. Another address ends the sign-in (the token belongs to the old one).
+    /// </summary>
+    public static async Task<DeskServerAccount> SaveAsync(DeskServerAccount account, CancellationToken cancellationToken = default)
+    {
+        AccessPolicy.EnsureConfigurationEditable();
+        AccessPolicy.EnsureServersAllowed();
+        var url = NormalizeServerUrl(account.ServerUrl);
+        var existing = Accounts();
+        if (existing.Any(item => item.Id != account.Id && string.Equals(item.ServerUrl, url, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new BusinessException("Dieser Server ist schon eingerichtet.", nameof(DeskServerAccount.ServerUrl));
+        }
+
+        var check = await CheckAsync(url, cancellationToken);
+        if (check.Info is not { } info)
+        {
+            throw new BusinessException(check.Message, nameof(DeskServerAccount.ServerUrl));
+        }
+
+        var name = account.Name.Trim();
+        if (name.Length > 80)
+        {
+            throw new BusinessException("Der Name ist zu lang (höchstens 80 Zeichen).", nameof(DeskServerAccount.Name));
+        }
+
+        var saved = account with
+        {
+            Name = name.Length > 0 ? name : info.Name,
+            ServerUrl = url,
+            Kind = info.Kind,
+            Version = info.Version,
+            QuickDeskMode = info.QuickDesk ? info.QuickDeskMode : DeskApi.QuickOff,
+            LastChecked = AppClock.UtcNow,
+            UserName = account.UserName.Trim(),
+        };
+        if (Find(account.Id) is { } before && !string.Equals(before.ServerUrl, url, StringComparison.OrdinalIgnoreCase) && before.IsSignedIn)
+        {
+            ForgetSignIn(before.Id);
+            saved = saved with { DeviceId = null, ProtectedToken = "", DisplayName = "" };
+        }
+
+        SettingsService.UpdateServers(settings => settings with
+        {
+            Servers = [.. settings.Servers.Where(item => item.Id != saved.Id), saved],
+            DefaultServerId = settings.DefaultServerId ?? saved.Id,
+        });
+        return saved;
+    }
+
+    /// <summary>Removes an account (its token goes with it).</summary>
+    public static void Delete(Guid id)
+    {
+        AccessPolicy.EnsureConfigurationEditable();
+        Require(id);
+        ForgetSignIn(id);
+        SettingsService.UpdateServers(settings => settings with
+        {
+            Servers = [.. settings.Servers.Where(item => item.Id != id)],
+            DefaultServerId = settings.DefaultServerId == id ? null : settings.DefaultServerId,
+        });
+    }
+
+    /// <summary>Asks a server what it is. Never throws for an unreachable or foreign server: the message says why it does not count.</summary>
+    public static async Task<DeskServerCheck> CheckAsync(string serverUrl, CancellationToken cancellationToken = default)
+    {
+        var url = NormalizeServerUrl(serverUrl);
+        try
+        {
+            using var http = CreateHttp();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            using var response = await http.GetAsync(url + DeskApi.InfoPath, timeout.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (Matgate ab 0.66, MatDesk oder MatRemote).");
+            }
+
+            var info = await response.Content.ReadFromJsonAsync<DeskInfo>(DeskApi.Json, timeout.Token);
+            if (info is null || string.IsNullOrWhiteSpace(info.Kind))
+            {
+                return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (Matgate ab 0.66, MatDesk oder MatRemote).");
+            }
+
+            if (info.Api < DeskApi.Version)
+            {
+                return new DeskServerCheck(null, $"Dieser Server spricht die Desk-API {info.Api}; ThixDesk braucht mindestens Version {DeskApi.Version}. Bitte den Server aktualisieren.");
+            }
+
+            return new DeskServerCheck(info, $"{DisplayKind(info.Kind)} {info.Version} ist erreichbar.");
+        }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or NotSupportedException)
+        {
+            // Something answers, but it is no desk server (a web page, say).
+            return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (Matgate ab 0.66, MatDesk oder MatRemote).");
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return new DeskServerCheck(null, $"Der Server ist unter {url} nicht erreichbar.");
+        }
+    }
+
+    /// <summary>"Matgate", "MatDesk", "MatRemote" for the kind a server reports.</summary>
+    public static string DisplayKind(string kind) => kind switch
+    {
+        DeskApi.KindMatgate => "Matgate",
+        DeskApi.KindMatDesk => "MatDesk",
+        DeskApi.KindMatRemote => "MatRemote",
+        _ => kind,
+    };
+
+    /// <summary>The address that opens the account's server in the browser.</summary>
+    public static string BrowserAddress(Guid id) => Require(id).ServerUrl + "/";
+
+    /// <summary>
+    /// "desk.example.com" or "https://desk.example.com/" to <c>https://desk.example.com</c>. Only https - unencrypted http only for this
+    /// computer (the device token and the sessions go over it).
+    /// </summary>
+    public static string NormalizeServerUrl(string? text)
+    {
+        var value = (text ?? "").Trim();
+        if (value.Length == 0)
+        {
+            throw new BusinessException("Bitte die Adresse des Servers eingeben.", nameof(DeskServerAccount.ServerUrl));
+        }
+
+        if (!value.Contains("://", StringComparison.Ordinal))
+        {
+            value = "https://" + value;
+        }
+
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.Host.Length == 0)
+        {
+            throw new BusinessException("Das ist keine Adresse (zum Beispiel https://desk.example.com).", nameof(DeskServerAccount.ServerUrl));
+        }
+
+        if (uri.Scheme == Uri.UriSchemeHttp && !IsThisComputer(uri))
+        {
+            throw new BusinessException("Unverschlüsselte Adressen (http) gehen nur für diesen Computer – bitte https verwenden.", nameof(DeskServerAccount.ServerUrl));
+        }
+
+        return uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
+    }
+
+    // ---- Sign-in ----
+
+    /// <summary>
+    /// Signs this computer in: opens the server's question "ThixDesk auf … zulassen?" in the browser (<paramref name="openBrowser"/>), where the
+    /// user signs in as always; the server sends a one-time code back to 127.0.0.1, which is traded - with the PKCE verifier only this
+    /// process knows - for the device token. Waits at most five minutes.
+    /// </summary>
+    public static async Task<DeskServerAccount> SignInAsync(Guid id, Action<string> openBrowser, CancellationToken cancellationToken = default)
+    {
+        AccessPolicy.EnsureServersAllowed();
+        var account = Require(id);
+        var verifier = Base64Url(RandomNumberGenerator.GetBytes(32));
+        var challenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
+        var state = Base64Url(RandomNumberGenerator.GetBytes(16));
+
+        using var callback = new LoopbackCallback();
+        var authorize = $"{account.ServerUrl}/app/authorize?client_id={ClientId}"
+            + $"&redirect_uri={Uri.EscapeDataString(callback.RedirectUri)}"
+            + $"&code_challenge={challenge}&code_challenge_method=S256"
+            + $"&state={state}&device={Uri.EscapeDataString(AppInfo.MachineName)}";
+        openBrowser(authorize);
+
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        waiting.CancelAfter(TimeSpan.FromMinutes(5));
+        IReadOnlyDictionary<string, string> answer;
+        try
+        {
+            answer = await callback.WaitAsync("ThixDesk", "Fertig – du kannst dieses Fenster schließen und zu ThixDesk zurückkehren.", waiting.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new BusinessException("Die Anmeldung im Browser wurde nicht abgeschlossen (nach fünf Minuten abgebrochen).");
+        }
+
+        if (!answer.TryGetValue("state", out var returned) || returned != state)
+        {
+            throw new BusinessException("Die Antwort aus dem Browser passt nicht zu dieser Anmeldung.");
+        }
+
+        if (answer.TryGetValue("error", out var error))
+        {
+            throw new BusinessException(error == "access_denied" ? $"Die Anmeldung wurde bei „{account.Name}“ abgebrochen." : $"„{account.Name}“ hat die Anmeldung abgelehnt ({error}).");
+        }
+
+        if (!answer.TryGetValue("code", out var code) || code.Length == 0)
+        {
+            throw new BusinessException($"„{account.Name}“ hat keinen Anmeldecode geschickt.");
+        }
+
+        TokenAnswer token;
+        try
+        {
+            using var http = CreateHttp();
+            using var response = await http.PostAsJsonAsync(account.ServerUrl + "/app/api/token",
+                new { code, codeVerifier = verifier, redirectUri = callback.RedirectUri }, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new BusinessException(response.StatusCode == HttpStatusCode.TooManyRequests
+                    ? "Zu viele Anmeldungen in kurzer Zeit – bitte in ein paar Minuten noch einmal."
+                    : $"„{account.Name}“ hat den Anmeldecode nicht angenommen. Bitte noch einmal anmelden.");
+            }
+
+            token = await response.Content.ReadFromJsonAsync<TokenAnswer>(cancellationToken) ?? throw new BusinessException($"„{account.Name}“ hat nicht geantwortet.");
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            throw new BusinessException($"Der Server ist unter {account.ServerUrl} nicht erreichbar.");
+        }
+
+        if (string.IsNullOrEmpty(token.Token) || token.User is null)
+        {
+            throw new BusinessException($"„{account.Name}“ hat keinen Geräteschlüssel geschickt.");
+        }
+
+        var protectedToken = TokenStore.Save(id.ToString("D"), token.Token, SecretKind.Server);
+        SettingsService.UpdateServers(settings => settings with
+        {
+            Servers = [.. settings.Servers.Select(item => item.Id == id
+                ? item with
+                {
+                    DeviceId = token.DeviceId,
+                    ProtectedToken = protectedToken,
+                    UserName = token.User.UserName ?? "",
+                    DisplayName = token.User.DisplayName ?? "",
+                }
+                : item)],
+        });
+        Log.Info($"Desk server {id}: signed in as device {token.DeviceId}.");
+        return Require(id);
+    }
+
+    /// <summary>Signs this computer out: tells the server (its device goes there too) and forgets the token here.</summary>
+    public static async Task SignOutAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var account = Require(id);
+        if (ReadToken(account) is { } token)
+        {
+            try
+            {
+                using var http = CreateHttp(token);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                using var _ = await http.PostAsync(account.ServerUrl + "/app/api/logout", content: null, timeout.Token);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+            {
+                // Not reachable: the device stays listed on the server until it is removed there; here it is gone.
+                Log.Warning($"Desk server {id}: sign-out not delivered ({exception.GetType().Name}).");
+            }
+        }
+
+        MarkSignedOut(id);
+    }
+
+    /// <summary>The server said 401: the device was signed out over there. Forgets the token here; the next use asks to sign in again.</summary>
+    internal static void MarkSignedOut(Guid id)
+    {
+        ForgetSignIn(id);
+        SettingsService.UpdateServers(settings => settings with
+        {
+            Servers = [.. settings.Servers.Select(item => item.Id == id
+                ? item with { DeviceId = null, ProtectedToken = "", DisplayName = "" }
+                : item)],
+        });
+    }
+
+    /// <summary>The device token of a signed-in account (for the calls and the screen socket).</summary>
+    internal static string? ReadToken(DeskServerAccount account) =>
+        account.IsSignedIn ? TokenStore.Read(account.Id.ToString("D"), account.ProtectedToken, SecretKind.Server) : null;
+
+    /// <summary>The account and its token for a call; a message when this computer is not signed in there.</summary>
+    internal static (DeskServerAccount Account, string Token) RequireSignedIn(Guid id)
+    {
+        var account = Require(id);
+        var token = ReadToken(account) ?? throw new BusinessException($"Dieser Computer ist bei „{account.Name}“ nicht angemeldet (Einstellungen › Server › Anmelden).");
+        return (account, token);
+    }
+
+    internal static HttpClient CreateHttp(string? token = null)
+    {
+        var handler = HandlerForTests?.Invoke();
+        var http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(Http.UserAgent);
+        if (token is not null)
+        {
+            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        return http;
+    }
+
+    internal static DeskServerAccount Require(Guid id) => Find(id) ?? throw new BusinessException("Diesen Server gibt es nicht mehr.");
+
+    private static bool IsThisComputer(Uri uri) =>
+        uri.IsLoopback || uri.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
+
+    private static void ForgetSignIn(Guid id) => TokenStore.Delete(id.ToString("D"), SecretKind.Server);
+
+    private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private sealed record TokenAnswer(
+        [property: JsonPropertyName("token")] string? Token,
+        [property: JsonPropertyName("deviceId")] Guid DeviceId,
+        [property: JsonPropertyName("user")] TokenUser? User);
+
+    private sealed record TokenUser(
+        [property: JsonPropertyName("userName")] string? UserName,
+        [property: JsonPropertyName("displayName")] string? DisplayName);
+}

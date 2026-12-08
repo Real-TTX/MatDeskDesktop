@@ -1,0 +1,76 @@
+namespace ThixDesk.Core.Models;
+
+public enum ThemeChoice
+{
+    System = 0,
+    Light = 1,
+    Dark = 2,
+}
+
+/// <summary>Where a session of another computer opens.</summary>
+public enum OpenSessionIn
+{
+    /// <summary>A tab right of the menu of the main window.</summary>
+    Tab = 0,
+
+    /// <summary>A window of its own per session.</summary>
+    Window = 1,
+
+    /// <summary>A window of its own in full screen.</summary>
+    FullScreen = 2,
+}
+
+/// <summary>The settings of this computer (settings.json). Only <see cref="Business.SettingsService"/> writes them.</summary>
+public sealed record AppSettings
+{
+    public ThemeChoice Theme { get; init; } = ThemeChoice.System;
+
+    // ---- Sessions ----
+
+    public OpenSessionIn OpenSessionIn { get; init; } = OpenSessionIn.Tab;
+
+    /// <summary>Ask before a running session's window is closed.</summary>
+    public bool ConfirmCloseSession { get; init; } = true;
+
+    /// <summary>The status bar of a session (latency, frames, data rate) shows.</summary>
+    public bool ShowSessionStatus { get; init; } = true;
+
+    /// <summary>The performance display in the picture: numbers in a corner, "large" with the graph.</summary>
+    public bool PerformanceOverlay { get; init; }
+
+    /// <summary>"small", "medium" or "large".</summary>
+    public string PerformanceSize { get; init; } = "medium";
+
+    /// <summary>"top-left", "top-right", "bottom-left" or "bottom-right".</summary>
+    public string PerformanceCorner { get; init; } = "top-left";
+
+    /// <summary>The bar of a session in full screen: "edge" comes down at the top edge of the screen, "always" stays.</summary>
+    public string FullScreenBar { get; init; } = "edge";
+
+    // ---- Servers ----
+
+    /// <summary>The desk servers this computer knows (Matgate, MatDesk, MatRemote); the token of each is in the vault, not in here.</summary>
+    public IReadOnlyList<DeskServerAccount> Servers { get; init; } = [];
+
+    /// <summary>The server used when none is chosen; null: the first.</summary>
+    public Guid? DefaultServerId { get; init; }
+
+    // ---- Updates ----
+
+    public bool CheckForUpdates { get; init; } = true;
+
+    /// <summary>Full auto update: install new versions without asking (on by default, the setup offers it).</summary>
+    public bool InstallUpdatesAutomatically { get; init; } = true;
+
+    // ---- Remembered by the app ----
+
+    /// <summary>Size of the main window (device-independent pixels).</summary>
+    public double WindowWidth { get; init; } = 1100;
+
+    public double WindowHeight { get; init; } = 760;
+
+    /// <summary>The menu at the left of the main window is folded to its icons.</summary>
+    public bool IsSidebarCollapsed { get; init; }
+
+    public bool FirstStartDone { get; init; }
+}

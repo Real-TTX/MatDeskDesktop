@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ThixDesk.Core/ThixDesk.Core.csproj" />
+    <Project Path="src/ThixDesk/ThixDesk.csproj" />
+  </Folder>
+  <Folder Name="/external/">
+    <Project Path="external/Matgate/Mat.Remote.Contracts/Mat.Remote.Contracts.csproj" />
+    <Project Path="external/Matgate/Mat.Remote/Mat.Remote.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ThixDesk.Tests/ThixDesk.Tests.csproj" />
+    <Project Path="tests/ThixDesk.UiTests/ThixDesk.UiTests.csproj" />
+  </Folder>
+</Solution>

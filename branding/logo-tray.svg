@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 256 256">
+  <!--
+    ThixDesk tray / menu bar glyph (16-22 px): one colour, no tile - the monitor with the pointer. On macOS it is a template
+    image (black + alpha; the menu bar colours it), on Windows the app uses the small icon instead.
+  -->
+  <rect x="24" y="40" width="208" height="150" rx="26" fill="none" stroke="#000000" stroke-width="30"/>
+  <path d="M128 190V224M84 228H172" fill="none" stroke="#000000" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M100 80V150L122 130L140 168L162 158L144 122L174 122Z" fill="#000000"/>
+</svg>
