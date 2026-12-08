@@ -53,6 +53,24 @@
               <mat:MatSettingRow Title="Statusleiste zeigen" Description="Unter dem Bild des anderen PCs: Bilder pro Sekunde, Latenz und Datenrate mit der letzten Minute als kleinem Graph; ein Klick zeigt alle Werte und den Graph groß.">
                 <ToggleSwitch x:Name="StatusSwitch" OnContent="" OffContent="" AutomationProperties.Name="Status der Verbindung zeigen" />
               </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Zwischenablage teilen" Description="Neue Sitzungen tauschen Text und Bilder der Zwischenablage mit dem anderen PC aus – in beide Richtungen, solange der andere PC es erlaubt. In der Sitzung lässt es sich jederzeit umschalten.">
+                <ToggleSwitch x:Name="ClipboardSwitch" OnContent="" OffContent="" AutomationProperties.Name="Zwischenablage in neuen Sitzungen teilen" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Ton des anderen PCs" Description="Neue Sitzungen spielen den Ton des anderen PCs ab, solange der andere PC es erlaubt. Aus ist der Standard; in der Sitzung lässt es sich jederzeit einschalten.">
+                <ToggleSwitch x:Name="SoundSwitch" OnContent="" OffContent="" AutomationProperties.Name="Ton in neuen Sitzungen abspielen" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Bild als H.264" Description="Das Bild des anderen PCs kommt als H.264-Video: das braucht bei bewegtem Bild und langsamen Leitungen viel weniger Daten als die verlustfreien Kacheln. Dafür lädt ThixDesk beim ersten Mal den Decoder von Cisco (OpenH264, etwa 0,5 MB) und speichert ihn im Datenordner. Aus: verlustfreie Kacheln. OpenH264 Video Codec provided by Cisco Systems, Inc.">
+                <ToggleSwitch x:Name="H264Switch" OnContent="" OffContent="" AutomationProperties.Name="Bild als H.264 anfordern" />
+              </mat:MatSettingRow>
+              <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,-4,0,12">
+                <TextBlock x:Name="H264StateText" Theme="{StaticResource MatText.Muted}" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="520" />
+                <Button Click="OnH264LicenseClick">
+                  <controls:IconLabel Icon="external" Text="Lizenz" />
+                </Button>
+              </StackPanel>
+              <mat:MatSettingRow Title="Dateien senden" Description="Neue Sitzungen dürfen Dateien an den anderen PC schicken (dort landen sie im Ordner Downloads, und die Person am PC sieht es), solange der andere PC es erlaubt.">
+                <ToggleSwitch x:Name="FilesSwitch" OnContent="" OffContent="" AutomationProperties.Name="Dateien in neuen Sitzungen senden dürfen" />
+              </mat:MatSettingRow>
             </StackPanel>
           </TabItem>
 

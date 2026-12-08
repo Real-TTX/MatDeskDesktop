@@ -40,6 +40,20 @@ internal sealed class FakeHost : IQuickDeskHost
 
     public void NewPassword() => NewPasswords++;
 
+    public QuickDeskShare Share { get; private set; } = QuickDeskShare.All;
+
+    public List<(bool? Clipboard, bool? Files, bool? Audio)> ShareCalls { get; } = [];
+
+    public event Action<Matgate.Agent.Desk.DeskNotice>? Notice;
+
+    public void SetShare(bool? clipboard = null, bool? files = null, bool? audio = null)
+    {
+        ShareCalls.Add((clipboard, files, audio));
+        Share = new QuickDeskShare(clipboard ?? Share.Clipboard, files ?? Share.Files, audio ?? Share.Audio);
+    }
+
+    public void RaiseNotice(Matgate.Agent.Desk.DeskNotice notice) => Notice?.Invoke(notice);
+
     public void Raise() => Changed?.Invoke();
 }
 
@@ -458,6 +472,81 @@ public sealed class QuickDeskWindowTests
             Assert.DoesNotContain("Color.FromArgb", text);
             Assert.DoesNotContain("Brushes.", text);
         }
+    }
+
+    // ---- clipboard, sound and files (docs/thixdesk-plan.md, step 9.2 and 9.5)
+
+    [AvaloniaFact]
+    public void TheWindowSaysWhatTheSupportMayDoBesidesLookingAndSwitchesItAtTheHost()
+    {
+        var (window, host) = Open(Target);
+        window.Render(Online(host));
+
+        // All allowed to begin with - and said in words, with the Downloads folder named as the one place for files.
+        Assert.Equal((true, true, true), (window.ShareSwitches.Clipboard.IsChecked == true, window.ShareSwitches.Files.IsChecked == true, window.ShareSwitches.Audio.IsChecked == true));
+        Assert.Contains("Ordner Downloads", FindText(window));
+        Save(window, "share");
+
+        window.ShareSwitches.Files.IsChecked = false;
+        Assert.Equal((true, false, true), (host.ShareCalls[^1].Clipboard, host.ShareCalls[^1].Files, host.ShareCalls[^1].Audio));
+
+        // The host changes by itself (the bar): the window follows, and does not send it back.
+        var calls = host.ShareCalls.Count;
+        host.State = host.State with { Share = new QuickDeskShare(false, false, true) };
+        window.Render(host.State);
+        Assert.Equal((false, false, true), (window.ShareSwitches.Clipboard.IsChecked == true, window.ShareSwitches.Files.IsChecked == true, window.ShareSwitches.Audio.IsChecked == true));
+        Assert.Equal(calls, host.ShareCalls.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void TheBarShowsTheSwitchesAndEveryUseOfTheClipboardTheSoundAndFilesAndTheSwitchesWorkThere()
+    {
+        var (window, host) = Open(Target);
+        window.Render(Online(host, QuickDeskPhase.Watching, "Max Mustermann"));
+        Settle();
+        var overlay = window.Overlay;
+        Assert.Equal("Max Mustermann sieht Ihren Bildschirm", overlay.BarText);
+        Assert.True(overlay.Switches.Clipboard.IsVisible);
+
+        // Every use is a line: in the bar over the screen and in the list of the window.
+        host.RaiseNotice(new Matgate.Agent.Desk.DeskNotice(Matgate.Agent.Desk.DeskNoticeKind.ClipboardFromViewer, "text"));
+        host.RaiseNotice(new Matgate.Agent.Desk.DeskNotice(Matgate.Agent.Desk.DeskNoticeKind.FileIncoming, "Treiber.zip", 5_242_880, 1));
+        Settle();
+        Assert.Equal("Max Mustermann sendet die Datei „Treiber.zip“ (5 MB) in Ihren Ordner Downloads.", overlay.NoticeText);
+        host.RaiseNotice(new Matgate.Agent.Desk.DeskNotice(Matgate.Agent.Desk.DeskNoticeKind.FileReceived, "Treiber.zip", 5_242_880, Path: @"C:\Users\Anna\Downloads\Treiber.zip"));
+        Settle();
+        Assert.Equal("Datei gespeichert: „Treiber.zip“ im Ordner Downloads.", overlay.NoticeText);
+        Assert.Equal(3, window.NoticeLines.Count);
+        Assert.Contains("Max Mustermann hat Text in Ihre Zwischenablage gelegt.", window.NoticeLines[0]);
+        Assert.Contains("Datei gespeichert", FindText(window));
+        Save(window, "notices");
+
+        // The switches of the bar switch the host.
+        overlay.Switches.Files.IsChecked = false;
+        Assert.Equal((true, false, true), (host.ShareCalls[^1].Clipboard, host.ShareCalls[^1].Files, host.ShareCalls[^1].Audio));
+        overlay.Switches.Audio.IsChecked = false;
+        Assert.Equal((true, false, false), (host.ShareCalls[^1].Clipboard, host.ShareCalls[^1].Files, host.ShareCalls[^1].Audio));
+
+        // The session ends: the line is gone with the bar.
+        window.Render(Online(host));
+        Settle();
+        window.Render(Online(host, QuickDeskPhase.Watching, "Max Mustermann"));
+        Settle();
+        Assert.True(string.IsNullOrEmpty(window.Overlay.NoticeText));
+        window.Close();
+    }
+
+    [Theory]
+    [InlineData(Matgate.Agent.Desk.DeskNoticeKind.ClipboardToViewer, "image", "Ein Bild aus Ihrer Zwischenablage ging an Ihr Support.", 1)]
+    [InlineData(Matgate.Agent.Desk.DeskNoticeKind.FileIncoming, "a.txt", "Ihr Support sendet 3 Dateien (1 KB) in Ihren Ordner Downloads.", 3)]
+    [InlineData(Matgate.Agent.Desk.DeskNoticeKind.SoundStarted, null, "Ihr Support hört den Ton Ihres Computers mit.", 1)]
+    [InlineData(Matgate.Agent.Desk.DeskNoticeKind.SoundStopped, null, "Ihr Support hört den Ton nicht mehr mit.", 1)]
+    [InlineData(Matgate.Agent.Desk.DeskNoticeKind.FileRefused, "off", "Eine Datei von Ihrem Support wurde abgewiesen – Sie haben Dateien ausgeschaltet.", 1)]
+    [InlineData(Matgate.Agent.Desk.DeskNoticeKind.FileRefused, "failed", "Eine Datei konnte nicht gespeichert werden – nichts wurde behalten.", 1)]
+    public void EveryNoticeIsToldInWords(Matgate.Agent.Desk.DeskNoticeKind kind, string? detail, string expected, int count)
+    {
+        Assert.Equal(expected, QuickDeskNotices.Describe(new Matgate.Agent.Desk.DeskNotice(kind, detail, 1024, count)));
     }
 
     private static string FindSourceFolder()

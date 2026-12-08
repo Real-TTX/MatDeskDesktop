@@ -41,6 +41,8 @@ public sealed partial class DeskEndToEndTests
 
         using var data = new TestData();
         SettingsService.Update(settings => settings with { ConfirmCloseSession = false, OpenSessionIn = OpenSessionIn.Window });
+        // H.264 for real (step 9.1): Cisco's decoder is fetched into the test's data folder; the host (Windows: Media Foundation) encodes, the picture is decoded here.
+        H264Codec.FetchForTests = (folder, token) => Matgate.Display.Video.OpenH264Binary.EnsureAsync(folder, null, token);
         var save = DeskServers.SaveAsync(new DeskServerAccount { Name = "Matgate Test", ServerUrl = Server });
         Wait(save, TimeSpan.FromSeconds(30));
         var account = save.Result;
@@ -93,10 +95,30 @@ public sealed partial class DeskEndToEndTests
                 }
 
                 Assert.True(window.IsConnected, $"the session ended after the input: {window.StateText}");
+
+                // Clipboard, sound and files (step 9.2 and 9.5): the host says what it allows; the sound is asked for (a generated tone in test mode); a file
+                // goes to the host's Downloads folder - in test mode a folder in the temp directory, never the real one - and comes back named.
+                WaitUntil(() => window.View.Capabilities is { Clipboard: true, Files: true, Audio: true }, TimeSpan.FromSeconds(20), "what the host allows");
+                window.View.ShareControls.Sound.IsChecked = true;
+                var file = Path.Combine(data.Folder, "e2e-datei.txt");
+                File.WriteAllText(file, "Von ThixDesk");
+                Wait(window.View.SendFilesAsync([file]), TimeSpan.FromSeconds(30));
+                Assert.Contains("liegt im Ordner Downloads", window.View.TransferText, StringComparison.Ordinal);
+                var downloads = Path.Combine(Path.GetTempPath(), "Matgate Agent", "Downloads (Test)");
+                Assert.Contains(Directory.GetFiles(downloads), saved => Path.GetFileName(saved).StartsWith("e2e-datei", StringComparison.Ordinal));
+                for (var settle = DateTime.UtcNow.AddSeconds(1); DateTime.UtcNow < settle;)
+                {
+                    Pump();
+                }
+
+                Assert.True(window.View.IsSoundOn, "the sound was asked for");
+                Assert.True(window.IsConnected, $"the session ended after the file: {window.StateText}");
             }
 
             window.View.MeasureStatus();
             Assert.NotNull(window.View.LatestStatus);
+            Assert.Equal("H.264", window.View.FormatLabel);
+            Assert.True(window.View.LatestStatus!.Value.Frames >= 0);
         }
         finally
         {

@@ -36,6 +36,9 @@ internal sealed class FakeDeskServer : HttpMessageHandler
 
     public bool Unreachable { get; set; }
 
+    /// <summary>How long the info answer takes (a server behind a firewall that drops packets).</summary>
+    public TimeSpan InfoDelay { get; set; }
+
     public int LogoutCalls { get; private set; }
 
     public List<string?> Authorizations { get; } = [];
@@ -71,6 +74,11 @@ internal sealed class FakeDeskServer : HttpMessageHandler
         var path = request.RequestUri!.AbsolutePath;
         if (path == DeskApi.InfoPath)
         {
+            if (InfoDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(InfoDelay, cancellationToken);
+            }
+
             if (InfoText is { } text)
             {
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8, "text/html") };
@@ -191,10 +199,26 @@ internal sealed class FakeDeskScreenServer : IDisposable
 
     public static async Task<(string Op, JsonObject Data)> Receive(WebSocket socket)
     {
-        var buffer = new byte[64 * 1024];
-        var result = await socket.ReceiveAsync(buffer, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
-        var (op, data, _) = DeskWire.Decode(buffer.AsMemory(0, result.Count));
+        var (op, data, _) = await ReceiveWithPayload(socket);
         return (op, data);
+    }
+
+    /// <summary>The next message with its bytes (a piece of a file is bigger than one read).</summary>
+    public static async Task<(string Op, JsonObject Data, byte[] Payload)> ReceiveWithPayload(WebSocket socket)
+    {
+        var buffer = new byte[64 * 1024];
+        using var message = new MemoryStream();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        ValueWebSocketReceiveResult result;
+        do
+        {
+            result = await socket.ReceiveAsync(buffer.AsMemory(), timeout.Token);
+            message.Write(buffer, 0, result.Count);
+        }
+        while (!result.EndOfMessage);
+
+        var (op, data, payload) = DeskWire.Decode(message.GetBuffer().AsMemory(0, (int)message.Length));
+        return (op, data, payload.ToArray());
     }
 
     public void Dispose()

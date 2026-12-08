@@ -45,6 +45,13 @@
               <TextBlock Grid.Row="2" Text="Daten" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <SelectableTextBlock Grid.Row="2" Grid.Column="1" x:Name="DataText" Margin="0,3" TextWrapping="Wrap" />
             </Grid>
+            <!-- Cisco's condition: the notice and the licence text where the licences are shown -->
+            <StackPanel Spacing="6">
+              <TextBlock x:Name="CodecNotice" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <Expander Header="Lizenz von OpenH264 (Cisco)">
+                <SelectableTextBlock x:Name="CodecLicense" TextWrapping="Wrap" FontSize="11.5" />
+              </Expander>
+            </StackPanel>
             <TextBlock Text="© Matthias Schmoldt. Gestaltung und Symbole: MatDesign (Symbole: Lucide, ISC-Lizenz). Desk-API und Bildformat aus Matgate (Mat.Remote). Avalonia und .NET (MIT)." TextWrapping="Wrap" Theme="{StaticResource MatText.Faint}" />
           </StackPanel>
         </Border>

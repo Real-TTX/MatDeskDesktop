@@ -24,6 +24,9 @@ internal sealed class TestData : IDisposable
         DeskClient.DownloadsFolderForTests = Path.Combine(Folder, "Downloads");
         ServerSocket.ConnectForTests = null;
         Ui.OpenExternalForTests = Opened.Add;
+        // No test fetches Cisco's decoder from the network: a session that wants H.264 finds the fetch failing and uses tiles (a test that wants more sets its own).
+        H264Codec.ResetForTests();
+        H264Codec.FetchForTests = (_, _) => throw new HttpRequestException("offline in tests");
     }
 
     public string Folder { get; }
@@ -34,6 +37,7 @@ internal sealed class TestData : IDisposable
     public void Dispose()
     {
         Ui.OpenExternalForTests = null;
+        H264Codec.ResetForTests();
         DeskServers.HandlerForTests = null;
         DeskClient.DownloadsFolderForTests = null;
         ServerSocket.ConnectForTests = null;
