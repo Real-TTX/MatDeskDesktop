@@ -109,7 +109,7 @@ public static class UnattendedAccess
         progress?.Invoke("Das Gerät beim Server anmelden …");
         // The same computer set up before (the settings were lost, the device is still on the server and offline): it keeps its ID.
         var before = (await DeskClient.DevicesAsync(serverId, cancellationToken))
-            .FirstOrDefault(entry => !entry.Online && entry.Os == os && string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(entry => !entry.Online && entry.Os == os && string.Equals(entry.Name, name.Length > 60 ? name[..60].Trim() : name, StringComparison.OrdinalIgnoreCase)); // the server keeps 60 characters of a name
         var device = await DeskClient.RegisterDeviceAsync(serverId, name, os, groupId, before?.DeskId, cancellationToken);
         var registered = true;
         try

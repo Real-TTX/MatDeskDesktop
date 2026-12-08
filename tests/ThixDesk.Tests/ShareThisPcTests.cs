@@ -154,12 +154,29 @@ public sealed class ShareThisPcTests
         // A server that takes only hosts with an invitation: ThixDesk makes one for this computer.
         await ShareThisPc.StartAsync(account.Id);
         await Until(() => ShareThisPc.State.Phase == SharePhase.Online, "online");
-        Assert.Equal("Diesen PC freigeben: " + AppInfo.MachineName, Assert.Single(server.Invites).Note);
+        Assert.Equal(ShareThisPc.InviteNote(), Assert.Single(server.Invites).Note);
+        Assert.StartsWith("Diesen PC freigeben: ", ShareThisPc.InviteNote());
         Assert.Equal("K7Q2", Assert.Single(server.Registrations).Invite);
 
         await server.HelloAsync("s1", viewer: "Anna", inviteOwner: true);
         Assert.Equal(DeskOps.Accepted, (await server.NextAnswerAsync())!.Op);
         Assert.Equal(("Anna", true), (asked.Single().Viewer, asked.Single().Invited));
+    }
+
+    [Fact]
+    public void TheNoteOfTheInvitationFitsTheServersLimitWhateverTheComputerIsCalled()
+    {
+        using var data = new TestData();
+        AppInfo.Pin("1.0.0", machineName: new string('M', 120));
+
+        try
+        {
+            Assert.Equal(80, ShareThisPc.InviteNote().Length);
+        }
+        finally
+        {
+            AppInfo.Pin(null);
+        }
     }
 
     [Fact]

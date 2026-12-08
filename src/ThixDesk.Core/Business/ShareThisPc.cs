@@ -198,10 +198,18 @@ public static class ShareThisPc
                 throw new BusinessException($"„{account.Name}“ nimmt nur PCs mit einer Einladung an – bitte erst dort anmelden (Einstellungen › Server).");
             }
 
-            invite = (await DeskClient.CreateInviteAsync(account.Id, "Diesen PC freigeben: " + AppInfo.MachineName, cancellationToken)).Code;
+            invite = (await DeskClient.CreateInviteAsync(account.Id, InviteNote(), cancellationToken)).Code;
         }
 
         return new Running(account, invite);
+    }
+
+    /// <summary>The note of this computer's own invitation: a computer's name can be long (a Mac's host name often is), and the server takes 80 characters.</summary>
+    internal static string InviteNote()
+    {
+        const string prefix = "Diesen PC freigeben: ";
+        var name = AppInfo.MachineName;
+        return prefix + (name.Length > 80 - prefix.Length ? name[..(80 - prefix.Length)] : name);
     }
 
     private static void Begin(Running running)
