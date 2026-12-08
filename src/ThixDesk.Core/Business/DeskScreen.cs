@@ -454,7 +454,22 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
                 throw new BusinessException($"„{file.Name}“ hat sich beim Senden verändert.");
             }
 
-            await SendAsync("screen.clip.chunk", new JsonObject { ["id"] = transfer.Id, ["index"] = index, ["offset"] = sent }, buffer.AsMemory(0, read));
+            // The write can block for good when the other side has stopped reading (the socket's buffers are full: smaller ones on macOS than elsewhere): the end of the session or the
+            // answer of the host must not wait for it.
+            var chunk = SendAsync("screen.clip.chunk", new JsonObject { ["id"] = transfer.Id, ["index"] = index, ["offset"] = sent }, buffer.AsMemory(0, read));
+            var first = await Task.WhenAny(chunk, _ended.Task, transfer.Done.Task);
+            if (first != chunk)
+            {
+                if (_ended.Task.IsCompleted && !transfer.Done.Task.IsCompleted)
+                {
+                    throw new BusinessException("Die Sitzung ist beendet – die Dateien sind nicht angekommen.");
+                }
+
+                await transfer.Done.Task;
+                return;
+            }
+
+            await chunk;
             sent += read;
             progress?.Report(new DeskTransferProgress(index, transfer.FileCount, file.Name, sent, total));
         }
