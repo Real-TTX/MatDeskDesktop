@@ -93,7 +93,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         var bar = new DockPanel { Margin = new Thickness(12, 7), LastChildFill = true };
         bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
         bar.Children.Add(Ui.Docked(new Border { Margin = new Thickness(0, 0, 12, 0), Child = _pill, VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
-        bar.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Children = { title, route } });
+        bar.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true, Children = { title, route } });
 
         _overlayTitle.Use(TextBlock.ForegroundProperty, "Mat.Text");
         _overlayText.Themed("MatText.Muted");
@@ -370,6 +370,9 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _overlayIcon.Icon = overlayIcon ?? icon;
         _overlayIcon.Use(MatIcon.ForegroundProperty, Tones.Strong(tone));
         _image.Opacity = title is null ? 1 : 0.35;
+
+        // Strg+Alt+Entf and Vollbild only mean something while the picture runs (the bar has no room for more than the way back otherwise).
+        _secureAttention.IsVisible = _fullScreen.IsVisible = title is null;
     }
 
     private void ToggleFullScreen()
