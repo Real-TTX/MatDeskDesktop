@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
+using Mat.Remote.Contracts.Desk;
 using MatDesktop;
 
 namespace ThixDesk.Share;
@@ -19,7 +20,7 @@ public sealed class SessionOverlay
     /// <summary>The width of the frame in device-independent pixels.</summary>
     public const double Thickness = 6;
 
-    private const double BarWidth = 760;
+    private const double BarWidth = 900;
     private const double BarHeight = 58;
 
     private readonly Func<IReadOnlyList<Screen>> _screens;
@@ -28,6 +29,9 @@ public sealed class SessionOverlay
     private readonly string _endDescription;
     private readonly List<Window> _windows = [];
     private readonly Action<ShareSwitches>? _shareChanged;
+    private readonly Action? _revoke;
+    private Button? _revokeButton;
+    private MatIcon? _icon;
     private ToggleButton _clipboard = new();
     private ToggleButton _files = new();
     private ToggleButton _audio = new();
@@ -37,19 +41,23 @@ public sealed class SessionOverlay
     private string _noticeText = "";
     private bool _setting;
     private bool _hiding;
+    private string _mode = DeskModes.Control;
 
     /// <param name="screens">the screens of this computer</param>
     /// <param name="end">what "Beenden" does: ends QuickDesk altogether, or in ThixDesk the session alone</param>
     /// <param name="shareChanged">the person switched clipboard, files or sound in the bar</param>
     /// <param name="product">the name of the windows ("QuickDesk", "ThixDesk")</param>
     /// <param name="endDescription">what a screen reader says of "Beenden"</param>
+    /// <param name="revoke">"Nur noch ansehen lassen": the person takes the control back, the session stays (null: no such button)</param>
     public SessionOverlay(
         Func<IReadOnlyList<Screen>> screens,
         Action end,
         Action<ShareSwitches>? shareChanged = null,
         string product = "QuickDesk",
-        string endDescription = "Sitzung beenden und QuickDesk schließen")
+        string endDescription = "Sitzung beenden und QuickDesk schließen",
+        Action? revoke = null)
     {
+        _revoke = revoke;
         _screens = screens;
         _end = end;
         _shareChanged = shareChanged;
@@ -64,6 +72,15 @@ public sealed class SessionOverlay
 
     /// <summary>True when every window of the frame and the bar is still up (somebody may have closed one, with Alt+F4 for example: they refuse that, but it is checked, not assumed).</summary>
     public bool IsComplete => IsShown && _windows.All(window => window.IsVisible);
+
+    /// <summary>The button "Nur noch ansehen lassen" (tests); it shows only while the one who watches steers.</summary>
+    public Button? RevokeButton => _revokeButton;
+
+    /// <summary>What the bar says: "Anna sieht Ihren Bildschirm" or "Anna steuert Ihren PC" (and "Steuerung angefragt" while the watcher asked to steer).</summary>
+    public static string Describe(string who, string mode, bool controlRequested) =>
+        mode == DeskModes.View
+            ? $"{who} sieht Ihren Bildschirm" + (controlRequested ? " – Steuerung angefragt" : "")
+            : $"{who} steuert Ihren PC";
 
     /// <summary>The text in the bar (tests).</summary>
     public string? BarText => _text?.Text;
@@ -112,10 +129,14 @@ public sealed class SessionOverlay
         return button;
     }
 
-    /// <summary>Puts the frame and the bar up for <paramref name="who"/>; a second call only changes the text.</summary>
-    public void Show(string who)
+    /// <summary>
+    /// Puts the frame and the bar up for <paramref name="who"/> - who <b>sees</b> (<see cref="DeskModes.View"/>) or <b>steers</b> (<see cref="DeskModes.Control"/>, the default) -; a second call only changes the text
+    /// and the button "Nur noch ansehen lassen".
+    /// </summary>
+    public void Show(string who, string mode = DeskModes.Control, bool controlRequested = false)
     {
-        var text = $"{who} sieht Ihren Bildschirm";
+        _mode = mode == DeskModes.View ? DeskModes.View : DeskModes.Control;
+        var text = Describe(who, _mode, controlRequested);
         if (IsShown && !IsComplete)
         {
             // a window of the frame went missing: put the whole thing up again
@@ -129,6 +150,7 @@ public sealed class SessionOverlay
                 _text.Text = text;
             }
 
+            ShowMode();
             return;
         }
 
@@ -175,7 +197,23 @@ public sealed class SessionOverlay
         _windows.Clear();
         _text = null;
         _notice = null;
+        _revokeButton = null;
+        _icon = null;
         _noticeText = "";
+    }
+
+    // The icon and the button follow the mode: an eye while he only watches, a keyboard (and "Nur noch ansehen lassen") while he steers.
+    private void ShowMode()
+    {
+        if (_icon is not null)
+        {
+            _icon.Icon = _mode == DeskModes.View ? "eye" : "keyboard";
+        }
+
+        if (_revokeButton is not null)
+        {
+            _revokeButton.IsVisible = _mode == DeskModes.Control && _revoke is not null;
+        }
     }
 
     private Window NewOverlayWindow(PixelRect area, double scaling)
@@ -229,6 +267,9 @@ public sealed class SessionOverlay
         _notice.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
         var end = ShareUi.Button("power", "Beenden");
         end.Click += (_, _) => _end();
+        _revokeButton = ShareUi.Button("eye", "Nur noch ansehen lassen");
+        _revokeButton.Click += (_, _) => _revoke?.Invoke();
+        ToolTip.SetTip(_revokeButton, "Nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.");
         Avalonia.Automation.AutomationProperties.SetName(end, _endDescription);
         var content = new DockPanel { Margin = new Thickness(16, 0, 8, 0), LastChildFill = true };
         DockPanel.SetDock(end, Dock.Right);
@@ -237,10 +278,15 @@ public sealed class SessionOverlay
         _files = Switch("upload", "Dateien empfangen", _share.Files);
         _audio = Switch("volume", "Ton", _share.Audio);
         var switches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center, Children = { _clipboard, _files, _audio } };
+        DockPanel.SetDock(_revokeButton, Dock.Right);
+        content.Children.Add(_revokeButton);
         DockPanel.SetDock(switches, Dock.Right);
         content.Children.Add(switches);
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _text, _notice } };
-        content.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new MatIcon { Icon = "eye", Size = 18, VerticalAlignment = VerticalAlignment.Center }.Use(MatIcon.ForegroundProperty, "Mat.OnDanger"), texts } });
+        _icon = new MatIcon { Icon = "eye", Size = 18, VerticalAlignment = VerticalAlignment.Center };
+        _icon.Use(MatIcon.ForegroundProperty, "Mat.OnDanger");
+        content.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _icon, texts } });
+        ShowMode();
         window.Content = new Border { Child = content };
         window.Show();
     }

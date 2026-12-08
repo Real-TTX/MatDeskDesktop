@@ -152,6 +152,8 @@ internal static class SelfTest
 
         public QuickDeskShare Share { get; private set; } = QuickDeskShare.All;
 
+        public Task<bool> RevokeControlAsync() => Task.FromResult(false);
+
         public event Action<Matgate.Agent.Desk.DeskNotice>? Notice
         {
             add { }

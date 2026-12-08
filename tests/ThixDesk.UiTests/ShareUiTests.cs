@@ -86,20 +86,20 @@ public sealed partial class UiTests
             Assert.StartsWith("ThixDesk", dialog.Title);
             Assert.Equal("Ablehnen", Avalonia.Automation.AutomationProperties.GetName(dialog.DeclineButton));
             Assert.True(dialog.DeclineButton.IsDefault, "the default is no");
-            Assert.Contains("möchte zugreifen", panel.ShareState.Text);
+            Assert.Contains("möchte steuern", panel.ShareState.Text);
             Assert.False(ShareCoordinator.Overlay.IsShown);
             Save(dialog, "share-question");
 
             // "Zulassen": the red frame and the bar say who sees the screen.
             Click(dialog.AllowButton);
             WaitFor(() => ShareCoordinator.Overlay.IsShown, window);
-            Assert.Equal("Max Mustermann sieht Ihren Bildschirm", ShareCoordinator.Overlay.BarText);
-            Assert.Contains("sieht deinen Bildschirm", panel.ShareState.Text);
+            Assert.Equal("Max Mustermann steuert Ihren PC", ShareCoordinator.Overlay.BarText);
+            Assert.Contains("steuert deinen PC", panel.ShareState.Text);
             Assert.Equal(SharePhase.Watching, ShareThisPc.State.Phase);
             Assert.NotEmpty(ShareCoordinator.Overlay.Windows);
             Assert.All(ShareCoordinator.Overlay.Windows, overlay => Assert.True(overlay.Topmost));
-            Assert.Contains("sieht den Bildschirm", TrayLines(), StringComparison.Ordinal);
-            Assert.Equal("Jemand sieht deinen Bildschirm", ThixDesk.Tray.TrayIcon.State.Word);
+            Assert.Contains("steuert den PC", TrayLines(), StringComparison.Ordinal);
+            Assert.Equal("Jemand steuert deinen PC", ThixDesk.Tray.TrayIcon.State.Word);
 
             // "Beenden" in the bar ends the session - not ThixDesk, and the share stays on.
             var end = ShareCoordinator.Overlay.Windows.SelectMany(overlay => overlay.GetVisualDescendants().OfType<Button>()).Single(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Sitzung beenden");

@@ -65,7 +65,7 @@ public sealed record AppSettings
 
     // ---- Servers ----
 
-    /// <summary>The desk servers this computer knows (Matgate, MatDesk, MatRemote); the token of each is in the vault, not in here.</summary>
+    /// <summary>The desk servers this computer knows (Matgate, MatDesk); the token of each is in the vault, not in here.</summary>
     public IReadOnlyList<DeskServerAccount> Servers { get; init; } = [];
 
     /// <summary>The server used when none is chosen; null: the first.</summary>

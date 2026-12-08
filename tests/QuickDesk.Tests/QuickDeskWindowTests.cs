@@ -40,6 +40,14 @@ internal sealed class FakeHost : IQuickDeskHost
 
     public void NewPassword() => NewPasswords++;
 
+    public int Revokes { get; private set; }
+
+    public Task<bool> RevokeControlAsync()
+    {
+        Revokes++;
+        return Task.FromResult(true);
+    }
+
     public QuickDeskShare Share { get; private set; } = QuickDeskShare.All;
 
     public List<(bool? Clipboard, bool? Files, bool? Audio)> ShareCalls { get; } = [];
@@ -65,11 +73,11 @@ public sealed class QuickDeskWindowTests
 {
     private static readonly string? ShotFolder = Environment.GetEnvironmentVariable("THIXDESK_SCREENSHOTS");
 
-    private static readonly QuickDeskName Target = QuickDeskName.Create(new Uri("https://desk.rltx.de"), "K7Q2", null);
+    internal static readonly QuickDeskName Target = QuickDeskName.Create(new Uri("https://desk.rltx.de"), "K7Q2", null);
 
-    private static void Settle() => Dispatcher.UIThread.RunJobs();
+    internal static void Settle() => Dispatcher.UIThread.RunJobs();
 
-    private static void Save(Window window, string name)
+    internal static void Save(Window window, string name)
     {
         if (ShotFolder is null)
         {
@@ -77,10 +85,16 @@ public sealed class QuickDeskWindowTests
         }
 
         Directory.CreateDirectory(ShotFolder);
-        window.CaptureRenderedFrame()?.Save(Path.Combine(ShotFolder, $"quickdesk-{name}.png"));
+        for (var round = 0; round < 4; round++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
+
+        window.CaptureRenderedFrame()?.Save(Path.Combine(ShotFolder, $"quickdesk-{name.ToLowerInvariant()}.png"));
     }
 
-    private static (QuickDeskWindow Window, FakeHost Host) Open(QuickDeskName? target = null)
+    internal static (QuickDeskWindow Window, FakeHost Host) Open(QuickDeskName? target = null)
     {
         var host = new FakeHost();
         var window = new QuickDeskWindow(target, (_, _) => host);
@@ -89,8 +103,9 @@ public sealed class QuickDeskWindowTests
         return (window, host);
     }
 
-    private static QuickDeskState Online(FakeHost host, QuickDeskPhase phase = QuickDeskPhase.Online, string? viewer = null) =>
-        host.State = host.State with { Phase = phase, DeskId = "482915307", Password = "x7k2pq", Viewer = viewer };
+    // A watcher only looks (the mode "view") unless a test says it steers.
+    internal static QuickDeskState Online(FakeHost host, QuickDeskPhase phase = QuickDeskPhase.Online, string? viewer = null, string mode = "view") =>
+        host.State = host.State with { Phase = phase, DeskId = "482915307", Password = "x7k2pq", Viewer = viewer, ViewerMode = phase == QuickDeskPhase.Watching ? mode : null };
 
     [AvaloniaFact]
     public void TheWindowShowsTheServersAddressLargeTheIdAndThePasswordInLightAndDark()
@@ -560,13 +575,13 @@ public sealed class QuickDeskWindowTests
         return Path.Combine(folder ?? throw new DirectoryNotFoundException("src/QuickDesk"), "src", "QuickDesk");
     }
 
-    private static string FindText(Control root) =>
+    internal static string FindText(Control root) =>
         string.Join("\n", Descendants(root).OfType<TextBlock>().Select(block => block.Text));
 
-    private static Button FindButton(Control root, string text) =>
+    internal static Button FindButton(Control root, string text) =>
         Descendants(root).OfType<Button>().First(button => Descendants(button).OfType<TextBlock>().Any(block => block.Text == text));
 
-    private static IEnumerable<Control> Descendants(Control root)
+    internal static IEnumerable<Control> Descendants(Control root)
     {
         yield return root;
         foreach (var child in Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(root).OfType<Control>())

@@ -61,6 +61,9 @@ public static class QuickDeskInfo
         }
     }
 
+    /// <summary>What to say under the ID when the fixed ID of this computer is held by another connection and this start took a random one (<see cref="QuickDeskState.FixedIdBusy"/>).</summary>
+    public const string FixedIdBusyText = "Die feste ID dieses Computers ist gerade belegt (anderes Programm, anderer Benutzer oder der installierte Agent) – diese ID gilt nur für diesen Start.";
+
     /// <summary>The server's word for a problem, in the person's words; null when there is none to say.</summary>
     public static string? ProblemText(string? problem, QuickDeskPhase phase)
     {
@@ -77,6 +80,7 @@ public static class QuickDeskInfo
             "unreachable" => "Der Server ist nicht erreichbar. QuickDesk versucht es weiter – prüfen Sie Ihre Internetverbindung.",
             "too_many_requests" => "Der Server ist gerade beschäftigt. QuickDesk versucht es gleich noch einmal.",
             "too_many_hosts" => "Der Server hat im Moment keinen Platz. QuickDesk versucht es gleich noch einmal.",
+            QuickErrors.BadPcKey => "Der Server hat den Schlüssel dieses Computers nicht angenommen. QuickDesk versucht es weiter.",
             _ => "Der Server hat QuickDesk abgewiesen (" + problem + ").",
         };
     }

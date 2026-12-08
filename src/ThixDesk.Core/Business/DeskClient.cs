@@ -172,9 +172,10 @@ public static class DeskClient
     public static async Task<DeviceResponse> RegisterDeviceAsync(Guid serverId, string name, string os, Guid? groupId, string? replaceDeskId, string? installId = null, CancellationToken cancellationToken = default)
     {
         var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var pcKey = PcKeyOf(account);
         var answer = await CallAsync(account, token, async http =>
         {
-            using var response = await http.PostAsJsonAsync(account.ServerUrl + DeskApi.DevicesPath, new DeviceRequest(name, os, AppInfo.Version, groupId, replaceDeskId, installId), DeskApi.Json, cancellationToken);
+            using var response = await http.PostAsJsonAsync(account.ServerUrl + DeskApi.DevicesPath, new DeviceRequest(name, os, AppInfo.Version, groupId, replaceDeskId, installId, pcKey), DeskApi.Json, cancellationToken);
             if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict or HttpStatusCode.NotImplemented or HttpStatusCode.BadRequest or HttpStatusCode.Forbidden)
             {
                 throw new BusinessException(await DeviceRefusalAsync(account, response, cancellationToken));
@@ -185,6 +186,13 @@ public static class DeskClient
         }, cancellationToken);
         return answer is { AgentToken.Length: > 0 } ? answer : throw new BusinessException($"„{account.Name}“ hat kein Gerät geliefert.");
     }
+
+    /// <summary>Tests: the key of this PC for a server (null: none). The program computes it from the machine id (<see cref="PcKey"/>); nothing is written to the disk for it.</summary>
+    internal static Func<Uri, string?>? PcKeyForTests { get; set; }
+
+    /// <summary>The key that makes the server give this PC its fixed Desk-ID (docs/thixdesk-plan.md, step 10 C), when the server says <c>pcid</c> - null without a machine id.</summary>
+    internal static string? PcKeyOf(DeskServerAccount account) =>
+        Uri.TryCreate(account.ServerUrl, UriKind.Absolute, out var server) ? (PcKeyForTests ?? PcKey.Compute)(server) : null;
 
     /// <summary>Takes a device away on the server (its token stops working). False: the server did not know it (any more) - which is what was wanted.</summary>
     public static async Task<bool> RemoveDeviceAsync(Guid serverId, string deskId, CancellationToken cancellationToken = default)

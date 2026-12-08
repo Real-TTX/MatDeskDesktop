@@ -49,7 +49,7 @@ internal sealed class TrayIcon : IDisposable
             // Somebody sees this computer: the one state that must never be missed, red like the frame on the screen.
             if (share.Phase == SharePhase.Watching)
             {
-                return MatState.Custom("Jemand sieht deinen Bildschirm", "--mat-danger", MatStateMark.Dot);
+                return MatState.Custom(share.IsViewing ? "Jemand sieht deinen Bildschirm" : "Jemand steuert deinen PC", "--mat-danger", MatStateMark.Dot);
             }
 
             if (share.IsOn)
@@ -111,13 +111,13 @@ internal sealed class TrayIcon : IDisposable
     private void Update()
     {
         _menu.State = State;
-        _menu.TooltipText = ShareThisPc.State.Phase == SharePhase.Watching ? "Jemand sieht deinen Bildschirm" : "Fernwartung";
+        _menu.TooltipText = ShareThisPc.State is { Phase: SharePhase.Watching } watching ? (watching.IsViewing ? "Jemand sieht deinen Bildschirm" : "Jemand steuert deinen PC") : "Fernwartung";
         _menu.InstallUpdate = _updateAvailable ? () => _app.ShowMainWindow(window => window.ShowSettings(Pages.SettingsPage.UpdatesTab)) : null;
         _menu.ClearOwn();
 
         var server = DeskServers.Default();
         _menu.AddOwn(server is null ? "Noch kein Server" : $"Server: {MenuName(server.Name)} ({(server.IsSignedIn ? "angemeldet" : "nicht angemeldet")})", null, enabled: false);
-        _menu.AddOwn("Anderen PC steuern …", () => _app.ShowMainWindow(window => window.ShowStart()));
+        _menu.AddOwn("Anderen PC fernsteuern …", () => _app.ShowMainWindow(window => window.ShowStart()));
         _menu.AddOwn(ShareLine(), null, enabled: false);
         if (UnattendedAccess.Current is { ServerRemovalPending: false } unattended)
         {
@@ -135,7 +135,8 @@ internal sealed class TrayIcon : IDisposable
         return share.Phase switch
         {
             SharePhase.Off => "Freigabe: aus",
-            SharePhase.Watching => $"Freigabe: {share.Viewer} sieht den Bildschirm",
+            SharePhase.Watching => share.IsViewing ? $"Freigabe: {share.Viewer} sieht den Bildschirm" : $"Freigabe: {share.Viewer} steuert den PC",
+            SharePhase.Agent => $"Freigabe: über den unbeaufsichtigten Zugriff ({share.FormattedId})",
             SharePhase.Asking => $"Freigabe: {share.Viewer} fragt an",
             SharePhase.Failed => "Freigabe: nicht möglich",
             _ => share.DeskId is null ? "Freigabe: verbinde …" : $"Freigabe: an ({share.FormattedId})",

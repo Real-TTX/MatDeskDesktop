@@ -27,6 +27,7 @@ public sealed partial class SessionView
     private readonly ToggleButton _pin = new() { Padding = new Thickness(6), VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(999) };
     private readonly TextBlock _fullStatus = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
     private readonly StatusGraph _fullSpark = new() { Width = 56, Height = 16, IsSpark = true, VerticalAlignment = VerticalAlignment.Center };
+    private Button _fullSecureAttention = new();
     private readonly DispatcherTimer _hideBar = new() { Interval = TimeSpan.FromSeconds(1.2) };
     private bool _isFullScreen;
 
@@ -109,8 +110,10 @@ public sealed partial class SessionView
             }
         };
 
-        var title = new TextBlock { Text = _target.Title, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold, MaxWidth = 220, TextTrimming = TextTrimming.CharacterEllipsis };
+        var title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold, MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis };
         title.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        title.Text = DirectionText;
+        StateChanged += (_, _) => title.Text = DirectionText;
         var route = new IconLabel { Icon = "route", Text = $"Über {_target.ServerName}" };
         route.Use(TemplatedControl.ForegroundProperty, "Mat.TextMuted");
         ToolTip.SetTip(route, RouteText());
@@ -123,6 +126,7 @@ public sealed partial class SessionView
             _backend?.SecureAttention();
             _surface.Focus();
         }, compact: true);
+        _fullSecureAttention = secureAttention;
         Button? shareButton = null;
         shareButton = BarButton("sliders", "Austausch: Zwischenablage, Ton, Dateien", () => (_share.Flyout as FlyoutBase)?.ShowAt(shareButton!), compact: true);
         var minimize = BarButton("minus", "Minimieren", () => MinimizeRequested?.Invoke(this, EventArgs.Empty), compact: true);
@@ -135,7 +139,7 @@ public sealed partial class SessionView
         {
             Orientation = Orientation.Horizontal,
             Spacing = 10,
-            Children = { _pin, dot, title, route, _fullSpark, _fullStatus, separator, shareButton, secureAttention, minimize, leave, disconnect },
+            Children = { _pin, dot, title, _fullBadge, route, _fullSpark, _fullStatus, separator, _fullRequestControl, shareButton, secureAttention, minimize, leave, disconnect },
         };
         _fullBar.Padding = new Thickness(8, 6, 8, 6);
         _fullBar.Margin = new Thickness(12, 10, 12, 0);

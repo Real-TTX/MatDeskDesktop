@@ -170,7 +170,7 @@ public sealed partial class SessionView
     }
 
     /// <summary>Files may be sent now: connected, the other computer takes them, and the switch is on.</summary>
-    private bool CanSendFiles => _isConnected && _filesOn && _capabilities.Files && _sending is null;
+    private bool CanSendFiles => _isConnected && !IsViewOnly && _filesOn && _capabilities.Files && _sending is null;
 
     // ================================================================= what the other computer allows
 
@@ -181,7 +181,20 @@ public sealed partial class SessionView
         Allow(_clipboardSwitch, _clipboardWhy, capabilities.Clipboard, _clipboardOn);
         Allow(_soundSwitch, _soundWhy, capabilities.Audio, _soundOn);
         Allow(_filesSwitch, _filesWhy, capabilities.Files, _filesOn);
-        _sendFile.IsEnabled = _filesOn && capabilities.Files && _sending is null;
+        _sendFile.IsEnabled = _filesOn && capabilities.Files && _sending is null && !IsViewOnly;
+        if (IsViewOnly)
+        {
+            // "Nur ansehen": nothing of this computer reaches the other one - the clipboard of the other computer still comes here, files cannot go.
+            _filesSwitch.IsEnabled = false;
+            _filesSwitch.IsChecked = false;
+            _filesWhy.Text = "Im Modus „Nur ansehen“ nicht möglich.";
+            _filesWhy.IsVisible = true;
+            if (capabilities.Clipboard)
+            {
+                _clipboardWhy.Text = "Nur ansehen: Ihre Zwischenablage geht nicht zum anderen PC – die des anderen PCs kommt zu Ihnen.";
+                _clipboardWhy.IsVisible = true;
+            }
+        }
         if (!capabilities.Audio)
         {
             _audio.Stop();
@@ -247,7 +260,7 @@ public sealed partial class SessionView
         }
 
         _filesOn = on;
-        _sendFile.IsEnabled = on && _sending is null;
+        _sendFile.IsEnabled = on && _sending is null && !IsViewOnly;
     }
 
     /// <summary>The sound of the other computer (any thread): only while it is switched on here.</summary>
@@ -264,7 +277,7 @@ public sealed partial class SessionView
     /// <summary>This computer's clipboard to the session, when it changed since both sides last agreed (text, else a picture).</summary>
     internal async Task SyncClipboardAsync()
     {
-        if (!_isConnected || !IsClipboardOn || _backend is not { } backend || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard
+        if (!_isConnected || IsViewOnly || !IsClipboardOn || _backend is not { } backend || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard
             || Interlocked.Exchange(ref _clipSyncing, 1) == 1)
         {
             return;
@@ -471,7 +484,7 @@ public sealed partial class SessionView
         finally
         {
             _sending = null;
-            _sendFile.IsEnabled = _filesOn && _capabilities.Files;
+            _sendFile.IsEnabled = _filesOn && _capabilities.Files && !IsViewOnly;
             stop.Dispose();
         }
     }

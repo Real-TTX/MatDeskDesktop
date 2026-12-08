@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Desk;
 using ThixDesk.Core.Business;
 using ThixDesk.Share;
@@ -9,7 +10,7 @@ namespace ThixDesk.Sharing;
 
 /// <summary>
 /// The windows of "Diesen PC freigeben": the question before an access (<see cref="AccessDialog"/>, always on top, the default is "Ablehnen") and, while somebody watches, the red frame
-/// around every screen with the bar "Name sieht Ihren Bildschirm - Beenden" (<see cref="SessionOverlay"/>). <see cref="ShareThisPc"/> is the business; this is its face on the screen,
+/// around every screen with the bar "Name sieht Ihren Bildschirm" / "Name steuert Ihren PC" - Beenden (and "Nur noch ansehen lassen" while he steers) (<see cref="SessionOverlay"/>). <see cref="ShareThisPc"/> is the business; this is its face on the screen,
 /// and it stays whether or not the main window is open - the question must reach a person who has ThixDesk only in the tray. "Beenden" ends the session, not ThixDesk.
 /// </summary>
 internal static class ShareCoordinator
@@ -26,7 +27,8 @@ internal static class ShareCoordinator
         () => _ = ShareThisPc.EndSessionAsync(),
         share => ShareThisPc.SetAllowed(share.Clipboard, share.Files, share.Audio),
         "ThixDesk",
-        "Sitzung beenden");
+        "Sitzung beenden",
+        () => _ = ShareThisPc.RevokeControlAsync());
 
     /// <summary>The app starts: the question and the frame follow the business.</summary>
     public static void Install()
@@ -71,7 +73,7 @@ internal static class ShareCoordinator
         Overlay.ShowShare(new ShareSwitches(state.Allowed.Clipboard, state.Allowed.Files, state.Allowed.Audio));
         if (state.Phase == SharePhase.Watching)
         {
-            Overlay.Show(state.Viewer ?? "Jemand");
+            Overlay.Show(state.Viewer ?? "Jemand", state.ViewerMode ?? DeskModes.Control, state.ControlRequested);
         }
         else
         {

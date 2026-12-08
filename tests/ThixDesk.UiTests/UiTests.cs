@@ -562,7 +562,10 @@ public sealed partial class UiTests
             Assert.True(new FileInfo(Path.Combine(folder, name)).Length > 0, name);
         }
 
-        Assert.Equal((1100, 760), PictureSize(folder, "main-start-dark.png"));
+        // the start page is shown wide (both directions side by side); the rest at the natural size of the window
+        Assert.Equal((1560, 1080), PictureSize(folder, "main-start-dark.png"));
+        Assert.Equal((1560, 1080), PictureSize(folder, "main-start-incoming-light.png"));
+        Assert.Equal((1100, 760), PictureSize(folder, "main-about-dark.png"));
         Assert.Equal((64, 64), PictureSize(folder, "tray-icon-windows-running.png"));
 
         // Clock and version run and read as before.
@@ -610,7 +613,7 @@ public sealed partial class UiTests
         Assert.Equal([MatTrayRole.Settings, MatTrayRole.LogFolder, MatTrayRole.Separator, MatTrayRole.Quit], roles.TakeLast(4));
         Assert.Equal($"ThixDesk {AppInfo.Version}", entries[0].Text);
         Assert.Contains(entries, entry => entry.Role == MatTrayRole.Own && entry.Text == "Server: Support Büro (angemeldet)" && !entry.IsEnabled);
-        Assert.Contains(entries, entry => entry.Role == MatTrayRole.Own && entry.Text == "Anderen PC steuern …" && entry.IsEnabled);
+        Assert.Contains(entries, entry => entry.Role == MatTrayRole.Own && entry.Text == "Anderen PC fernsteuern …" && entry.IsEnabled);
         Assert.Contains(entries, entry => entry.Role == MatTrayRole.Own && entry.Text == "Freigabe: aus" && !entry.IsEnabled);
         Assert.Contains(entries, entry => entry.Role == MatTrayRole.Own && entry.Text == "Diesen PC freigeben …" && entry.IsEnabled);
         Assert.Equal("Beenden", entries[^1].Text);

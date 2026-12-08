@@ -37,6 +37,8 @@ public sealed class QuickDeskWindow : MatWindow
     private readonly Button _newPassword = Ui.Button("refresh", "Neues Kennwort");
     private readonly Button _quit = Ui.Button("power", "Beenden");
     private readonly Button _otherAddress = Ui.Button("edit", "Andere Adresse");
+    private readonly Button _revoke = Ui.Button("eye", "Nur noch ansehen lassen");
+    private readonly TextBlock _fixedNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private readonly ToggleSwitch _shareClipboard = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _shareFiles = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _shareAudio = new() { OnContent = "", OffContent = "" };
@@ -64,7 +66,7 @@ public sealed class QuickDeskWindow : MatWindow
     {
         _makeHost = makeHost;
         _lookUp = lookUp ?? ((server, token) => QuickDeskInfo.LookUpAsync(server, token));
-        _overlay = new SessionOverlay(() => Screens.All, EndQuickDesk, share => _host?.SetShare(share.Clipboard, share.Files, share.Audio));
+        _overlay = new SessionOverlay(() => Screens.All, EndQuickDesk, share => _host?.SetShare(share.Clipboard, share.Files, share.Audio), revoke: () => _ = _host?.RevokeControlAsync());
         Title = "QuickDesk";
         Width = 540;
         SizeToContent = SizeToContent.Height;
@@ -93,6 +95,15 @@ public sealed class QuickDeskWindow : MatWindow
         _copyPassword.Click += async (_, _) => await Ui.CopyTextAsync(this, _password.Text ?? "");
         _newPassword.Click += (_, _) => _host?.NewPassword();
         _quit.Click += (_, _) => EndQuickDesk();
+        _revoke.Click += async (_, _) =>
+        {
+            if (_host is not null)
+            {
+                await _host.RevokeControlAsync();
+            }
+        };
+        ToolTip.SetTip(_revoke, "Nimmt Maus und Tastatur zurück – Ihr Support sieht weiter zu, die Sitzung bleibt.");
+        _fixedNote.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
         _otherAddress.Click += (_, _) => AskForAddressAgain();
         _connect.IsDefault = true;
         _connect.Click += (_, _) => ConnectToTypedAddress();
@@ -134,7 +145,7 @@ public sealed class QuickDeskWindow : MatWindow
             },
         };
 
-        var idRow = new StackPanel { Spacing = 2, Children = { Ui.Colored("Ihre ID", "Mat.TextMuted", 12.5), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { _id, new Border { VerticalAlignment = VerticalAlignment.Center, Child = _copyId } } } } };
+        var idRow = new StackPanel { Spacing = 2, Children = { Ui.Colored("Ihre ID", "Mat.TextMuted", 12.5), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { _id, new Border { VerticalAlignment = VerticalAlignment.Center, Child = _copyId } } }, _fixedNote } };
         var passwordRow = new StackPanel
         {
             Spacing = 2,
@@ -173,7 +184,7 @@ public sealed class QuickDeskWindow : MatWindow
         });
         _sharePanel.Margin = new Thickness(0, 12, 0, 0);
         _hint = new StackPanel { Spacing = 8, Margin = new Thickness(0, 16, 0, 0) };
-        _connectionPanel = new StackPanel { Margin = new Thickness(0, 18, 0, 0), Children = { Card(new StackPanel { Children = { _status, _problem, new Border { Margin = new Thickness(0, 14, 0, 0), Child = idRow }, passwordRow } }), _sharePanel, _hint } };
+        _connectionPanel = new StackPanel { Margin = new Thickness(0, 18, 0, 0), Children = { Card(new StackPanel { Children = { _status, _problem, new Border { Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = _revoke }, new Border { Margin = new Thickness(0, 14, 0, 0), Child = idRow }, passwordRow } }), _sharePanel, _hint } };
 
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 20, 0, 0), Children = { _quit, _otherAddress } };
         Content = new StackPanel { Margin = new Thickness(28, 24), Children = { header, server, _addressPanel, _connectionPanel, footer } };
@@ -375,13 +386,16 @@ public sealed class QuickDeskWindow : MatWindow
         {
             QuickDeskPhase.Connecting => "Verbinde mit Ihrem Support …",
             QuickDeskPhase.Online => "Bereit. Nennen Sie Ihrem Support die ID und das Kennwort.",
-            QuickDeskPhase.Asking => $"{state.Viewer} möchte sich mit Ihnen verbinden.",
-            QuickDeskPhase.Watching => $"{state.Viewer} sieht gerade Ihren Bildschirm.",
+            QuickDeskPhase.Asking => AskingText(state),
+            QuickDeskPhase.Watching => state.ViewerMode == DeskModes.View ? $"{state.Viewer} sieht gerade Ihren Bildschirm." : $"{state.Viewer} steuert gerade Ihren PC." + (state.ControlRequested ? " Steuerung angefragt." : ""),
             QuickDeskPhase.Reconnecting => "Die Verbindung ist abgebrochen – QuickDesk verbindet neu. Die ID bleibt zwei Minuten gültig.",
             QuickDeskPhase.Failed => "Der Server nimmt dieses Programm nicht an.",
             QuickDeskPhase.Stopped => "Beendet.",
             _ => "",
         };
+        _fixedNote.Text = state.FixedIdBusy && online ? QuickDeskInfo.FixedIdBusyText : state.IdIsFixed && online ? $"Das ist die ID dieses Computers: bei jedem Start dieselbe, solange {state.IdKeptDays ?? 90} Tage nicht ohne Nutzung vergehen. Das Kennwort ist bei jedem Start neu." : "";
+        _fixedNote.IsVisible = _fixedNote.Text.Length > 0;
+        _revoke.IsVisible = state.Phase == QuickDeskPhase.Watching && state.ViewerMode != DeskModes.View;
         _problem.Text = state.Problem ?? "";
         _problem.IsVisible = !string.IsNullOrEmpty(state.Problem);
         _problem.Margin = new Thickness(0, 6, 0, 0);
@@ -397,7 +411,7 @@ public sealed class QuickDeskWindow : MatWindow
         ShowHints(state);
         if (state.Phase == QuickDeskPhase.Watching)
         {
-            _overlay.Show(state.Viewer ?? "Jemand");
+            _overlay.Show(state.Viewer ?? "Jemand", state.ViewerMode ?? DeskModes.Control, state.ControlRequested);
         }
         else
         {
@@ -448,6 +462,17 @@ public sealed class QuickDeskWindow : MatWindow
     /// <summary>The three switches of the window (tests): clipboard, files, sound.</summary>
     public (ToggleSwitch Clipboard, ToggleSwitch Files, ToggleSwitch Audio) ShareSwitches => (_shareClipboard, _shareFiles, _shareAudio);
 
+    /// <summary>What the window says while a question is on the screen: the first one of a session (watch or steer) or the request of a watcher to steer now.</summary>
+    internal static string AskingText(QuickDeskState state) => state.AskedKind == DeskRequestKind.ControlRequest
+        ? $"{state.Viewer} sieht Ihren Bildschirm und möchte jetzt steuern."
+        : state.AskedMode == DeskModes.View ? $"{state.Viewer} möchte Ihren Bildschirm ansehen." : $"{state.Viewer} möchte Ihren PC steuern.";
+
+    /// <summary>The button "Nur noch ansehen lassen" of the window (tests); it shows while somebody steers.</summary>
+    public Button RevokeButton => _revoke;
+
+    /// <summary>The note under the ID: it stays this PC's (tests).</summary>
+    public string FixedIdNote => _fixedNote.IsVisible ? _fixedNote.Text ?? "" : "";
+
     private void ShowHints(QuickDeskState state)
     {
         var hints = ((StackPanel)_hint).Children;
@@ -462,7 +487,7 @@ public sealed class QuickDeskWindow : MatWindow
             hints.Add(Ui.Colored("Ihr Support hat Ihnen diese Datei geschickt und sieht Sie bereits in seiner Liste – Sie müssen nichts nennen, Ihr Support meldet sich bei Ihnen.", "Mat.Text"));
         }
 
-        hints.Add(Ui.Colored("Bevor jemand Ihren Bildschirm sieht, werden Sie immer gefragt. Wenn Sie dieses Fenster schließen, ist alles beendet: nichts wird installiert, nichts bleibt zurück.", "Mat.TextMuted", 12.5));
+        hints.Add(Ui.Colored("Bevor jemand Ihren Bildschirm sieht, werden Sie immer gefragt – die Frage nennt, ob er nur ansehen oder auch steuern möchte. Wer nur ansieht, kann später fragen, ob er steuern darf; Sie entscheiden jedes Mal und können die Steuerung jederzeit zurücknehmen. Wenn Sie dieses Fenster schließen, ist alles beendet: nichts wird installiert, nichts bleibt zurück.", "Mat.TextMuted", 12.5));
         hints.Add(Ui.Colored(
             OperatingSystem.IsMacOS()
                 ? "Beim ersten Zugriff fragt macOS nach „Bildschirmaufnahme“ und „Bedienungshilfen“: Erlauben Sie beides unter Systemeinstellungen › Datenschutz & Sicherheit, sonst sieht Ihr Support nur einen leeren Bildschirm und kann nichts bedienen."
