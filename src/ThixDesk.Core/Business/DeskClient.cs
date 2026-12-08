@@ -149,6 +149,91 @@ public static class DeskClient
         }
     }
 
+    // ---- devices of "Unbeaufsichtigter Zugriff" (docs/thixdesk-plan.md, step 9.3) ----
+
+    /// <summary>The groups the signed-in user belongs to on a server (for "dieses Gerät gehört der Gruppe ...").</summary>
+    public static async Task<IReadOnlyList<DeskGroupEntry>> GroupsAsync(Guid serverId, CancellationToken cancellationToken = default)
+    {
+        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        return await CallAsync(account, token, http => http.GetFromJsonAsync<List<DeskGroupEntry>>(account.ServerUrl + DeskApi.GroupsPath, DeskApi.Json, cancellationToken), cancellationToken) ?? [];
+    }
+
+    /// <summary>The devices this user registered on a server (online or not).</summary>
+    public static async Task<IReadOnlyList<DeviceEntry>> DevicesAsync(Guid serverId, CancellationToken cancellationToken = default)
+    {
+        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        return await CallAsync(account, token, http => http.GetFromJsonAsync<List<DeviceEntry>>(account.ServerUrl + DeskApi.DevicesPath, DeskApi.Json, cancellationToken), cancellationToken) ?? [];
+    }
+
+    /// <summary>
+    /// Has the server make this computer a device (for the user, or for a group of theirs): the answer carries the Desk-ID and the token the agent attaches with - shown
+    /// once, so it goes straight into the setup of the agent and nowhere else. <paramref name="replaceDeskId"/>: the user's own, offline device again (same ID, new token).
+    /// </summary>
+    public static async Task<DeviceResponse> RegisterDeviceAsync(Guid serverId, string name, string os, Guid? groupId, string? replaceDeskId, string? installId = null, CancellationToken cancellationToken = default)
+    {
+        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var pcKey = PcKeyOf(account);
+        var answer = await CallAsync(account, token, async http =>
+        {
+            using var response = await http.PostAsJsonAsync(account.ServerUrl + DeskApi.DevicesPath, new DeviceRequest(name, os, AppInfo.Version, groupId, replaceDeskId, installId, pcKey), DeskApi.Json, cancellationToken);
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict or HttpStatusCode.NotImplemented or HttpStatusCode.BadRequest or HttpStatusCode.Forbidden)
+            {
+                throw new BusinessException(await DeviceRefusalAsync(account, response, cancellationToken));
+            }
+
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<DeviceResponse>(DeskApi.Json, cancellationToken);
+        }, cancellationToken);
+        return answer is { AgentToken.Length: > 0 } ? answer : throw new BusinessException($"„{account.Name}“ hat kein Gerät geliefert.");
+    }
+
+    /// <summary>Tests: the key of this PC for a server (null: none). The program computes it from the machine id (<see cref="PcKey"/>); nothing is written to the disk for it.</summary>
+    internal static Func<Uri, string?>? PcKeyForTests { get; set; }
+
+    /// <summary>The key that makes the server give this PC its fixed Desk-ID (docs/thixdesk-plan.md, step 10 C), when the server says <c>pcid</c> - null without a machine id.</summary>
+    internal static string? PcKeyOf(DeskServerAccount account) =>
+        Uri.TryCreate(account.ServerUrl, UriKind.Absolute, out var server) ? (PcKeyForTests ?? PcKey.Compute)(server) : null;
+
+    /// <summary>Takes a device away on the server (its token stops working). False: the server did not know it (any more) - which is what was wanted.</summary>
+    public static async Task<bool> RemoveDeviceAsync(Guid serverId, string deskId, CancellationToken cancellationToken = default)
+    {
+        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        return await CallAsync(account, token, async http =>
+        {
+            using var response = await http.DeleteAsync(account.ServerUrl + DeskApi.DevicePath(deskId), cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return false;
+            }
+
+            response.EnsureSuccessStatusCode();
+            return true;
+        }, cancellationToken);
+    }
+
+    private static async Task<string> DeviceRefusalAsync(DeskServerAccount account, HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        string? error = null;
+        try
+        {
+            error = (await response.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(cancellationToken))?["error"]?.GetValue<string>();
+        }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or NotSupportedException or InvalidOperationException)
+        {
+            // no reason given
+        }
+
+        return error switch
+        {
+            "too_many_devices" => $"Auf „{account.Name}“ sind schon zehn PCs für den unbeaufsichtigten Zugriff eingerichtet – bitte einen nicht mehr benötigten dort entfernen.",
+            "not_allowed" => $"Dein Konto darf bei „{account.Name}“ keinen PC für den unbeaufsichtigten Zugriff einrichten: für den eigenen PC fehlt das Recht „Verbindungen anlegen“, für eine Gruppe „Verbindungen verwalten“ – bitte den Administrator des Servers fragen.",
+            "unknown_group" => "Diese Gruppe gibt es nicht (mehr), oder du gehörst ihr nicht an.",
+            "unknown_device" => "Das Gerät kennt der Server nicht (mehr).",
+            "not_supported" => $"„{account.Name}“ richtet keine PCs für den unbeaufsichtigten Zugriff ein.",
+            _ => $"„{account.Name}“ hat die Anfrage abgelehnt ({(int)response.StatusCode}).",
+        };
+    }
+
     private static async Task<T?> CallAsync<T>(DeskServerAccount account, string token, Func<HttpClient, Task<T?>> call, CancellationToken cancellationToken)
     {
         try

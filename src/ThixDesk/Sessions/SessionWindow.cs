@@ -18,7 +18,8 @@ public sealed class SessionWindow : Window
     internal SessionWindow(SessionView view)
     {
         View = view;
-        Title = $"{view.Target.Title} – ThixDesk";
+        Title = $"{view.DirectionText} – ThixDesk";
+        view.StateChanged += (_, _) => Title = $"{view.DirectionText} – ThixDesk";
         Icon = Ui.AppIcon;
         Width = 1280;
         Height = 800;

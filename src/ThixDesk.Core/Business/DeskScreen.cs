@@ -41,6 +41,9 @@ public sealed class DeskDeniedException(string reason, string message) : Excepti
 
     /// <summary>The person at the other computer said no (as opposed to a wrong password, a busy or a vanished computer).</summary>
     public bool IsDeclined => Reason == DeskDeniedReasons.Declined;
+
+    /// <summary>The other computer cannot be watched without steering (an older program): "Nur ansehen" is not possible, "Steuern" is.</summary>
+    public bool IsViewUnsupported => Reason == DeskDeniedReasons.ViewUnsupported;
 }
 
 /// <summary>What the other computer asks for: the password of its session; <paramref name="Failed"/> after a wrong one.</summary>
@@ -57,6 +60,9 @@ public sealed class DeskScreenCallbacks
 
     /// <summary>What the other computer allows besides the picture changed (any thread): it said so when the picture opened, or its person switched something.</summary>
     public Action<DeskCapabilities>? CapabilitiesChanged { get; init; }
+
+    /// <summary>The mode of the session is known or changed (any thread): it started, the person at the other computer gave or took the control, or a request was answered.</summary>
+    public Action<DeskModeChange>? ModeChanged { get; init; }
 }
 
 /// <summary>
@@ -115,6 +121,7 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
     private bool _soundSent;
     private readonly SemaphoreSlim _sendingFiles = new(1, 1);
     private PendingTransfer? _transfer;
+    private string _mode;
 
     private DeskScreen(string serverUrl, int fitWidth, int fitHeight, string? h264Library, string token, DeskTarget target, string session, IScreenHost host, DeskScreenCallbacks callbacks)
     {
@@ -127,6 +134,7 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         _session = session;
         _host = host;
         _callbacks = callbacks;
+        _mode = target.Mode == DeskModes.View ? DeskModes.View : DeskModes.Control;
     }
 
     /// <summary>
@@ -159,6 +167,15 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
     /// <summary>Where the session is on its way to the picture.</summary>
     public DeskPhase Phase { get; private set; } = DeskPhase.Connecting;
 
+    /// <summary>
+    /// The mode that counts for this session: <see cref="DeskModes.View"/> (picture and sound only - nothing that this computer sends reaches the other one) or <see cref="DeskModes.Control"/>.
+    /// What was wanted until the other computer says (<c>desk.accepted</c> carries the mode that counts; <c>desk.mode</c> changes it).
+    /// </summary>
+    public string Mode => _mode;
+
+    /// <summary>The session only watches: mouse, keys, Strg+Alt+Entf, the clipboard and files do not leave this computer.</summary>
+    public bool IsViewOnly => _mode == DeskModes.View;
+
     /// <summary>Bytes of the server's messages (the picture comes compressed).</summary>
     public long BytesReceived => Interlocked.Read(ref _received);
 
@@ -188,6 +205,12 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
 
         // Asked while the socket is being opened.
         var features = ServerFeaturesAsync(cancellationToken);
+        if (_target.WantsView && await WaitForFeaturesAsync(features, cancellationToken) is { } carried && !carried.Contains(DeskApi.FeatureViewMode))
+        {
+            // Said before anything is opened or asked: a server that does not know the modes would let a watcher steer.
+            throw new DeskDeniedException(DeskDeniedReasons.ViewUnsupported, DeskModeWords.ServerHasNoViewMode(_target.ServerName));
+        }
+
         var picture = await ChoosePictureAsync(features, cancellationToken);
         var uri = ScreenUri(_serverUrl, _target.DeskId, _session, _fitWidth, _fitHeight, picture);
         try
@@ -208,7 +231,7 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         _serverFeatures = await WaitForFeaturesAsync(features, cancellationToken);
         _reading = Task.Run(ReadAsync, CancellationToken.None);
         SetPhase(DeskPhase.Greeting);
-        await SendAsync(DeskOps.Hello, ToData(new DeskHello(_session)));
+        await SendAsync(DeskOps.Hello, ToData(new DeskHello(_session, Mode: HelloMode())));
         using var registration = cancellationToken.Register(() => _ready.TrySetCanceled(cancellationToken));
         await _ready.Task;
     }
@@ -290,7 +313,13 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         }
     }
 
-    public void Input(JsonObject data) => Post("screen.input", data);
+    public void Input(JsonObject data)
+    {
+        if (!IsViewOnly)
+        {
+            Post("screen.input", data);
+        }
+    }
 
     public void Resize(int width, int height)
     {
@@ -303,7 +332,7 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
     /// </summary>
     public void Clip(string op, JsonObject data, ReadOnlyMemory<byte> payload)
     {
-        if (_capabilities.Clipboard)
+        if (_capabilities.Clipboard && !IsViewOnly)
         {
             Post(op, data, payload);
         }
@@ -312,7 +341,13 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
     public Task<ClipPiece> ClipReadAsync(string token, int index, long offset, CancellationToken cancellationToken) =>
         Task.FromException<ClipPiece>(new ScreenException("Dateien aus der Zwischenablage des anderen PCs gibt es in Desk-Sitzungen nicht."));
 
-    public void SecureAttention() => Post("screen.sas", []);
+    public void SecureAttention()
+    {
+        if (!IsViewOnly)
+        {
+            Post("screen.sas", []);
+        }
+    }
 
     /// <summary>
     /// The other computer's sound (16-bit PCM, 48 kHz stereo) on or off. It is only asked for when the other computer allows sound; when it
@@ -343,6 +378,11 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
     /// </summary>
     public async Task<IReadOnlyList<string>> SendFilesAsync(IReadOnlyList<string> paths, IProgress<DeskTransferProgress>? progress = null, CancellationToken cancellationToken = default)
     {
+        if (IsViewOnly)
+        {
+            throw new BusinessException(DeskModeWords.NoFilesWhileViewing);
+        }
+
         var capabilities = _capabilities;
         if (!capabilities.Files)
         {
@@ -454,7 +494,22 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
                 throw new BusinessException($"„{file.Name}“ hat sich beim Senden verändert.");
             }
 
-            await SendAsync("screen.clip.chunk", new JsonObject { ["id"] = transfer.Id, ["index"] = index, ["offset"] = sent }, buffer.AsMemory(0, read));
+            // The write can block for good when the other side has stopped reading (the socket's buffers are full: smaller ones on macOS than elsewhere): the end of the session or the
+            // answer of the host must not wait for it.
+            var chunk = SendAsync("screen.clip.chunk", new JsonObject { ["id"] = transfer.Id, ["index"] = index, ["offset"] = sent }, buffer.AsMemory(0, read));
+            var first = await Task.WhenAny(chunk, _ended.Task, transfer.Done.Task);
+            if (first != chunk)
+            {
+                if (_ended.Task.IsCompleted && !transfer.Done.Task.IsCompleted)
+                {
+                    throw new BusinessException("Die Sitzung ist beendet – die Dateien sind nicht angekommen.");
+                }
+
+                await transfer.Done.Task;
+                return;
+            }
+
+            await chunk;
             sent += read;
             progress?.Report(new DeskTransferProgress(index, transfer.FileCount, file.Name, sent, total));
         }
@@ -561,7 +616,15 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
                 _ = AnswerAuthAsync(data);
                 break;
             case DeskOps.Accepted:
+                if (!AcceptMode(Text(data, "mode")))
+                {
+                    break;
+                }
+
                 SetPhase(DeskPhase.Opening);
+                break;
+            case DeskOps.Mode:
+                ApplyMode(Text(data, "mode"), Text(data, "reason") ?? "");
                 break;
             case "screen.ready":
                 lock (_frameGate)
@@ -665,6 +728,58 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         {
             _ready.TrySetCanceled();
         }
+    }
+
+    // ---- the mode: watching or steering ----
+
+    // What goes into the hello: the mode that is wanted, when the server carries the modes (or may - it is not known); a server that lists none gets no mode and no change in its handshake.
+    private string? HelloMode()
+    {
+        if (_serverFeatures is not null && !_serverFeatures.Contains(DeskApi.FeatureViewMode))
+        {
+            return null;
+        }
+
+        return _target.WantsView ? DeskModes.View : DeskModes.Control;
+    }
+
+    // desk.accepted: the mode that counts. A session that was asked for watching must NOT run as steering (a server or host that does not know the modes says nothing or "control"): it is refused, the
+    // other computer is left alone. False: the session does not go on.
+    private bool AcceptMode(string? mode)
+    {
+        if (_target.WantsView && mode != DeskModes.View)
+        {
+            _ready.TrySetException(new DeskDeniedException(DeskDeniedReasons.ViewUnsupported, DeskModeWords.HostCannotView));
+            _ended.TrySetResult(DeskModeWords.HostCannotView);
+            return false;
+        }
+
+        _mode = mode is null ? DeskModes.Control : DeskModes.Normalize(mode);
+        _callbacks.ModeChanged?.Invoke(new DeskModeChange(_mode, DeskModeReasons.Start));
+        return true;
+    }
+
+    // desk.mode: the session's mode changed or a request was answered. An answer that is not a change ("declined": still view) is reported all the same, so the page can say it.
+    private void ApplyMode(string? mode, string reason)
+    {
+        var next = DeskModes.Normalize(mode);
+        _mode = next;
+        _callbacks.ModeChanged?.Invoke(new DeskModeChange(next, reason));
+    }
+
+    /// <summary>
+    /// "Steuerung anfordern": the session watches and asks to steer now (<c>desk.requestControl</c>). The person at the other computer is asked again; the answer comes as <c>desk.mode</c>
+    /// (<see cref="DeskModeChange"/>: granted, declined, timeout, unsupported, notallowed). False: the session does not watch (or is not open), nothing was sent.
+    /// </summary>
+    public bool RequestControl()
+    {
+        if (!IsViewOnly || Phase != DeskPhase.Open)
+        {
+            return false;
+        }
+
+        Post(DeskOps.RequestControl, ToData(new DeskControlRequest(_session)));
+        return true;
     }
 
     // ---- what the other computer allows besides the picture ----
@@ -1026,6 +1141,7 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         DeskDeniedReasons.Busy => "Dieser PC wird gerade von jemand anderem gesteuert.",
         DeskDeniedReasons.Gone => "Der andere PC ist nicht mehr mit dem Server verbunden.",
         DeskDeniedReasons.Timeout => "Am anderen PC hat niemand geantwortet.",
+        DeskDeniedReasons.ViewUnsupported => DeskModeWords.HostCannotView,
         _ => "Der Zugriff wurde abgelehnt.",
     };
 
@@ -1083,4 +1199,39 @@ internal static class DeskWire
         header.Remove("data");
         return (header["op"]?.GetValue<string>() ?? "", data, message[(4 + headerLength)..]);
     }
+}
+
+/// <summary>The mode of a session at some moment and why (<see cref="DeskModeReasons"/>: start, granted, revoked, declined, timeout, unsupported, notallowed).</summary>
+public sealed record DeskModeChange(string Mode, string Reason)
+{
+    public bool IsView => Mode == DeskModes.View;
+}
+
+/// <summary>What the viewer says about the modes, in the words of the user (German).</summary>
+public static class DeskModeWords
+{
+    public const string HostCannotView = "Dieser PC kann „Nur ansehen“ nicht (sein Programm ist zu alt, um den Modus zu halten). Sie können ihn nur steuern – oder die Person dort bitten, das Programm zu erneuern.";
+
+    public const string NoFilesWhileViewing = "Im Modus „Nur ansehen“ lassen sich keine Dateien senden.";
+
+    public static string ServerHasNoViewMode(string server) =>
+        $"„{server}“ kennt „Nur ansehen“ nicht (der Server ist zu alt). Verbinden Sie stattdessen mit „Steuern“ oder erneuern Sie den Server.";
+
+    /// <summary>"Sie sehen X" / "Sie steuern X" - the direction of a session that goes out from this computer.</summary>
+    public static string Outgoing(string mode, string name) => mode == DeskModes.View ? $"Sie sehen {name}" : $"Sie steuern {name}";
+
+    /// <summary>The badge: "Nur ansehen" or "Steuern".</summary>
+    public static string Badge(string mode) => mode == DeskModes.View ? "Nur ansehen" : "Steuern";
+
+    /// <summary>What to tell the user about an answer or a change of mode (null: nothing to say, the badge says it).</summary>
+    public static string? Message(DeskModeChange change, string name) => change.Reason switch
+    {
+        DeskModeReasons.Granted => $"{name} hat die Steuerung erlaubt – Sie steuern jetzt.",
+        DeskModeReasons.Revoked => $"{name} hat die Steuerung zurückgenommen – Sie sehen nur noch zu. Die Verbindung bleibt.",
+        DeskModeReasons.Declined => $"{name} hat die Steuerung abgelehnt. Sie sehen weiter zu.",
+        DeskModeReasons.Timeout => $"{name} hat nicht rechtzeitig geantwortet. Sie sehen weiter zu – Sie können es noch einmal versuchen.",
+        DeskModeReasons.Unsupported => $"{name} kann nicht gefragt werden (ältere Version): Steuerung ist hier nicht möglich.",
+        DeskModeReasons.NotAllowed => "Sie dürfen diesen PC nur ansehen, nicht steuern.",
+        _ => null,
+    };
 }

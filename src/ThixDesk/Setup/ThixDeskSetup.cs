@@ -34,8 +34,10 @@ internal static class ThixDeskSetup
             {
                 if (isUninstall)
                 {
+                    // The agent of the unattended access and its device on the server must not stay behind: first (the uninstall may delete the settings that know about them).
+                    var left = await Task.Run(() => UnattendedAccess.TearDownForUninstallAsync(Report));
                     removeProgramFolder = await Task.Run(() => InstallService.Uninstall(run.DeleteData, Report));
-                    window!.Steps[^1].Text = UninstalledText(run.DeleteData);
+                    window!.Steps[^1].Text = UninstalledText(run.DeleteData) + (left is null ? "" : "\n\n" + left);
                 }
                 else
                 {
@@ -87,7 +89,7 @@ internal static class ThixDeskSetup
                 // SETUP-03: for the user, without administrator rights, and where to. The folder on a line of its own: wrapped
                 // inside a sentence the path breaks after "C:".
                 MatSetupStep.Welcome(
-                    "ThixDesk ist Fernwartung wie TeamViewer: einen anderen PC über seine ID und sein Kennwort sehen und steuern. Verbunden wird über deinen eigenen Server – Matgate, MatDesk oder MatRemote.",
+                    "ThixDesk ist Fernwartung wie TeamViewer: einen anderen PC über seine ID und sein Kennwort sehen und steuern. Verbunden wird über deinen eigenen Server – Matgate oder MatDesk.",
                     Note($"Wird für dein Benutzerkonto installiert – ohne Administratorrechte – nach\n{programFolder}")),
                 MatSetupStep.WithOptions(null, [.. Options()]),
             ],

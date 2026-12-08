@@ -58,9 +58,9 @@ public static class SampleData
         var now = Infrastructure.AppClock.UtcNow;
         return
         [
-            new DeskSessionEntry(MuellerDeskId, "MUELLER-PC", "windows", "quick", now.AddMinutes(-2), "K7Q2", false),
-            new DeskSessionEntry("731640258", "Kasse Hamburg", "windows", "device", now.AddHours(-5), null, false),
-            new DeskSessionEntry("905312674", "MacBook Anna", "macos", "quick", now.AddMinutes(-18), null, true),
+            new DeskSessionEntry(MuellerDeskId, "MUELLER-PC", "windows", "quick", now.AddMinutes(-2), "K7Q2", false) { ViewMode = true },
+            new DeskSessionEntry("731640258", "Kasse Hamburg", "windows", "device", now.AddHours(-5), null, false) { ViewMode = true },
+            new DeskSessionEntry("905312674", "MacBook Anna", "macos", "quick", now.AddMinutes(-18), null, true) { ActiveMode = DeskModes.View },
         ];
     }
 

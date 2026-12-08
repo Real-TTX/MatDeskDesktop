@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Mat.Remote.Contracts.Desk;
 using MatDesktop;
 using ThixDesk.Core.Business;
 using ThixDesk.Core.Models;
@@ -42,7 +43,7 @@ internal static class Snapshot
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
-        "main-start", "main-start-invite", "main-server-form",
+        "main-start", "main-start-incoming", "main-start-invite", "main-server-form",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
         "main-about", "main-folded", "toast",
     ];
@@ -202,16 +203,34 @@ internal static class Snapshot
         window.Width = settings.WindowWidth;
         window.Height = settings.WindowHeight;
 
-        // Start: the waiting sessions come from the sample server; the ID is typed.
+        // The start page is shown wide, as it is on a desktop: both directions side by side (below 1000 pixels of page they stand one under the other).
+        window.Width = 1560;
+        window.Height = 1080;
+
+        // Start: the waiting sessions come from the sample server; this computer is shared (its fixed ID and a password), nobody is in yet.
+        ShareThisPc.UseSampleState(new ShareState(SharePhase.Online, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "482195307", "x7k2pq", null, null) { IdIsFixed = true, IdKeptDays = 90 });
         window.ShowStart();
         window.StartPage.LoadSessionsAsync().GetAwaiter().GetResult();
         Settle(window, waitLonger: true);
         Save(window, folder, $"main-start-{theme}.png", report);
 
+        // ... somebody steers this computer and the user only watches another one: both directions at work, each in its own card.
+        ShareThisPc.UseSampleState(new ShareState(SharePhase.Watching, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "482195307", "x7k2pq", "Max Mustermann", null) { IdIsFixed = true, IdKeptDays = 90, ViewerMode = DeskModes.Control });
+        window.StartPage.Mode.Choose(DeskModes.View);
+        Settle(window, waitLonger: true);
+        Save(window, folder, $"main-start-incoming-{theme}.png", report);
+        window.StartPage.Mode.Choose(DeskModes.Control);
+        ShareThisPc.UseSampleState(null);
+        window.ShowStart();
+        Settle(window, waitLonger: true);
+
         // ... and with the invitation of "QuickDesk erstellen".
         window.StartPage.MakeInviteAsync("Frau Müller").GetAwaiter().GetResult();
         Settle(window, waitLonger: true);
         Save(window, folder, $"main-start-invite-{theme}.png", report);
+
+        window.Width = settings.WindowWidth;
+        window.Height = settings.WindowHeight;
 
         // Einstellungen, every tab; the Server tab first with the servers, then the form of one.
         var settingsPage = window.SettingsPage;

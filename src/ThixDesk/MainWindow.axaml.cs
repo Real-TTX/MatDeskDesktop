@@ -333,12 +333,14 @@ public partial class MainWindow : MatWindow
         foreach (var (view, tab) in _sessionTabs)
         {
             Mark(tab, view == _shownSession);
-            if (tab.Tag is Ellipse dot)
+            if (tab.Tag is SessionTabParts parts)
             {
-                dot.Use(Shape.FillProperty, view.IsConnected ? "Mat.Success" : "Mat.TextFaint");
+                parts.Dot.Use(Shape.FillProperty, view.IsConnected ? "Mat.Success" : "Mat.TextFaint");
+                parts.Direction.Icon = view.IsViewOnly ? "eye" : "keyboard";
+                parts.Mode.Text = view.IsViewOnly ? "ansehen" : "steuern";
             }
 
-            ToolTip.SetTip(tab, $"{view.Target.Title} – {view.StateText}");
+            ToolTip.SetTip(tab, $"{view.DirectionText} – {view.StateText}");
         }
 
         static void Mark(Button tab, bool chosen)
@@ -365,10 +367,17 @@ public partial class MainWindow : MatWindow
         return tab;
     }
 
+    private sealed record SessionTabParts(Ellipse Dot, MatIcon Direction, TextBlock Mode);
+
     /// <summary>A tab of a session: the name of the other computer, a dot for connected, the X that closes it (also the middle mouse button).</summary>
     private Button SessionTab(SessionView view)
     {
         var dot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
+
+        // Which way the session goes and what it does: "Sie sehen" (eye) or "Sie steuern" (keyboard) - the arrow out of this computer is the icon, the mode the small word.
+        var direction = new MatIcon { Icon = view.IsViewOnly ? "eye" : "keyboard", Size = 16, VerticalAlignment = VerticalAlignment.Center };
+        var mode = new TextBlock { Text = view.IsViewOnly ? "ansehen" : "steuern", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+        mode.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
         var close = new Button { Padding = new Thickness(3), Content = new MatIcon { Icon = "x", Size = 12 } }.Themed("MatButton.Icon");
         AutomationProperties.SetName(close, $"{view.Target.Title} schließen");
         ToolTip.SetTip(close, "Sitzung schließen");
@@ -384,13 +393,14 @@ public partial class MainWindow : MatWindow
             Spacing = 8,
             Children =
             {
-                new MatIcon { Icon = "monitor", Size = 16, VerticalAlignment = VerticalAlignment.Center },
+                direction,
                 new TextBlock { Text = view.Target.Title, MaxWidth = 200, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center },
+                mode,
                 dot,
                 close,
             },
         };
-        var tab = new Button { Padding = new Thickness(10, 4, 4, 4), Content = content, Tag = dot }.Themed("MatButton.Ghost");
+        var tab = new Button { Padding = new Thickness(10, 4, 4, 4), Content = content, Tag = new SessionTabParts(dot, direction, mode) }.Themed("MatButton.Ghost");
         AutomationProperties.SetName(tab, view.Target.Title);
         tab.Click += (_, _) => ShowSession(view);
         tab.PointerReleased += async (_, e) =>
@@ -468,9 +478,9 @@ public partial class MainWindow : MatWindow
             return;
         }
 
-        SessionText.Text = open.Count == 1 ? $"{open[0].Target.Title} · {open[0].StateText}" : $"{open.Count} Sitzungen offen";
+        SessionText.Text = open.Count == 1 ? $"{open[0].DirectionText} · {open[0].StateText}" : $"{open.Count} Sitzungen offen";
         SessionIcon.Icon = open.Count == 1 ? "monitor" : "layers";
-        ToolTip.SetTip(SessionStatus, string.Join("\n", open.Select(view => $"{view.Target.Title} – {view.StateText}")));
+        ToolTip.SetTip(SessionStatus, string.Join("\n", open.Select(view => $"{view.DirectionText} – {view.StateText}")));
     }
 
     /// <summary>The state of the default server and of ThixCloud at the foot of the menu (above the version); a click opens their settings.</summary>

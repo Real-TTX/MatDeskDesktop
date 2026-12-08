@@ -34,6 +34,7 @@ internal sealed class TrayIcon : IDisposable
         _tray = new MatTray(app, _menu, Mark());
         _tray.MenuOpening += (_, _) => Update();
         SettingsService.Changed += OnChanged;
+        ShareThisPc.Changed += OnShareChanged;
     }
 
     /// <summary>The model of the menu (MatTray builds the menu from it).</summary>
@@ -44,6 +45,18 @@ internal sealed class TrayIcon : IDisposable
     {
         get
         {
+            var share = ShareThisPc.State;
+            // Somebody sees this computer: the one state that must never be missed, red like the frame on the screen.
+            if (share.Phase == SharePhase.Watching)
+            {
+                return MatState.Custom(share.IsViewing ? "Jemand sieht deinen Bildschirm" : "Jemand steuert deinen PC", "--mat-danger", MatStateMark.Dot);
+            }
+
+            if (share.IsOn)
+            {
+                return MatState.Custom("Dieser PC ist freigegeben", "--mat-accent", MatStateMark.Dot);
+            }
+
             var open = SessionHub.OpenSessions.Count;
             return open > 0
                 ? MatState.Custom(open == 1 ? "1 Sitzung offen" : $"{open} Sitzungen offen", "--mat-accent", MatStateMark.Dot)
@@ -68,6 +81,7 @@ internal sealed class TrayIcon : IDisposable
     public void Dispose()
     {
         SettingsService.Changed -= OnChanged;
+        ShareThisPc.Changed -= OnShareChanged;
         _tray.Dispose();
     }
 
@@ -97,15 +111,39 @@ internal sealed class TrayIcon : IDisposable
     private void Update()
     {
         _menu.State = State;
-        _menu.TooltipText = "Fernwartung";
+        _menu.TooltipText = ShareThisPc.State is { Phase: SharePhase.Watching } watching ? (watching.IsViewing ? "Jemand sieht deinen Bildschirm" : "Jemand steuert deinen PC") : "Fernwartung";
         _menu.InstallUpdate = _updateAvailable ? () => _app.ShowMainWindow(window => window.ShowSettings(Pages.SettingsPage.UpdatesTab)) : null;
         _menu.ClearOwn();
 
         var server = DeskServers.Default();
         _menu.AddOwn(server is null ? "Noch kein Server" : $"Server: {MenuName(server.Name)} ({(server.IsSignedIn ? "angemeldet" : "nicht angemeldet")})", null, enabled: false);
-        _menu.AddOwn("Anderen PC steuern …", () => _app.ShowMainWindow(window => window.ShowStart()));
+        _menu.AddOwn("Anderen PC fernsteuern …", () => _app.ShowMainWindow(window => window.ShowStart()));
+        _menu.AddOwn(ShareLine(), null, enabled: false);
+        if (UnattendedAccess.Current is { ServerRemovalPending: false } unattended)
+        {
+            _menu.AddOwn($"Unbeaufsichtigter Zugriff: an ({Mat.Remote.Contracts.Desk.DeskApi.FormatId(unattended.DeskId)})", null, enabled: false);
+        }
+
+        _menu.AddOwn("Diesen PC freigeben …", () => _app.ShowMainWindow(window => window.ShowStart()));
         _menu.AddOwn("Server verwalten …", () => _app.ShowMainWindow(window => window.ShowSettings(Pages.SettingsPage.ServersTab)));
     }
+
+    /// <summary>The share as the menu says it: off, or on with the ID and what is going on.</summary>
+    private static string ShareLine()
+    {
+        var share = ShareThisPc.State;
+        return share.Phase switch
+        {
+            SharePhase.Off => "Freigabe: aus",
+            SharePhase.Watching => share.IsViewing ? $"Freigabe: {share.Viewer} sieht den Bildschirm" : $"Freigabe: {share.Viewer} steuert den PC",
+            SharePhase.Agent => $"Freigabe: über den unbeaufsichtigten Zugriff ({share.FormattedId})",
+            SharePhase.Asking => $"Freigabe: {share.Viewer} fragt an",
+            SharePhase.Failed => "Freigabe: nicht möglich",
+            _ => share.DeskId is null ? "Freigabe: verbinde …" : $"Freigabe: an ({share.FormattedId})",
+        };
+    }
+
+    private void OnShareChanged() => Ui.Post(Refresh);
 
     private static string MenuName(string name) => name.Length <= 36 ? name : name[..35] + "…";
 }

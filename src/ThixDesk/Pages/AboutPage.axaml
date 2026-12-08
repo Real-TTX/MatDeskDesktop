@@ -34,7 +34,7 @@
               </Grid>
             </Border>
             <TextBlock TextWrapping="Wrap" LineHeight="21"
-                       Text="ThixDesk zeigt und steuert einen anderen PC über seine Desk-ID und sein Kennwort – die Person dort muss jeden Zugriff erlauben. Verbunden wird immer über einen Server, der die Desk-API spricht: Matgate, MatDesk oder MatRemote; QuickDesk ist das Programm ohne Installation für den, den du unterstützt. Das Bild kommt als verlustfreie Kacheln, Maus und Tastatur gehen mit Scancodes zurück." />
+                       Text="ThixDesk zeigt (nur ansehen) oder steuert einen anderen PC über seine Desk-ID und sein Kennwort – die Person dort muss jeden Zugriff erlauben und entscheidet, ob man nur zusehen oder auch steuern darf. Der eigene PC hat eine feste Desk-ID, die der Server vergibt. Verbunden wird immer über einen Server, der die Desk-API spricht: Matgate oder MatDesk; QuickDesk ist das Programm ohne Installation für den, den du unterstützt. Das Bild kommt als verlustfreie Kacheln, Maus und Tastatur gehen mit Scancodes zurück." />
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
               <TextBlock Text="Kanal" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Column="1" x:Name="ChannelText" Margin="0,3" />

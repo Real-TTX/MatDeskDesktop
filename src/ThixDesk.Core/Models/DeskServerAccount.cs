@@ -1,7 +1,7 @@
 namespace ThixDesk.Core.Models;
 
 /// <summary>
-/// A server that speaks the Desk-API v1 (Matgate, MatDesk or MatRemote), as this computer knows it. Found by
+/// A server that speaks the Desk-API v1 (Matgate or MatDesk), as this computer knows it. Found by
 /// <c>GET /app/api/desk/info</c>; after the sign-in in the browser (<c>/app/authorize</c>, <c>client_id=thixdesk</c>) it has a device
 /// there. The device token is stored protected (Windows DPAPI value in <see cref="ProtectedToken"/>, macOS Keychain), never in clear.
 /// </summary>
@@ -15,7 +15,7 @@ public sealed record DeskServerAccount
     /// <summary>https://desk.example.com</summary>
     public string ServerUrl { get; init; } = "";
 
-    /// <summary>What the server is: "matgate", "matdesk" or "matremote" (from <c>/app/api/desk/info</c>).</summary>
+    /// <summary>What the server is: "matgate" or "matdesk" (from <c>/app/api/desk/info</c>).</summary>
     public string Kind { get; init; } = "";
 
     /// <summary>The version the server answered at the last check.</summary>

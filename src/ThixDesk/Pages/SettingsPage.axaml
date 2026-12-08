@@ -78,7 +78,7 @@
           <TabItem x:Name="ServersTabItem" Header="Server">
             <StackPanel>
               <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,0,0,16" TextWrapping="Wrap"
-                         Text="Verbunden wird immer über einen Server, der die Desk-API spricht: Matgate, MatDesk oder MatRemote. Du kannst mehrere eintragen; einer ist der Standard. Angemeldet wird im Browser – ThixDesk bekommt dabei nie dein Kennwort." />
+                         Text="Verbunden wird immer über einen Server, der die Desk-API spricht: Matgate oder MatDesk. Du kannst mehrere eintragen; einer ist der Standard. Angemeldet wird im Browser – ThixDesk bekommt dabei nie dein Kennwort." />
               <pages:ServersPanel x:Name="Servers" />
             </StackPanel>
           </TabItem>
@@ -185,7 +185,7 @@
               <StackPanel Margin="0,28,0,0" MaxWidth="760" HorizontalAlignment="Left">
                 <TextBlock Text="Was abgeglichen wird" Theme="{StaticResource MatText.SectionTitle}" Margin="0,0,0,6" />
                 <mat:MatSettingRow Title="Server"
-                                   Description="Name, Adresse und Art jedes Servers (Matgate, MatDesk, MatRemote) – nie die Anmeldung. Aus: die Server bleiben auf diesem Computer.">
+                                   Description="Name, Adresse und Art jedes Servers (Matgate, MatDesk) – nie die Anmeldung. Aus: die Server bleiben auf diesem Computer.">
                   <ToggleSwitch x:Name="SyncServersSwitch" OnContent="" OffContent="" AutomationProperties.Name="Server abgleichen" />
                 </mat:MatSettingRow>
                 <mat:MatSettingRow Title="Favoriten" BorderThickness="0"

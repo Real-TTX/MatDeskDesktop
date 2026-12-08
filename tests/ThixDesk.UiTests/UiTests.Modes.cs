@@ -1,0 +1,467 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+using Mat.Remote.Contracts.Desk;
+using ThixDesk.Controls;
+using ThixDesk.Core.Business;
+using ThixDesk.Core.Models;
+using ThixDesk.Sessions;
+using ThixDesk.Sharing;
+using ThixDesk.Tests;
+
+namespace ThixDesk.UiTests;
+
+/// <summary>
+/// Step 10 of the plan, headless: the start page with BOTH directions side by side and told apart (D), the mode chosen when connecting - also for the favourites and the waiting sessions - the badge,
+/// "Steuerung anfordern" and the words for its answer (B), and on the host side the question with the mode, the box of the session that comes in and "Nur noch ansehen lassen" (B).
+/// </summary>
+public sealed partial class UiTests
+{
+    private const string SampleMueller = "482 915 307";
+
+    private static Color ColorOf(Border border) => ((ISolidColorBrush)border.Background!).Color;
+
+    [AvaloniaFact]
+    public void Both_directions_are_always_on_the_start_page_side_by_side_each_in_a_card_of_its_own()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        foreach (var theme in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark })
+        {
+            Application.Current!.RequestedThemeVariant = theme;
+            var window = Open(1500, 940);
+            var page = window.StartPage;
+            WaitFor(() => page.Sessions.ItemCount == 3, window);
+
+            // Nothing is switched on: the left side shows its ID and password as placeholders, the right side is ready to connect - both are there.
+            Assert.Equal("––– ––– –––", page.Share.IdText.Text);
+            Assert.True(page.Share.IdText.IsEffectivelyVisible);
+            Assert.True(page.Share.ShareSwitch.IsEffectivelyVisible);
+            Assert.True(page.IdBox.IsEffectivelyVisible && page.ConnectButton.IsEffectivelyVisible);
+
+            // Each direction has its own heading, its own tint and a strip that draws the way.
+            var incoming = page.Share.Head;
+            var outgoing = page.ControlHead;
+            Assert.Equal("Zugriff auf diesen PC erlauben", Avalonia.Automation.AutomationProperties.GetName(incoming));
+            Assert.Equal("Anderen PC fernsteuern", Avalonia.Automation.AutomationProperties.GetName(outgoing));
+            Assert.Contains(incoming.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Zugriff auf diesen PC erlauben");
+            Assert.Contains(outgoing.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Anderen PC fernsteuern");
+            Assert.Contains(incoming.GetVisualDescendants(), control => Avalonia.Automation.AutomationProperties.GetName(control) == "Anderer PC nach Dieser PC");
+            Assert.Contains(outgoing.GetVisualDescendants(), control => Avalonia.Automation.AutomationProperties.GetName(control) == "Dieser PC nach Anderer PC");
+            Assert.NotEqual(ColorOf(incoming), ColorOf(outgoing));
+            Assert.Equal(Tone.Info, Directions.ToneOf(Direction.Incoming));
+            Assert.Equal(Tone.Accent, Directions.ToneOf(Direction.Outgoing));
+
+            // Side by side: the same top, the left one to the left of the right one (a MatDesign card each).
+            var left = incoming.TranslatePoint(default, window)!.Value;
+            var right = outgoing.TranslatePoint(default, window)!.Value;
+            Assert.Equal(left.Y, right.Y, 1);
+            Assert.True(right.X > left.X + incoming.Bounds.Width, "the outgoing card stands right of the incoming one");
+            Save(window, $"start-both-directions-{theme}");
+            window.Close();
+        }
+
+        Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+
+        // A narrow window: one under the other - both still there, the way to connect first (the one used most).
+        var narrow = Open(900, 1200);
+        Assert.True(narrow.StartPage.Share.IdText.IsEffectivelyVisible && narrow.StartPage.IdBox.IsEffectivelyVisible);
+        var top = narrow.StartPage.ControlHead.TranslatePoint(default, narrow)!.Value;
+        var below = narrow.StartPage.Share.Head.TranslatePoint(default, narrow)!.Value;
+        Assert.Equal(top.X, below.X, 1);
+        Assert.True(below.Y > top.Y);
+        narrow.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_mode_is_chosen_before_connecting_and_counts_for_the_typed_ID_the_favourites_and_the_waiting_sessions()
+    {
+        using var data = new TestData();
+        var fake = new FakeDeskServer();
+        fake.Sessions =
+        [
+            new("482915307", "MUELLER-PC", "windows", "quick", DateTimeOffset.UtcNow.AddMinutes(-2), null, false) { ViewMode = true },
+            new("731640258", "Alt-PC", "windows", "quick", DateTimeOffset.UtcNow.AddMinutes(-5), null, false),
+            new("905312674", "MacBook Anna", "macos", "quick", DateTimeOffset.UtcNow.AddMinutes(-9), null, true) { ViewMode = true, ActiveMode = DeskModes.Control },
+        ];
+        var account = SignedInFake(fake);
+        DeskFavorites.Save(account.Id, "260814539", "Büro Frau Müller");
+        using var screenServer = FakeDeskScreenServer.Install();
+        SettingsService.Update(settings => settings with { OpenSessionIn = OpenSessionIn.Tab, ConfirmCloseSession = false });
+        var window = Open(1360, 1900); // tall: every row of the lists is drawn
+        var page = window.StartPage;
+        WaitFor(() => page.Sessions.ItemCount == 3, window);
+        WaitFor(() => page.Mode.ViewButton.IsEnabled, window);
+
+        // "Steuern" is the start; the words under the choice say what it means.
+        Assert.Equal(DeskModes.Control, page.Mode.Mode);
+        Assert.Contains("Maus und Tastatur gehen zum anderen PC", page.Mode.MeaningText);
+        Assert.Equal("Verbinden", AutomationText(page.ConnectButton));
+
+        // "Nur ansehen": the button, the favourites and the waiting sessions say "Ansehen" - and a host that cannot watch says so.
+        page.Mode.Choose(DeskModes.View);
+        Settle(window);
+        Assert.Equal(DeskModes.View, page.Mode.Mode);
+        Assert.Contains("erreichen den anderen PC nicht", page.Mode.MeaningText);
+        Assert.Equal("Ansehen", AutomationText(page.ConnectButton));
+        var buttons = page.Sessions.GetVisualDescendants().OfType<Button>().Where(button => AutomationText(button) == "Ansehen").ToList();
+        Assert.Equal(3, buttons.Count);
+        Assert.Equal([true, true, false], buttons.Select(button => button.IsEnabled)); // the busy one cannot be connected to at all
+        var favourite = page.Favorites.GetVisualDescendants().OfType<Button>().First(button => AutomationText(button) == "Ansehen");
+        Assert.True(favourite.IsEnabled);
+        Assert.Contains(page.Sessions.GetVisualDescendants().OfType<StatePill>(), pill => pill.Text == "Wird gesteuert");
+        Save(window, "start-mode-view");
+
+        // A host that cannot hold "Nur ansehen" (an older program): said at once, nothing is opened.
+        page.Sessions.SelectedIndex = 1;
+        Settle(window);
+        (page.Sessions.ContainerFromIndex(1) as ListBoxItem)!.Focus();
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        WaitFor(() => page.Message.IsVisible, window);
+        Assert.Equal(DeskModeWords.HostCannotView, page.Message.Text);
+        Assert.Empty(SessionHub.OpenSessions);
+
+        // A host that can: the session is wanted in "view".
+        page.Sessions.SelectedIndex = 0;
+        Settle(window);
+        (page.Sessions.ContainerFromIndex(0) as ListBoxItem)!.Focus();
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Settle(window);
+        var view = Assert.Single(SessionHub.OpenSessions);
+        Assert.Equal((DeskModes.View, "MUELLER-PC"), (view.Target.Mode, view.Target.Title));
+        Assert.Equal("Sie sehen MUELLER-PC", view.DirectionText);
+
+        // One session per computer: asking for the other mode shows the open one and says so.
+        page.Mode.Choose(DeskModes.Control);
+        page.IdBox.Text = SampleMueller;
+        page.ConnectButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Settle(window);
+        Assert.Same(view, Assert.Single(SessionHub.OpenSessions));
+        Assert.Contains("besteht schon eine Sitzung (Sie sehen MUELLER-PC)", page.Message.Text);
+        page.Mode.Choose(DeskModes.View);
+        SessionHub.CloseAll();
+        Settle(window);
+
+        // A favourite and a typed ID cannot be asked in advance: the wish goes to the host, which says no if it must.
+        page.IdBox.Text = "123 456 789";
+        page.ConnectButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Settle(window);
+        Assert.Equal(DeskModes.View, Assert.Single(SessionHub.OpenSessions).Target.Mode);
+        SessionHub.CloseAll();
+        Settle(window);
+
+        // Back to "Steuern": the session is wanted as before.
+        page.Mode.Choose(DeskModes.Control);
+        Settle(window);
+        Assert.Equal("Verbinden", AutomationText(page.ConnectButton));
+        page.Sessions.SelectedIndex = 0;
+        Settle(window);
+        (page.Sessions.ContainerFromIndex(0) as ListBoxItem)!.Focus();
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Settle(window);
+        Assert.Equal(DeskModes.Control, Assert.Single(SessionHub.OpenSessions).Target.Mode);
+        SessionHub.CloseAll();
+        Settle(window);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_server_that_does_not_know_the_modes_leaves_only_steering_and_says_why()
+    {
+        using var data = new TestData();
+        var fake = new FakeDeskServer { Info = new DeskInfo(1, DeskApi.KindMatgate, "Matgate Labor", "0.66.0", true, [DeskApi.FeatureScreen, DeskApi.FeatureClipboard]) };
+        SignedInFake(fake);
+        var window = Open();
+        var page = window.StartPage;
+
+        WaitFor(() => !page.Mode.ViewButton.IsEnabled, window);
+
+        Assert.Equal(DeskModes.Control, page.Mode.Mode);
+        Assert.Contains("kennt „Nur ansehen“ nicht", page.Mode.MeaningText);
+        page.Mode.Choose(DeskModes.View);
+        Assert.Equal(DeskModes.Control, page.Mode.Mode);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_session_that_only_watches_sends_nothing_asks_for_control_and_follows_what_the_person_says()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        using var screenServer = FakeDeskScreenServer.Install();
+        SettingsService.Update(settings => settings with { OpenSessionIn = OpenSessionIn.Tab, ConfirmCloseSession = false });
+        var window = Open(1280, 820);
+        var page = window.StartPage;
+        WaitFor(() => page.Sessions.ItemCount == 3, window);
+        WaitFor(() => page.Mode.ViewButton.IsEnabled, window);
+        page.Mode.Choose(DeskModes.View);
+        page.Sessions.SelectedIndex = 0;
+        Settle(window);
+        (page.Sessions.ContainerFromIndex(0) as ListBoxItem)!.Focus();
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Settle(window);
+        var view = Assert.Single(SessionHub.OpenSessions);
+
+        // The hello carries the wish; the badge, the words and the tab say it from the first moment.
+        var far = Pump(screenServer.Far, window);
+        var hello = Pump(FakeDeskScreenServer.Receive(far), window);
+        Assert.Equal(DeskModes.View, hello.Data["mode"]!.GetValue<string>());
+        var session = hello.Data["session"]!.GetValue<string>();
+        Assert.Equal("Nur ansehen", view.BadgeText);
+        Assert.Equal("Sie sehen MUELLER-PC", view.DirectionText);
+        var tab = window.SessionTabs[1];
+        Assert.Contains("Sie sehen MUELLER-PC", ToolTip.GetTip(tab)!.ToString());
+        Pump(FakeDeskScreenServer.Send(far, DeskOps.Auth, new() { ["session"] = session, ["passwordRequired"] = false }), window);
+        WaitFor(() => view.OverlayText.StartsWith("Warte auf Bestätigung", StringComparison.Ordinal), window);
+        Assert.Contains("zulassen, dass Sie den Bildschirm ansehen", view.OverlayText);
+
+        // The person says yes - to watching.
+        Pump(FakeDeskScreenServer.Send(far, DeskOps.Accepted, new() { ["session"] = session, ["mode"] = DeskModes.View }), window);
+        Pump(FakeDeskScreenServer.Send(far, DeskOps.Mode, new() { ["session"] = session, ["mode"] = DeskModes.View, ["reason"] = "start" }), window);
+        Pump(FakeDeskScreenServer.Send(far, "screen.ready", new() { ["width"] = 640, ["height"] = 360 }), window);
+        WaitFor(() => view.IsConnected, window);
+        Settle(window);
+        Assert.Equal((DeskModes.View, "Nur ansehen"), (view.Mode, view.BadgeText));
+        Assert.True(view.RequestControlButton.IsEffectivelyVisible);
+        Assert.All(view.GetVisualDescendants().OfType<Button>().Where(button => AutomationText(button) == "Strg+Alt+Entf"), button => Assert.False(button.IsEffectivelyVisible));
+        Save(window, "session-view");
+
+        // Mouse and keys stay here: the first thing that reaches the host after the handshake is the request.
+        var surface = view.GetVisualDescendants().OfType<Border>().First(border => border.Focusable);
+        var centre = surface.TranslatePoint(new Point(surface.Bounds.Width / 2, surface.Bounds.Height / 2), window)!.Value;
+        window.MouseMove(centre);
+        window.MouseDown(centre, MouseButton.Left);
+        window.MouseUp(centre, MouseButton.Left);
+        view.FocusScreen();
+        window.KeyPressQwerty(PhysicalKey.A, RawInputModifiers.None);
+        window.KeyReleaseQwerty(PhysicalKey.A, RawInputModifiers.None);
+        Click(view.RequestControlButton);
+        var request = Pump(FakeDeskScreenServer.Receive(far), window);
+        Assert.Equal(DeskOps.RequestControl, request.Op);
+        Assert.Equal("Warte auf Antwort …", AutomationText(view.RequestControlButton));
+        Assert.False(view.RequestControlButton.IsEnabled);
+        Assert.Contains("wird gefragt", view.ModeMessage.Text);
+
+        // "Nein": still watching, said in words, and it can be tried again.
+        Pump(FakeDeskScreenServer.Send(far, DeskOps.Mode, new() { ["session"] = session, ["mode"] = DeskModes.View, ["reason"] = DeskModeReasons.Declined }), window);
+        WaitFor(() => view.ModeMessage.Text!.Contains("abgelehnt"), window);
+        Assert.Equal("MUELLER-PC hat die Steuerung abgelehnt. Sie sehen weiter zu.", view.ModeMessage.Text);
+        Assert.Equal("Steuerung anfordern", AutomationText(view.RequestControlButton));
+        Assert.True(view.RequestControlButton.IsEnabled);
+        Assert.Equal(DeskModes.View, view.Mode);
+        Click(view.RequestControlButton);
+        Assert.Equal(DeskOps.RequestControl, Pump(FakeDeskScreenServer.Receive(far), window).Op);
+
+        // "Ja": steering - the badge, the buttons and the mouse follow.
+        Pump(FakeDeskScreenServer.Send(far, DeskOps.Mode, new() { ["session"] = session, ["mode"] = DeskModes.Control, ["reason"] = DeskModeReasons.Granted }), window);
+        WaitFor(() => view.Mode == DeskModes.Control, window);
+        Settle(window);
+        Assert.Equal(("Steuern", "Sie steuern MUELLER-PC"), (view.BadgeText, view.DirectionText));
+        Assert.Contains("hat die Steuerung erlaubt", view.ModeMessage.Text);
+        Assert.False(view.RequestControlButton.IsEffectivelyVisible);
+        Assert.Contains(view.GetVisualDescendants().OfType<Button>(), button => AutomationText(button) == "Strg+Alt+Entf" && button.IsEffectivelyVisible);
+        Assert.Contains("Sie steuern MUELLER-PC", ToolTip.GetTip(window.SessionTabs[1])!.ToString());
+        window.MouseMove(centre + new Point(5, 5));
+        Assert.Equal("m", NextInput(far, window, "m")["t"]!.GetValue<string>());
+        Save(window, "session-control");
+
+        // The person takes the control back: watching again, the session stays - and nothing goes from here.
+        Pump(FakeDeskScreenServer.Send(far, DeskOps.Mode, new() { ["session"] = session, ["mode"] = DeskModes.View, ["reason"] = DeskModeReasons.Revoked }), window);
+        WaitFor(() => view.Mode == DeskModes.View, window);
+        Settle(window);
+        Assert.Equal("Nur ansehen", view.BadgeText);
+        Assert.Contains("hat die Steuerung zurückgenommen", view.ModeMessage.Text);
+        Assert.True(view.IsConnected);
+        Assert.True(view.RequestControlButton.IsEffectivelyVisible);
+        window.MouseMove(centre + new Point(9, 9));
+        Click(view.RequestControlButton);
+        Assert.Equal(DeskOps.RequestControl, Pump(FakeDeskScreenServer.Receive(far), window).Op);
+
+        SessionHub.CloseAll();
+        Settle(window);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_host_that_cannot_watch_is_said_in_words_and_steering_is_one_click_away()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        using var screenServer = FakeDeskScreenServer.Install();
+        SettingsService.Update(settings => settings with { OpenSessionIn = OpenSessionIn.Tab, ConfirmCloseSession = false });
+        var window = Open(1280, 820);
+        var view = SessionHub.Open(new DeskTarget(SampleData.OfficeServerId, "Support Büro", SampleData.MuellerDeskId, "MUELLER-PC") { Mode = DeskModes.View });
+        Settle(window);
+        var far = Pump(screenServer.Far, window);
+        var hello = Pump(FakeDeskScreenServer.Receive(far), window);
+        Assert.Equal(DeskModes.View, hello.Data["mode"]!.GetValue<string>());
+
+        // The server does not even ask an older host: it answers itself.
+        Pump(FakeDeskScreenServer.Send(far, DeskOps.Denied, new() { ["session"] = hello.Data["session"]!.GetValue<string>(), ["reason"] = DeskDeniedReasons.ViewUnsupported }), window);
+        WaitFor(() => view.StateText == "Nur ansehen nicht möglich", window);
+        Assert.Contains("„Nur ansehen“ geht hier nicht", view.OverlayText);
+        Assert.Contains("kann „Nur ansehen“ nicht", view.OverlayText);
+        Assert.True(view.ControlInsteadButton.IsEffectivelyVisible);
+        Save(window, "session-view-unsupported");
+
+        // One click: the same computer, steering - a new hello without the wish for watching.
+        Click(view.ControlInsteadButton);
+        Settle(window);
+        Assert.Equal((DeskModes.Control, "Steuern"), (view.Mode, view.BadgeText));
+        Assert.Equal("Sie steuern MUELLER-PC", view.DirectionText);
+        Assert.False(view.ControlInsteadButton.IsVisible);
+        SessionHub.CloseAll();
+        Settle(window);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_session_that_comes_in_shows_on_the_left_who_in_which_mode_and_the_person_can_take_the_control_back()
+    {
+        using var data = new TestData();
+        ShareThisPc.RetryDelayForTests = TimeSpan.FromMilliseconds(20);
+        ShareThisPc.PasswordForTests = () => "Abc234";
+        var server = Pump(FakeShareServer.StartAsync());
+        try
+        {
+            SignedInShareAccount(server);
+            ShareCoordinator.Install();
+            var window = Open(1500, 940);
+            var panel = window.StartPage.Share;
+            panel.ShareSwitch.IsChecked = true;
+            WaitFor(() => ShareThisPc.State.Phase == SharePhase.Online, window);
+            Assert.False(panel.IncomingBox.IsVisible);
+
+            // He wants to WATCH: the question names it; the box on the left says who asks.
+            Pump(server.HelloAsync("s1", viewer: "Max Mustermann", server: "Büro", inviteOwner: true, mode: DeskModes.View));
+            WaitFor(() => ShareCoordinator.Dialog is not null, window);
+            var dialog = ShareCoordinator.Dialog!;
+            Assert.Equal("Darf jemand Ihren Bildschirm ansehen?", dialog.Question);
+            Assert.Contains("möchte Ihren Bildschirm ansehen", dialog.Body);
+            Assert.True(dialog.DeclineButton.IsDefault);
+            Assert.Contains("Max Mustermann möchte ansehen", panel.ShareState.Text);
+            Assert.Equal("Max Mustermann möchte Ihren Bildschirm ansehen", panel.IncomingText);
+            Assert.Equal("Nur ansehen", panel.IncomingModeText);
+            Save(window, "share-asking-view");
+            Click(dialog.AllowButton);
+            Assert.Equal(DeskModes.View, Pump(server.NextAnswerAsync(), window)!.Text("mode"));
+
+            // He is in, only watching: "sieht" on the left and in the bar - no button to take anything back, "Beenden" only.
+            WaitFor(() => ShareCoordinator.Overlay.IsShown && panel.IncomingBox.IsVisible && panel.IncomingText.Contains("sieht"), window);
+            Assert.Equal("Max Mustermann sieht Ihren Bildschirm", panel.IncomingText);
+            Assert.Equal("Max Mustermann sieht Ihren Bildschirm", ShareCoordinator.Overlay.BarText);
+            Assert.Equal("Nur ansehen", panel.IncomingModeText);
+            Assert.False(panel.RevokeButton.IsVisible);
+            Assert.True(panel.EndSessionButton.IsVisible);
+            Assert.False(ShareCoordinator.Overlay.RevokeButton!.IsVisible);
+            Assert.Contains("sieht deinen Bildschirm", panel.ShareState.Text);
+            Assert.Equal("Jemand sieht deinen Bildschirm", ThixDesk.Tray.TrayIcon.State.Word);
+
+            // He asks to steer: a question of its own, the default is no, the left side says so too.
+            Pump(server.RequestControlAsync("s1"));
+            WaitFor(() => ShareCoordinator.Dialog is not null, window);
+            var request = ShareCoordinator.Dialog!;
+            Assert.Equal("Darf er jetzt steuern?", request.Question);
+            Assert.True(request.DeclineButton.IsDefault && request.DeclineButton.IsCancel);
+            Assert.Contains("möchte jetzt steuern", panel.IncomingNote);
+            Assert.Equal("Max Mustermann sieht Ihren Bildschirm – Steuerung angefragt", ShareCoordinator.Overlay.BarText);
+            Save(request, "share-request-control");
+
+            // "Steuern zulassen": "steuert" everywhere, and now there is something to take back.
+            Click(request.AllowButton);
+            var granted = Pump(server.NextAnswerAsync(), window)!;
+            Assert.Equal(("desk.mode", "control", "granted"), (granted.Op, granted.Text("mode"), granted.Text("reason")));
+            WaitFor(() => panel.RevokeButton.IsVisible, window);
+            Assert.Equal("Max Mustermann steuert Ihren PC", panel.IncomingText);
+            Assert.Equal("Steuert", panel.IncomingModeText);
+            Assert.Equal("Max Mustermann steuert Ihren PC", ShareCoordinator.Overlay.BarText);
+            Assert.True(ShareCoordinator.Overlay.RevokeButton!.IsVisible);
+            Assert.Equal("Jemand steuert deinen PC", ThixDesk.Tray.TrayIcon.State.Word);
+            Assert.Contains("steuert deinen PC", panel.ShareState.Text);
+            Save(window, "share-steering");
+
+            // "Nur noch ansehen lassen" on the page: he watches again, the session is the same.
+            Click(panel.RevokeButton);
+            var revoked = Pump(server.NextAnswerAsync(), window)!;
+            Assert.Equal(("desk.mode", "view", "revoked"), (revoked.Op, revoked.Text("mode"), revoked.Text("reason")));
+            WaitFor(() => !panel.RevokeButton.IsVisible && panel.IncomingText.Contains("sieht"), window);
+            Assert.Equal(SharePhase.Watching, ShareThisPc.State.Phase);
+            Assert.Equal("Max Mustermann sieht Ihren Bildschirm", ShareCoordinator.Overlay.BarText);
+
+            // He asks again and this time the answer is "Ablehnen": the session stays, he watches on (and the next request is not even asked for a moment).
+            Pump(server.RequestControlAsync("s1"));
+            WaitFor(() => ShareCoordinator.Dialog is not null, window);
+            Click(ShareCoordinator.Dialog!.DeclineButton);
+            var declined = Pump(server.NextAnswerAsync(), window)!;
+            Assert.Equal(("desk.mode", "view", "declined"), (declined.Op, declined.Text("mode"), declined.Text("reason")));
+            WaitFor(() => !panel.IncomingNote.Contains("möchte jetzt steuern"), window);
+            Assert.True(ShareThisPc.State.IsViewing);
+
+            // "Beenden" on the page ends the session - the share stays on.
+            Click(panel.EndSessionButton);
+            WaitFor(() => !ShareCoordinator.Overlay.IsShown && !panel.IncomingBox.IsVisible, window);
+            WaitFor(() => ShareThisPc.State.Phase == SharePhase.Online, window);
+            window.Close();
+        }
+        finally
+        {
+            ShareCoordinator.Uninstall();
+            Pump(server.DisposeAsync().AsTask());
+        }
+    }
+
+    [AvaloniaFact]
+    public void The_left_side_shows_the_fixed_id_of_this_pc_and_the_agent_that_holds_it()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        var window = Open(1500, 940);
+        var panel = window.StartPage.Share;
+
+        // The fixed ID of this PC: the same at every start, the password new each time - said under the ID.
+        ShareThisPc.UseSampleState(new ShareState(SharePhase.Online, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "482195307", "x7k2pq", null, null) { IdIsFixed = true, IdKeptDays = 90 });
+        WaitFor(() => panel.IdText.Text == "482 195 307", window);
+        Assert.Contains("bei jedem Start dieselbe", panel.FixedIdNote);
+        Assert.Contains("Kennwort ist bei jedem Start neu", panel.FixedIdNote);
+        Assert.Equal("x 7 k 2 p q", panel.PasswordText.Text);
+
+        // The installed agent holds the ID: it is shown with its state - no second host, no password. The unattended access is set up with that ID, as it is in the real program.
+        SettingsService.UpdateShare(settings => settings with
+        {
+            Unattended = new UnattendedAccessState { ServerId = SampleData.OfficeServerId, DeskId = "482195307", Name = "ANNA-PC", AgentVersion = "0.19.0.1", InstalledAt = DateTimeOffset.UtcNow },
+        });
+        WaitFor(() => UnattendedAccess.Current is not null && panel.UnattendedSwitch.IsChecked == true, window);
+        ShareThisPc.UseSampleState(new ShareState(SharePhase.Agent, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "482195307", "", null, null) { IdIsFixed = true, IdKeptDays = 90 });
+        WaitFor(() => panel.PasswordText.Text == "kein Kennwort", window);
+        Assert.Equal("482 195 307", panel.IdText.Text);
+        Assert.Contains("Erreichbar über den unbeaufsichtigten Zugriff", panel.ShareState.Text);
+        Assert.Contains("hält diese ID", panel.HintText);
+        Assert.Contains("keinen zweiten Host", panel.HintText);
+        Assert.Contains("unbeaufsichtigten Zugriff", panel.FixedIdNote);
+        Assert.False(panel.NewPasswordButton.IsEnabled);
+        Assert.False(panel.CopyPasswordButton.IsEnabled);
+        Assert.True(panel.CopyIdButton.IsEnabled);
+        Assert.Equal("482 195 307", panel.UnattendedIdText());
+        Assert.StartsWith("Eingerichtet", panel.UnattendedState.Text);
+        Save(window, "share-agent");
+        SettingsService.UpdateShare(settings => settings with { Unattended = null });
+
+        // A second program holds the fixed ID: this start is online with a random ID and the note under the ID says so (no waiting, no "es wird weiter versucht").
+        ShareThisPc.UseSampleState(new ShareState(SharePhase.Online, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "739104826", "x7k2pq", null, null) { FixedIdBusy = true });
+        WaitFor(() => panel.FixedIdNote.Contains("gerade belegt"), window);
+        Assert.Equal("739 104 826", panel.IdText.Text);
+        Assert.Contains("Die feste ID dieses PCs ist gerade belegt", panel.FixedIdNote);
+        Assert.Contains("anderes Programm, anderer Benutzer oder der installierte Agent", panel.FixedIdNote);
+        Assert.Contains("nur für diesen Start", panel.FixedIdNote);
+        Assert.DoesNotContain("bei jedem Start dieselbe", panel.FixedIdNote);
+        Assert.DoesNotContain("weiter versucht", panel.HintText);
+        Assert.Contains("Bereit", panel.ShareState.Text);
+
+        ShareThisPc.UseSampleState(null);
+        window.Close();
+    }
+}

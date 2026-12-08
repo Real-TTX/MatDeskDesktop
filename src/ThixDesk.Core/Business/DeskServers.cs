@@ -17,7 +17,7 @@ public sealed record DeskServerCheck(DeskInfo? Info, string Message)
 }
 
 /// <summary>
-/// The desk servers this computer knows (Matgate, MatDesk, MatRemote; docs/thixdesk-plan.md in Matgate). An account is found by
+/// The desk servers this computer knows (Matgate, MatDesk; docs/thixdesk-plan.md in Matgate). An account is found by
 /// <c>GET /app/api/desk/info</c> (a server without <c>api &gt;= 1</c> is refused), signed in through the browser (<c>/app/authorize</c>
 /// with PKCE and <c>client_id=thixdesk</c>, back to 127.0.0.1, a device token for this computer) and kept in the settings; the token
 /// lives in the vault (<see cref="TokenStore"/>: DPAPI / Keychain). One account is the default.
@@ -26,7 +26,53 @@ public static class DeskServers
 {
     public const string ClientId = "thixdesk";
 
-    internal static Func<HttpMessageHandler>? HandlerForTests { get; set; }
+    private static Func<HttpMessageHandler>? _handlerForTests;
+    private static readonly Dictionary<string, (long At, DeskInfo Info)> InfoCache = [];
+    private static readonly object InfoGate = new();
+
+    internal static Func<HttpMessageHandler>? HandlerForTests
+    {
+        get => _handlerForTests;
+        set
+        {
+            _handlerForTests = value;
+            ForgetInfo();
+        }
+    }
+
+    /// <summary>What a server said of itself, kept for twenty seconds (the start page asks which modes and features it carries every time it is shown).</summary>
+    public static async Task<DeskInfo?> InfoAsync(DeskServerAccount account, CancellationToken cancellationToken = default)
+    {
+        lock (InfoGate)
+        {
+            if (InfoCache.TryGetValue(account.ServerUrl, out var known) && Environment.TickCount64 - known.At < 20_000)
+            {
+                return known.Info;
+            }
+        }
+
+        var check = await CheckAsync(account.ServerUrl, cancellationToken);
+        if (check.Info is { } info)
+        {
+            lock (InfoGate)
+            {
+                InfoCache[account.ServerUrl] = (Environment.TickCount64, info);
+            }
+        }
+
+        return check.Info;
+    }
+
+    /// <summary>Whether a server's info lists a feature (<see cref="DeskApi.FeatureViewMode"/>, ...).</summary>
+    public static bool Carries(DeskInfo? info, string feature) => info?.Features?.Contains(feature) == true;
+
+    internal static void ForgetInfo()
+    {
+        lock (InfoGate)
+        {
+            InfoCache.Clear();
+        }
+    }
 
     public static IReadOnlyList<DeskServerAccount> Accounts() => SettingsService.Get().Servers;
 
@@ -103,7 +149,14 @@ public static class DeskServers
     public static void Delete(Guid id)
     {
         AccessPolicy.EnsureConfigurationEditable();
-        Require(id);
+        var account = Require(id);
+        EnsureNotUnattendedThrough(account, "entfernen");
+        if (ShareThisPc.State.ServerId == id || SettingsService.Get().ShareServerId == id)
+        {
+            // The share goes through this server: it ends with it (the switch is off then).
+            ShareThisPc.Stop();
+        }
+
         ForgetSignIn(id);
         SettingsService.UpdateServers(settings =>
         {
@@ -137,13 +190,13 @@ public static class DeskServers
             using var response = await http.GetAsync(url + DeskApi.InfoPath, timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
-                return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (Matgate ab 0.66, MatDesk oder MatRemote).");
+                return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (Matgate ab 0.66 oder MatDesk).");
             }
 
             var info = await response.Content.ReadFromJsonAsync<DeskInfo>(DeskApi.Json, timeout.Token);
             if (info is null || string.IsNullOrWhiteSpace(info.Kind))
             {
-                return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (Matgate ab 0.66, MatDesk oder MatRemote).");
+                return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (Matgate ab 0.66 oder MatDesk).");
             }
 
             if (info.Api < DeskApi.Version)
@@ -156,7 +209,7 @@ public static class DeskServers
         catch (Exception exception) when (exception is System.Text.Json.JsonException or NotSupportedException)
         {
             // Something answers, but it is no desk server (a web page, say).
-            return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (Matgate ab 0.66, MatDesk oder MatRemote).");
+            return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (Matgate ab 0.66 oder MatDesk).");
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
         {
@@ -165,12 +218,11 @@ public static class DeskServers
         }
     }
 
-    /// <summary>"Matgate", "MatDesk", "MatRemote" for the kind a server reports.</summary>
+    /// <summary>"Matgate" or "MatDesk" for the kind a server reports.</summary>
     public static string DisplayKind(string kind) => kind switch
     {
         DeskApi.KindMatgate => "Matgate",
         DeskApi.KindMatDesk => "MatDesk",
-        DeskApi.KindMatRemote => "MatRemote",
         _ => kind,
     };
 
@@ -302,6 +354,7 @@ public static class DeskServers
     public static async Task SignOutAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var account = Require(id);
+        EnsureNotUnattendedThrough(account, "abmelden");
         if (ReadToken(account) is { } token)
         {
             try
@@ -319,6 +372,21 @@ public static class DeskServers
         }
 
         MarkSignedOut(id);
+    }
+
+    /// <summary>
+    /// The unattended access of this computer hangs on this account (its device is registered there, switching off needs the sign-in to take it away again): signing out or removing the
+    /// account would leave the device on the server and the agent here, with nobody able to remove them from ThixDesk. A device that is only waiting to be taken away does not count.
+    /// </summary>
+    internal static bool IsUnattendedThrough(Guid id) =>
+        SettingsService.Get().Unattended is { ServerRemovalPending: false } state && state.ServerId == id;
+
+    private static void EnsureNotUnattendedThrough(DeskServerAccount account, string what)
+    {
+        if (IsUnattendedThrough(account.Id))
+        {
+            throw new BusinessException($"Der unbeaufsichtigte Zugriff dieses PCs läuft über „{account.Name}“. Bitte ihn erst auf der Startseite ausschalten (dafür braucht ThixDesk die Anmeldung dort) und dann {what}.");
+        }
     }
 
     /// <summary>The server said 401: the device was signed out over there. Forgets the token here; the next use asks to sign in again.</summary>

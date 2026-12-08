@@ -17,10 +17,11 @@ using ThixDesk.Sessions;
 namespace ThixDesk.Pages;
 
 /// <summary>
-/// The start page, in two columns like TeamViewer. Left, "Diesen PC freigeben": the ID and the password of this computer - not yet there (the
-/// plan's steps 6 and 9), so a note says so. Right, "Anderen PC steuern": the server to go through, the Desk-ID of the other computer
-/// (Verbinden; "Merken" keeps it as a favourite, which ThixCloud carries to every computer), the waiting sessions of that server (hosts that started a QuickDesk with this user's invitation, devices this user may
-/// connect to) and "QuickDesk erstellen" (an invitation: its code and where the program is loaded from).
+/// The start page: TWO directions, always both on the page, side by side (one under the other in a narrow window) and told apart at a glance (docs/thixdesk-plan.md, step 10 D; <see cref="DirectionCard"/>).
+/// Left, "Zugriff auf diesen PC erlauben" = incoming (<see cref="SharePanel"/>: the ID and the password of this computer, the question before every access, who is let in and in which mode, and
+/// "Unbeaufsichtigter Zugriff"). Right, "Anderen PC fernsteuern" = outgoing: the server to go through, the Desk-ID of the other computer, the mode (<see cref="ModeChoice"/>: "Steuern" or "Nur ansehen"),
+/// Verbinden; "Merken" keeps it as a favourite, which ThixCloud carries to every computer; below, the favourites, the waiting sessions of that server (hosts that started a QuickDesk with this user's invitation,
+/// devices this user may connect to) and "QuickDesk erstellen" (an invitation: its code and where the program is loaded from). The mode counts for every "Verbinden" of the right side.
 /// </summary>
 public sealed class StartPage : UserControl
 {
@@ -46,6 +47,9 @@ public sealed class StartPage : UserControl
     private readonly ContentControl _invite = new();
     private readonly DispatcherTimer _timer = new() { Interval = SessionsEvery };
     private readonly MatFormField _idField = new() { Label = "Desk-ID des anderen PCs" };
+    private readonly ModeChoice _mode = new();
+    private Border _controlHead = new();
+    private readonly SharePanel _share;
     private CancellationTokenSource? _loading;
 
     public StartPage()
@@ -58,6 +62,7 @@ public sealed class StartPage : UserControl
         {
             ShowServerState();
             ShowFavorites();
+            _ = ShowModeAvailabilityAsync();
             _ = LoadSessionsAsync();
         };
         _serverSignIn.Click += async (_, _) =>
@@ -67,6 +72,12 @@ public sealed class StartPage : UserControl
                 await ServerForm.SignInOrOutAsync(this, account, _message.Show);
                 Refresh();
             }
+        };
+        _mode.ModeChanged += (_, _) =>
+        {
+            LoadSessionsRows();
+            ShowFavorites();
+            _connect.Content = new IconLabel { Icon = _mode.Mode == DeskModes.View ? "eye" : "play", Text = _mode.Mode == DeskModes.View ? "Ansehen" : "Verbinden" };
         };
         AutomationProperties.SetName(_id, "Desk-ID");
         _idField.Content = _id;
@@ -128,7 +139,8 @@ public sealed class StartPage : UserControl
         _sessionsHint.Themed("MatText.Muted");
 
         // Two columns like TeamViewer where there is room; in a narrower window one under the other (the working column first).
-        var share = BuildShareColumn();
+        _share = new SharePanel();
+        var share = _share;
         var control = BuildControlColumn();
         var columns = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
         void Arrange(double width)
@@ -149,7 +161,7 @@ public sealed class StartPage : UserControl
         page.Children.Add(new TextBlock { Text = "ThixDesk" }.Themed("MatText.PageTitle"));
         page.Children.Add(new TextBlock
         {
-            Text = "Einen anderen PC über seine ID und sein Kennwort sehen und steuern – und später den eigenen PC freigeben. Verbunden wird über deinen Server.",
+            Text = "Einen anderen PC über seine ID und sein Kennwort sehen und steuern – oder den eigenen PC freigeben. Verbunden wird über deinen Server.",
             TextWrapping = TextWrapping.Wrap,
             MaxWidth = 900,
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -169,6 +181,15 @@ public sealed class StartPage : UserControl
             _timer.Stop();
         }, Refresh);
     }
+
+    /// <summary>The left column: "Diesen PC freigeben" and "Unbeaufsichtigter Zugriff".</summary>
+    public SharePanel Share => _share;
+
+    /// <summary>"Steuern | Nur ansehen" of the right side (tests).</summary>
+    public ModeChoice Mode => _mode;
+
+    /// <summary>The heading of the right card (tests).</summary>
+    public Border ControlHead => _controlHead;
 
     public ComboBox ServerChoice => _server;
 
@@ -197,23 +218,6 @@ public sealed class StartPage : UserControl
 
     // ---- the columns ----
 
-    private Control BuildShareColumn()
-    {
-        var id = new TextBlock { Text = "––– ––– –––", FontSize = 30, FontWeight = FontWeight.SemiBold, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") }
-            .Use(TextBlock.ForegroundProperty, "Mat.TextFaint");
-        var password = new TextBlock { Text = "– – – – – –", FontSize = 22, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") }
-            .Use(TextBlock.ForegroundProperty, "Mat.TextFaint");
-        var note = new InfoBar();
-        note.Show("Kommt mit einer der nächsten Versionen (Schritt 9 des Plans): dann steht hier die ID dieses PCs mit dem Kennwort, und wer sie kennt, kann nach deinem Ja deinen Bildschirm sehen. Bis dahin gibt es QuickDesk für den, den du unterstützen willst: rechts „QuickDesk erstellen“, die Datei schicken – der PC erscheint dann unter „Wartende Sitzungen“.", InfoSeverity.Info);
-        return Card(
-            "monitor", "Diesen PC freigeben", "Zeig deinen Bildschirm jemandem, dem du die ID und das Kennwort gibst.",
-            [
-                new StackPanel { Spacing = 4, Children = { Ui.Colored("Deine ID", "Mat.TextMuted", 12), id } },
-                new StackPanel { Spacing = 4, Margin = new Thickness(0, 12, 0, 0), Children = { Ui.Colored("Kennwort", "Mat.TextMuted", 12), password } },
-                new Border { Margin = new Thickness(0, 18, 0, 0), Child = note },
-            ]);
-    }
-
     private Control BuildControlColumn()
     {
         var serverRow = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = false };
@@ -223,44 +227,26 @@ public sealed class StartPage : UserControl
         var idRow = new DockPanel { LastChildFill = false };
         idRow.Children.Add(Ui.Docked(_idField, Dock.Left));
         idRow.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(12, 25, 0, 0), VerticalAlignment = VerticalAlignment.Top, Children = { _connect, _remember } }, Dock.Left));
+        var modeRow = new StackPanel { Margin = new Thickness(0, 12, 0, 0), Children = { Ui.Colored("Wie verbinden?", "Mat.TextMuted", 12), new Border { Margin = new Thickness(0, 4, 0, 0), Child = _mode } } };
 
         var sessionsHead = new DockPanel { Margin = new Thickness(0, 22, 0, 6) };
         sessionsHead.Children.Add(Ui.Docked(_refresh, Dock.Right));
         sessionsHead.Children.Add(new TextBlock { Text = "Wartende Sitzungen", FontWeight = FontWeight.SemiBold, FontSize = MatTokens.Type.FsLg, VerticalAlignment = VerticalAlignment.Center });
 
         var list = new Panel { MinHeight = 60, Children = { _sessions, _sessionsHint } };
-        return Card(
-            "monitor", "Anderen PC steuern", "Gib die ID des anderen PCs ein – oder wähle einen der wartenden.",
+        var card = DirectionCard.Build(Direction.Outgoing, "Gib die ID des anderen PCs ein – oder wähle einen der wartenden. Du entscheidest vorher, ob du nur zusehen oder auch steuern willst.",
             [
                 serverRow,
                 idRow,
+                modeRow,
                 new Border { Margin = new Thickness(0, 6, 0, 0), Child = _message },
                 _favoritesBox,
                 sessionsHead,
                 _sessionsMessage,
                 list,
                 new StackPanel { Margin = new Thickness(0, 14, 0, 0), Spacing = 12, Children = { new ActionBar { Children = { _quickDesk } }, _invite } },
-            ]);
-    }
-
-    private static Border Card(string icon, string title, string subtitle, IEnumerable<Control> content)
-    {
-        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 16) };
-        head.Children.Add(Ui.Docked(Ui.IconTile(icon, 44, 22), Dock.Left));
-        head.Children.Add(new StackPanel
-        {
-            Margin = new Thickness(14, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Spacing = 2,
-            Children = { new TextBlock { Text = title, FontSize = MatTokens.Type.FsXl, FontWeight = FontWeight.SemiBold }, new TextBlock { Text = subtitle, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left }.Use(TextBlock.ForegroundProperty, "Mat.TextMuted") },
-        });
-        var body = new StackPanel { Children = { head } };
-        foreach (var control in content)
-        {
-            body.Children.Add(control);
-        }
-
-        return new Border { Child = body, Padding = new Thickness(24), VerticalAlignment = VerticalAlignment.Top }.Themed("MatCard");
+            ], out _controlHead);
+        return card;
     }
 
     // ---- state ----
@@ -280,9 +266,11 @@ public sealed class StartPage : UserControl
         _quickDesk.IsEnabled = false;
         ShowServerState();
         ShowFavorites();
+        _ = ShowModeAvailabilityAsync();
         if (!any)
         {
-            _message.Show("ThixDesk braucht einen Server (Matgate, MatDesk oder MatRemote), über den es verbindet. Trag ihn unter Einstellungen › Server ein.", InfoSeverity.Info);
+            _mode.SetViewAvailable(false, "Erst einen Server einrichten.");
+            _message.Show("ThixDesk braucht einen Server (Matgate oder MatDesk), über den es verbindet. Trag ihn unter Einstellungen › Server ein.", InfoSeverity.Info);
             _sessions.ItemsSource = null;
             _sessionsHint.Text = "";
         }
@@ -368,6 +356,48 @@ public sealed class StartPage : UserControl
         }
     }
 
+    // ---- the mode ----
+
+    /// <summary>"Nur ansehen" only where the server carries the modes (<see cref="DeskApi.FeatureViewMode"/>); an older server is said to be one, and the choice goes back to "Steuern".</summary>
+    private async Task ShowModeAvailabilityAsync()
+    {
+        var account = Server;
+        if (account is null)
+        {
+            // between two selections of the list (its source is replaced): nothing to say yet
+            return;
+        }
+
+        try
+        {
+            var info = await DeskServers.InfoAsync(account);
+            if (account.Id != Server?.Id)
+            {
+                return;
+            }
+
+            // Not reachable now: the choice stays as it is (the connection says what is wrong).
+            if (info is not null)
+            {
+                _mode.SetViewAvailable(DeskServers.Carries(info, DeskApi.FeatureViewMode), $"„{account.Name}“ kennt „Nur ansehen“ nicht (der Server ist zu alt).");
+            }
+        }
+        catch (Exception exception) when (exception is BusinessException or HttpRequestException or OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>The rows are drawn again when the mode changes (the button of a row that cannot be watched says so).</summary>
+    private void LoadSessionsRows()
+    {
+        var selected = _sessions.SelectedItem;
+        var entries = _sessions.ItemsSource as IReadOnlyList<DeskSessionEntry>;
+        if (entries is not null)
+        {
+            Ui.ShowItems(_sessions, [.. entries], selected as DeskSessionEntry);
+        }
+    }
+
     // ---- favourites ----
 
     /// <summary>The favourites of the chosen server (they come with ThixCloud from the other computers too).</summary>
@@ -426,8 +456,9 @@ public sealed class StartPage : UserControl
                 new TextBlock { Text = DeskApi.FormatId(favorite.DeskId), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 }.Themed("MatText.Muted"),
             },
         };
-        var connect = Ui.Button("play", "Verbinden", "MatButton.Primary");
-        AutomationProperties.SetName(connect, $"Mit {favorite.Name} verbinden");
+        var viewing = _mode.Mode == DeskModes.View;
+        var connect = Ui.Button(viewing ? "eye" : "play", viewing ? "Ansehen" : "Verbinden", "MatButton.Primary");
+        AutomationProperties.SetName(connect, viewing ? $"{favorite.Name} ansehen" : $"Mit {favorite.Name} verbinden");
         connect.Click += async (_, _) => await ConnectAsync(favorite.DeskId, favorite.Name);
         var remove = Ui.Button("trash", "Entfernen");
         AutomationProperties.SetName(remove, $"{favorite.Name} aus den Favoriten entfernen");
@@ -482,9 +513,23 @@ public sealed class StartPage : UserControl
         }
 
         // Where the server named the computer (the list), its name leads; typed by hand it is its ID.
-        name ??= (_sessions.ItemsSource as IEnumerable<DeskSessionEntry>)?.FirstOrDefault(entry => entry.DeskId == deskId)?.Name;
-        SessionHub.Open(new DeskTarget(account.Id, account.Name, deskId, name ?? ""));
-        await Task.CompletedTask;
+        var known = (_sessions.ItemsSource as IEnumerable<DeskSessionEntry>)?.FirstOrDefault(entry => entry.DeskId == deskId);
+        name ??= known?.Name;
+
+        // The list says whether a host can be watched without steering (an older program cannot): said now, instead of after a round trip. An ID without a list entry just asks (view_unsupported says no).
+        if (_mode.Mode == DeskModes.View && known is { ViewMode: false } && DeskServers.Carries(await DeskServers.InfoAsync(account), DeskApi.FeatureViewMode))
+        {
+            _message.Show(DeskModeWords.HostCannotView, InfoSeverity.Warning);
+            return;
+        }
+
+        // One session per computer: an open one is shown - in the mode it has, which is said when it is not the one chosen now.
+        if (SessionHub.OpenSessions.FirstOrDefault(open => open.Target.ServerId == account.Id && open.Target.DeskId == deskId) is { } running && running.IsViewOnly != (_mode.Mode == DeskModes.View))
+        {
+            _message.Show($"Mit {running.Target.Title} besteht schon eine Sitzung ({running.DirectionText}) – sie wird gezeigt. Wenn Sie anders verbinden wollen, beenden Sie sie zuerst.", InfoSeverity.Info);
+        }
+
+        SessionHub.Open(new DeskTarget(account.Id, account.Name, deskId, name ?? "") { Mode = _mode.Mode });
     }
 
     private Control Row(DeskSessionEntry entry)
@@ -496,6 +541,10 @@ public sealed class StartPage : UserControl
         }
 
         details.Add(entry.Kind == "device" ? "Gerät" : "QuickDesk");
+        if (!entry.ViewMode)
+        {
+            details.Add("nur steuern");
+        }
         var text = new StackPanel
         {
             Margin = new Thickness(14, 0),
@@ -508,14 +557,20 @@ public sealed class StartPage : UserControl
                 new TextBlock { Text = $"wartet seit {Formats.When(entry.Since)}", TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 }.Themed("MatText.Faint"),
             },
         };
-        var connect = Ui.Button("play", "Verbinden", entry.Busy ? null : "MatButton.Primary");
+        var viewing = _mode.Mode == DeskModes.View;
+        var connect = Ui.Button(viewing ? "eye" : "play", viewing ? "Ansehen" : "Verbinden", entry.Busy ? null : "MatButton.Primary");
         connect.IsEnabled = !entry.Busy;
-        AutomationProperties.SetName(connect, $"Mit {entry.Name} verbinden");
+        AutomationProperties.SetName(connect, viewing ? $"{entry.Name} ansehen" : $"Mit {entry.Name} verbinden");
+        if (viewing && !entry.ViewMode)
+        {
+            // an older program on the other side cannot hold "Nur ansehen": the click says so in words
+            ToolTip.SetTip(connect, DeskModeWords.HostCannotView);
+        }
         connect.Click += async (_, _) => await ConnectAsync(entry.DeskId, entry.Name);
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         if (entry.Busy)
         {
-            right.Children.Add(new StatePill("Besetzt", "users", Tone.Warning));
+            right.Children.Add(new StatePill(entry.ActiveMode == DeskModes.View ? "Wird angesehen" : entry.ActiveMode == DeskModes.Control ? "Wird gesteuert" : "Besetzt", "users", Tone.Warning));
         }
 
         right.Children.Add(connect);

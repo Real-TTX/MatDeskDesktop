@@ -12,7 +12,7 @@ using ThixDesk.Dialogs;
 namespace ThixDesk.Pages;
 
 /// <summary>
-/// "Einstellungen › Server": the desk servers this computer knows (Matgate, MatDesk, MatRemote). Each row: name, address, kind and version, who is
+/// "Einstellungen › Server": the desk servers this computer knows (Matgate, MatDesk). Each row: name, address, kind and version, who is
 /// signed in; the default one is marked. Below: Server hinzufügen, Bearbeiten, Anmelden / Abmelden, Als Standard, Entfernen.
 /// </summary>
 public sealed class ServersPanel : UserControl
@@ -112,7 +112,7 @@ public sealed class ServersPanel : UserControl
         Ui.ShowItems(_list, accounts, accounts.FirstOrDefault(account => account.Id == selected) ?? accounts.FirstOrDefault());
         _list.IsVisible = accounts.Count > 0;
         _empty.IsVisible = accounts.Count == 0;
-        _empty.Content = new EmptyState("server", "Noch kein Server", "ThixDesk verbindet über einen Server: Matgate, MatDesk oder MatRemote. Trag hier die Adresse deines Servers ein.", NewButton());
+        _empty.Content = new EmptyState("server", "Noch kein Server", "ThixDesk verbindet über einen Server: Matgate oder MatDesk. Trag hier die Adresse deines Servers ein.", NewButton());
         ApplyButtons();
     }
 
@@ -212,7 +212,7 @@ public sealed class ServerForm : UserControl
         EditLayout.ColumnOf(general).Children.AddRange(
         [
             _layout.Fields.Add(nameof(DeskServerAccount.Name), "Name", _name, "Leer: der Name, den der Server selbst meldet.", general),
-            _layout.Fields.Add(nameof(DeskServerAccount.ServerUrl), "Adresse", _url, "Die Adresse des Servers (Matgate, MatDesk oder MatRemote), zum Beispiel https://desk.example.com.", general),
+            _layout.Fields.Add(nameof(DeskServerAccount.ServerUrl), "Adresse", _url, "Die Adresse des Servers (Matgate oder MatDesk), zum Beispiel https://desk.example.com.", general),
             FormFields.Row("Anmeldung", "Anmelden öffnet den Server im Browser: dort meldest du dich wie gewohnt an und lässt ThixDesk auf diesem Computer zu. Abmelden geht auch auf dem Server unter Einstellungen › Sicherheit › Geräte.", _signInState, isLast: true),
         ]);
 
@@ -271,7 +271,7 @@ public sealed class ServerForm : UserControl
         _existing = serverId is { } id ? DeskServers.Find(id) : null;
         _name.Text = _existing?.Name ?? "";
         _url.Text = _existing?.ServerUrl ?? "";
-        _layout.SetHead("server", _existing?.Name ?? "Server hinzufügen", _existing?.ServerUrl ?? "Matgate, MatDesk oder MatRemote");
+        _layout.SetHead("server", _existing?.Name ?? "Server hinzufügen", _existing?.ServerUrl ?? "Matgate oder MatDesk");
         _layout.Delete.IsVisible = _existing is not null;
         var allowed = !AccessPolicy.IsConfigurationLocked && !AccessPolicy.AreServersDisabled;
         _layout.Save.IsEnabled = _check.IsEnabled = allowed;

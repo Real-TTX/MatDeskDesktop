@@ -33,6 +33,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\external\Matgate\Mat.Remote.Contracts\Mat.Remote.Contracts.csproj" />
     <ProjectReference Include="..\..\external\Matgate\Mat.Remote\Mat.Remote.csproj" />
+    <!-- "Diesen PC freigeben": the host of QuickDesk (DeskHost), the one Matgate's agent has as well. -->
+    <ProjectReference Include="..\..\external\Matgate\agent\Mat.Agent\Mat.Agent.csproj" />
   </ItemGroup>
 
 </Project>
