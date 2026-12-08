@@ -41,6 +41,8 @@ public sealed partial class DeskEndToEndTests
 
         using var data = new TestData();
         SettingsService.Update(settings => settings with { ConfirmCloseSession = false, OpenSessionIn = OpenSessionIn.Window });
+        // H.264 for real (step 9.1): Cisco's decoder is fetched into the test's data folder; the host (Windows: Media Foundation) encodes, the picture is decoded here.
+        H264Codec.FetchForTests = (folder, token) => Matgate.Display.Video.OpenH264Binary.EnsureAsync(folder, null, token);
         var save = DeskServers.SaveAsync(new DeskServerAccount { Name = "Matgate Test", ServerUrl = Server });
         Wait(save, TimeSpan.FromSeconds(30));
         var account = save.Result;
@@ -115,6 +117,8 @@ public sealed partial class DeskEndToEndTests
 
             window.View.MeasureStatus();
             Assert.NotNull(window.View.LatestStatus);
+            Assert.Equal("H.264", window.View.FormatLabel);
+            Assert.True(window.View.LatestStatus!.Value.Frames >= 0);
         }
         finally
         {

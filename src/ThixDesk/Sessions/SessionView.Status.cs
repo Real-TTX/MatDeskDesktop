@@ -34,6 +34,7 @@ public sealed partial class SessionView
     private readonly Chip _framesChip = new();
     private readonly Chip _latencyChip = new();
     private readonly Chip _rateChip = new();
+    private readonly Chip _formatChip = new();
     private readonly StatusGraph _graph = new() { Height = 72 };
     private readonly Grid _details = new() { ColumnDefinitions = new ColumnDefinitions("Auto,*"), RowSpacing = 4, ColumnSpacing = 14 };
     private readonly ToggleSwitch _overlaySwitch = new() { OnContent = "", OffContent = "" };
@@ -54,6 +55,9 @@ public sealed partial class SessionView
 
     /// <summary>The chips of the status bar as text (tests).</summary>
     internal string StatusLine => string.Join(" · ", new[] { _framesChip.Text, _latencyChip.Text, _rateChip.Text }.Where(text => text.Length > 0));
+
+    /// <summary>The picture format the bar shows: "H.264" or "Kacheln" (tests).</summary>
+    internal string FormatLabel => _formatChip.Text;
 
     /// <summary>The status bar below the session (tests).</summary>
     internal Border StatusBar => _statusBar;
@@ -93,7 +97,7 @@ public sealed partial class SessionView
     private Border BuildStatusBar()
     {
         _status.Themed("MatButton.Ghost");
-        _status.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _statusDot, _spark, _framesChip, _latencyChip, _rateChip } };
+        _status.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _statusDot, _spark, _framesChip, _latencyChip, _rateChip, _formatChip } };
         AutomationProperties.SetName(_status, "Verbindungsstatus");
         ToolTip.SetTip(_status, "Bilder pro Sekunde, Latenz und Datenrate – klicken für die letzte Minute");
         _statusDot.Use(Avalonia.Controls.Shapes.Shape.FillProperty, "Mat.TextFaint");
@@ -255,6 +259,7 @@ public sealed partial class SessionView
         _latencyChip.Text = "Messe …";
         _latencyChip.Tone(null);
         _rateChip.Text = "";
+        _formatChip.Text = (_backend as DeskScreen)?.PictureName ?? "";
         ApplyOverlaySettings();
         _statusTimer.Start();
     }
@@ -297,6 +302,7 @@ public sealed partial class SessionView
         _latencyChip.Text = latency is { } ms ? Milliseconds(ms) : "";
         _latencyChip.Tone(LatencyTone(latency));
         _rateChip.Text = Rate(kilobits);
+        _formatChip.Text = (backend as DeskScreen)?.PictureName ?? "";
         _statusDot.Use(Avalonia.Controls.Shapes.Shape.FillProperty, latency switch
         {
             null or < 60 => "Mat.Success",
@@ -363,7 +369,7 @@ public sealed partial class SessionView
             ("Datenrate", $"{Rate(latest?.Kilobits ?? 0)} · Mittel {Rate(_samples.Count == 0 ? 0 : _samples.Average(sample => sample.Kilobits))}", null),
             ("Empfangen", Bytes((_backend as IScreenMeter)?.BytesReceived ?? 0), null),
             ("Bild", $"{PictureSize.Width} × {PictureSize.Height}", null),
-            ("Bildformat", "Kacheln (verlustfrei)", null),
+            ("Bildformat", (_backend as DeskScreen)?.PictureText ?? "Kacheln (verlustfrei)", null),
         };
 
         _details.Children.Clear();

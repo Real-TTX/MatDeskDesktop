@@ -29,6 +29,9 @@ internal sealed class TestData : IDisposable
         CloudHandoff.Folder = Path.Combine(Folder, "handoff"); // never the sign-in a real ThixLauncher left
         CloudClient.HandlerForTests = null;
         CloudSyncService.ResetForTests();
+        // No test fetches Cisco's decoder from the network: a session that wants H.264 finds the fetch failing and uses tiles (a test that wants more sets its own).
+        H264Codec.ResetForTests();
+        H264Codec.FetchForTests = (_, _) => throw new HttpRequestException("offline in tests");
     }
 
     public string Folder { get; }
@@ -36,6 +39,7 @@ internal sealed class TestData : IDisposable
     public void Dispose()
     {
         CloudSyncService.Stop();
+        H264Codec.ResetForTests();
         CloudClient.HandlerForTests = null;
         CloudHandoff.Folder = CloudHandoff.DefaultFolder();
         DeskServers.HandlerForTests = null;

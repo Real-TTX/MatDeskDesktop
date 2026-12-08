@@ -42,7 +42,7 @@ public sealed partial class DeskTests
     }
 
     // A session that is open: no password, the person said yes, the picture is there; the host's word on what it allows comes when the test sends it.
-    private static async Task<OpenSession> OpenAsync(FakeDeskServer fake, FakeDeskScreenServer screenServer, Action<RecordingHost>? prepare = null)
+    private static async Task<OpenSession> OpenAsync(FakeDeskServer fake, FakeDeskScreenServer screenServer, Action<RecordingHost>? prepare = null, string? h264Library = null, int width = 4, int height = 2, JsonObject? monitor = null)
     {
         var account = await SignedInAsync(fake);
         var changes = new List<DeskCapabilities>();
@@ -54,14 +54,19 @@ public sealed partial class DeskTests
             AskPassword = callbacks.AskPassword,
             PhaseChanged = callbacks.PhaseChanged,
             CapabilitiesChanged = changes.Add,
-        });
+        }, h264Library);
         var connecting = screen.ConnectAsync(CancellationToken.None);
         var far = await screenServer.Far;
         var hello = await FakeDeskScreenServer.Receive(far);
         var id = hello.Data["session"]!.GetValue<string>();
         await FakeDeskScreenServer.Send(far, DeskOps.Auth, new() { ["session"] = id, ["passwordRequired"] = false });
         await FakeDeskScreenServer.Send(far, DeskOps.Accepted, new() { ["session"] = id });
-        await FakeDeskScreenServer.Send(far, "screen.ready", new() { ["width"] = 4, ["height"] = 2 });
+        await FakeDeskScreenServer.Send(far, "screen.ready", new() { ["width"] = width, ["height"] = height });
+        if (monitor is not null)
+        {
+            await FakeDeskScreenServer.Send(far, "screen.monitor", monitor);
+        }
+
         await connecting.WaitAsync(TimeSpan.FromSeconds(5));
         return new OpenSession(screen, far, host, changes, id);
     }

@@ -9,11 +9,11 @@ its **session password**; later share this computer (`Diesen PC freigeben`), and
 support. A session always goes through a **server** that speaks the **Desk-API v1**: Matgate, MatDesk or MatRemote (the plan, with the API, the
 handshake and the nine steps, is `docs/thixdesk-plan.md` in Real-TTX/Matgate). The server is an **account** in the settings (several, one is the
 default); ThixDesk finds out what it is by `GET /app/api/desk/info` and refuses one without `api >= 1`. UI language German; code, comments and
-identifiers English. Accent `#9333EA`, ThixCloud app id `desk`, picture format of v1 `tiles`.
+identifiers English. Accent `#9333EA`, ThixCloud app id `desk`, picture format `h264` when the decoder and the server allow it, else `tiles`.
 
-**State (step 6 and 9.2 / 9.5 of the plan):** the scaffold and the **viewer** are built - servers, sign-in, the waiting sessions, invitations (QuickDesk
+**State (step 6 and 9.1 / 9.2 / 9.5 of the plan):** the scaffold and the **viewer** are built - servers, sign-in, the waiting sessions, invitations (QuickDesk
 links, "Herunterladen" into the Downloads folder), the session (password, question at the other computer, picture, mouse, keys) - and **QuickDesk**
-(`src/QuickDesk`, see below) - and **clipboard, sound and files in a session** (step 9.2 / 9.5, see "Austausch" below). **Not yet:** "Diesen PC freigeben" (the left column of the start page is a note; step 9), the history list, H.264.
+(`src/QuickDesk`, see below) - and **clipboard, sound and files in a session** (step 9.2 / 9.5, see "Austausch" below) and **H.264** (step 9.1, see below). **Not yet:** "Diesen PC freigeben" (the left column of the start page is a note; step 9), the history list.
 
 **QuickDesk** is the program without installation for the supported person: one window (the server's ADDRESS large - host and port, punycode for letters of other scripts, no path -, under it small "nennt sich ..." with what the
 server or the file name calls itself, cleaned by `QuickDeskName.CleanDisplayName`: 60 characters, no control or formatting characters; ID, password, status; a typed address is
@@ -34,6 +34,8 @@ shows none. **Clipboard:** text (`screen.clip.set` / `screen.clip`) and pictures
 `screen.file.done` (the names as saved) or `screen.file.failed` (`DeskFileRefusals`); no folders, one transfer at a time, a bar over the picture shows progress and "Abbrechen". The host side is `DeskGate` / `DeskPolicy` / `DeskFiles` in Mat.Agent
 (Matgate): QuickDesk shows every use (`QuickDeskNotices`: a line in the bar and in the window's list) and has the same three switches in its window and in the red bar (`QuickDeskShare`, `IQuickDeskHost.SetShare`).
 
+**H.264 (step 9.1):** `DeskScreen` asks for `picture=h264` when (a) `SessionH264` is on (Einstellungen › Sitzungen, default on), (b) the decoder library is there, (c) the server's `/app/api/desk/info` lists `h264` (`DeskApi.FeatureH264`; an older one does not: tiles) and (d) the library opens. Otherwise tiles, with the reason in `PictureText` (details of the status bar). The decoder is Cisco's **OpenH264** (`Matgate.Display.Video.OpenH264Decoder` in Mat.Remote: function pointers through the vtable, a self-check with a hand-made stream `H264PcmStream` before it is accepted, I420 to BGRX with BT.709 limited = what the agent encodes). **Cisco's patent licence conditions are binding** (`H264Codec`, `OpenH264Binary`): the binary is fetched on its own from Cisco's server on first use (`H264Codec.PrepareAsync` into `AppPaths.CodecDirectory`, `<data>/codecs`; pinned by version, size and SHA-256 of the download and the library; never in the installer or the repo), the user can switch it off (the switch carries the text "OpenH264 Video Codec provided by Cisco Systems, Inc."), and the licence text is on the About page. A failed fetch is not tried again for ten minutes. The host (Mat.Agent) may answer tiles for `h264` when it has no encoder: `screen.monitor` carries the `picture` it really makes, `DeskScreen.PictureFormat` goes by it; `screen.video` (Annex B, `seq`, `key`, `width`, `height`) is decoded and drawn whole, acknowledged like a tile; a video smaller than the screen (the host halves one wider than 2560) is stretched to the screen's size, so the mouse keeps its coordinates. A picture that cannot be decoded asks for a key frame (`screen.key`); eight in a row make the session tell the host `screen.config { picture: "tiles" }` and stay on tiles. Tests never touch the network: `TestData` makes the fetch fail (`H264Codec.FetchForTests`); `DeskTests.H264` fetches Cisco's file once into the temp folder (`MATGATE_OPENH264_DECODER` names a file instead) and feeds the screen hand-made streams.
+
 **ThixCloud (step 9.6):** the servers (without any sign-in) and the favourites go through the general sync (app `desk`, contract 1.24.0).
 
 Stack: **.NET 10**, C#, **Avalonia 11.3** with **MatDesktop** (the desktop toolkit of MatDesign, a COPY in `src/ThixDesk/MatDesktop/`), xUnit
@@ -49,6 +51,7 @@ session view cut down to what the "tiles" picture needs.
   - `tests/ThixDesk.Tests` (no UI): `DeskTests` - the servers against a fake (`FakeDeskServer`: info, a server without `api >= 1`, PKCE sign-in, sessions,
     invitations, a signed-out device) and the screen socket with its handshake (`FakeDeskScreenServer` plays Matgate's `DeskRelay`: password wrong then right,
     no password, every refusal, giving up, the refusals of the socket, tiles, input, `screen.ended`); `PlatformTests` - setup, autostart, updates.
+  - `DeskTests.H264.cs`: H.264 against the fake host (key and later pictures decoded to known pixels, a smaller video stretched, an older server / a broken library / a host without encoder / undecodable pictures fall back to tiles) and `H264Codec` (fetched once, not while off, a failed fetch not retried at once).
   - `DeskTests.Share.cs`: the session's capabilities against the fake host (what the host allows, the server takes away, clipboard both ways, sound as PCM and as a JSON boolean, files in pieces / refused / cancelled / session ended);
     `UiTests.Share.cs`: the switches of a session, the settings as start values, the transfer bar, the clipboard in the headless window.
   - `tests/ThixDesk.UiTests`: the UI headless (every page light/dark, the start page without a server / not signed in / with sessions and an invitation,
@@ -88,7 +91,7 @@ session view cut down to what the "tiles" picture needs.
 - **MatDesktop** (`src/ThixDesk/MatDesktop/`) is a COPY from MatDesign: never edit it here.
 - **Mat.Remote(.Contracts)** is Matgate's: change it in Matgate, push there, then move the submodule (`cd external/Matgate && git fetch && git checkout <commit>`;
   commit the new pointer here). ThixDesk uses `Mat.Remote.Contracts/Desk/` (the Desk-API types, `ScreenTiles`) and the screen interfaces of `Mat.Remote`
-  (`IScreenBackend`, `IScreenHost`, `IScreenMeter`, `FrameReader`) so that the session view stays the one of ThixGate. Submodule now: Matgate branch `feature/desk-clipboard-files` (03dcf2f; **after its merge move it to the main commit**) - before that main from 49a96e0 (QuickDesk uses `agent/Mat.Agent` of it, `DeskHost`; Directory.Build.props silences two warnings of that project that Matgate's own build shows).
+  (`IScreenBackend`, `IScreenHost`, `IScreenMeter`, `FrameReader`) so that the session view stays the one of ThixGate. Submodule now: Matgate branch `feature/desk-h264` (480fa2f, built on `feature/desk-clipboard-files`; **after their merge move it to the main commit**) - before that main from 49a96e0 (QuickDesk uses `agent/Mat.Agent` of it, `DeskHost`; Directory.Build.props silences two warnings of that project that Matgate's own build shows).
 - Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixDesk/Assets` (Playwright's headless
   shell, not Edge: every Edge start with a fresh profile counts as a failed Windows logon).
 - `THIXDESK_DATA_DIR=<folder>` runs an own instance with its own data.
@@ -102,7 +105,7 @@ src/ThixDesk.Core       (no UI) models, business layer (static classes), infrast
   Models/               AppSettings (+ OpenSessionIn, SessionClipboard/SessionSound/SessionFiles, Servers, DefaultServerId, Favorites, Cloud, Sync), DeskServerAccount (name, address, kind, version, quick mode,
                         user, device, protected token, UpdateDate), DeskFavorite (server, Desk-ID, name), CloudModels (CloudSettings, SyncBook with marks and
                         tombstones, SyncCollections servers/favorites), DeskTarget (server, Desk-ID, names), InstallerConfig, BusinessException
-  Business/             CloudSyncService (sign-in to ThixCloud in the browser / with a password / from ThixLauncher's hand-over, one background loop: push -> pull ->
+  Business/             H264Codec (Cisco's OpenH264 decoder: fetch on first use, state, notice and licence text), CloudSyncService (sign-in to ThixCloud in the browser / with a password / from ThixLauncher's hand-over, one background loop: push -> pull ->
                         long poll; parts switched off stay local), CloudSyncItems (servers WITHOUT user/device/token, favourites; newer UpdatedAt wins; an address
                         must pass the typed-in rule), SyncLedger (pending rows by UpdateDate vs. marks, tombstones; all in settings.json), DeskFavorites
                         (save/delete/list per server), DeskServers (the accounts: SaveAsync checks /app/api/desk/info and refuses api < 1, address rules - https, http only for this

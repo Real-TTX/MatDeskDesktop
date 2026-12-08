@@ -1,10 +1,12 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.WebSockets;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Mat.Remote.Contracts.Desk;
 using Matgate.Display;
+using Matgate.Display.Video;
 using ThixDesk.Core.Infrastructure;
 using ThixDesk.Core.Models;
 
@@ -62,8 +64,9 @@ public sealed class DeskScreenCallbacks
 /// header length, a JSON header and a payload). It is an <see cref="IScreenBackend"/> like the engine's own RDP and VNC clients, so the
 /// session window does not know the difference. <see cref="ConnectAsync"/> runs the handshake with the other computer - <c>desk.hello</c>,
 /// its <c>desk.auth</c>, the user's <c>desk.password</c>, then the question at that computer - and returns when the picture opens; a refusal
-/// is a <see cref="DeskDeniedException"/>. The picture is "tiles" (<see cref="ScreenTiles"/>: rectangles that changed, BGRX in zlib),
-/// each acknowledged, which paces the other computer. Mouse and keys go as <c>screen.input</c> in the engine's own form.
+/// is a <see cref="DeskDeniedException"/>. The picture is "tiles" (<see cref="ScreenTiles"/>: rectangles that changed, BGRX in zlib) or, when
+/// the server carries it and Cisco's decoder is there, "h264" (<see cref="H264Codec"/>: Annex B in <c>screen.video</c>, decoded here by OpenH264); each
+/// picture is acknowledged, which paces the other computer. The other computer says which one it really makes (<c>screen.monitor</c> "picture"). Mouse and keys go as <c>screen.input</c> in the engine's own form.
 /// </summary>
 public sealed class DeskScreen : IScreenBackend, IScreenMeter
 {
@@ -75,7 +78,13 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    private readonly Uri _uri;
+    /// <summary>Failed pictures in a row after which the session goes back to tiles (the other computer is asked for a key frame meanwhile).</summary>
+    private const int DecodeFailuresBeforeTiles = 8;
+
+    private readonly string _serverUrl;
+    private readonly int _fitWidth;
+    private readonly int _fitHeight;
+    private readonly string? _h264Library;
     private readonly string _token;
     private readonly DeskTarget _target;
     private readonly string _session;
@@ -94,6 +103,12 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
     private int _width;
     private int _height;
     private bool _askedBefore;
+    private string _picture = DeskApi.PictureTiles;
+    private string? _pictureNote;
+    private OpenH264Decoder? _decoder;
+    private readonly BgrxPicture _decoded = new();
+    private int _decodeFailures;
+    private long _lastKeyRequest;
     private DeskCapabilities _capabilities = DeskCapabilities.None;
     private IReadOnlyList<string>? _serverFeatures;
     private bool _soundWanted;
@@ -101,9 +116,12 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
     private readonly SemaphoreSlim _sendingFiles = new(1, 1);
     private PendingTransfer? _transfer;
 
-    private DeskScreen(Uri uri, string token, DeskTarget target, string session, IScreenHost host, DeskScreenCallbacks callbacks)
+    private DeskScreen(string serverUrl, int fitWidth, int fitHeight, string? h264Library, string token, DeskTarget target, string session, IScreenHost host, DeskScreenCallbacks callbacks)
     {
-        _uri = uri;
+        _serverUrl = serverUrl;
+        _fitWidth = fitWidth;
+        _fitHeight = fitHeight;
+        _h264Library = h264Library;
         _token = token;
         _target = target;
         _session = session;
@@ -111,18 +129,32 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         _callbacks = callbacks;
     }
 
-    /// <summary>The session with a computer on a server this computer is signed in to, sized for the window (ignored by the "tiles" picture).</summary>
-    public static DeskScreen For(DeskTarget target, int fitWidth, int fitHeight, IScreenHost host, DeskScreenCallbacks callbacks)
+    /// <summary>
+    /// The session with a computer on a server this computer is signed in to, sized for the window (ignored by the "tiles" picture).
+    /// <paramref name="h264Library"/>: the decoder library of <see cref="H264Codec.PrepareAsync"/>; with it the session asks for H.264 when the server
+    /// carries it and the library opens - otherwise (null, an older server, a refused library) for tiles.
+    /// </summary>
+    public static DeskScreen For(DeskTarget target, int fitWidth, int fitHeight, IScreenHost host, DeskScreenCallbacks callbacks, string? h264Library = null)
     {
         var (account, token) = DeskServers.RequireSignedIn(target.ServerId);
         var session = "d" + Guid.NewGuid().ToString("N");
-        var uri = ScreenUri(account.ServerUrl, target.DeskId, session, fitWidth, fitHeight);
-        return new DeskScreen(uri, token, target, session, host, callbacks);
+        return new DeskScreen(account.ServerUrl, fitWidth, fitHeight, h264Library, token, target, session, host, callbacks);
     }
 
-    internal static Uri ScreenUri(string serverUrl, string deskId, string session, int fitWidth, int fitHeight) =>
+    internal static Uri ScreenUri(string serverUrl, string deskId, string session, int fitWidth, int fitHeight, string picture = DeskApi.PictureTiles) =>
         ServerSocket.WebSocketAddress(serverUrl, DeskApi.ScreenPath(deskId),
-            $"session={Uri.EscapeDataString(session)}&picture={DeskApi.PictureTiles}&fitWidth={Math.Max(0, fitWidth)}&fitHeight={Math.Max(0, fitHeight)}");
+            $"session={Uri.EscapeDataString(session)}&picture={picture}&fitWidth={Math.Max(0, fitWidth)}&fitHeight={Math.Max(0, fitHeight)}");
+
+    /// <summary>The picture format that comes now: <see cref="DeskApi.PictureH264"/> or <see cref="DeskApi.PictureTiles"/> (what was asked for until the other computer says).</summary>
+    public string PictureFormat => _picture;
+
+    /// <summary>The picture format for the status bar: "H.264" or "Kacheln".</summary>
+    public string PictureName => _picture == DeskApi.PictureH264 ? "H.264" : "Kacheln";
+
+    /// <summary>The format in words, with the decoder or what kept H.264 away ("Kacheln (verlustfrei)", "H.264 (OpenH264 2.7.0 von Cisco)").</summary>
+    public string PictureText => _picture == DeskApi.PictureH264
+        ? $"H.264 (OpenH264 {_decoder?.Version ?? OpenH264Binary.Version} von Cisco)"
+        : "Kacheln (verlustfrei)" + (_pictureNote is null ? "" : $" – {_pictureNote}");
 
     /// <summary>Where the session is on its way to the picture.</summary>
     public DeskPhase Phase { get; private set; } = DeskPhase.Connecting;
@@ -156,9 +188,11 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
 
         // Asked while the socket is being opened.
         var features = ServerFeaturesAsync(cancellationToken);
+        var picture = await ChoosePictureAsync(features, cancellationToken);
+        var uri = ScreenUri(_serverUrl, _target.DeskId, _session, _fitWidth, _fitHeight, picture);
         try
         {
-            _socket = await ServerSocket.ConnectAsync(_uri, _token, cancellationToken);
+            _socket = await ServerSocket.ConnectAsync(uri, _token, cancellationToken);
         }
         catch (ServerSocketException exception)
         {
@@ -176,6 +210,34 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         await SendAsync(DeskOps.Hello, ToData(new DeskHello(_session)));
         using var registration = cancellationToken.Register(() => _ready.TrySetCanceled(cancellationToken));
         await _ready.Task;
+    }
+
+    // H.264 only when the decoder library opens AND the server says it carries the picture (an older one does not list it: tiles).
+    private async Task<string> ChoosePictureAsync(Task<IReadOnlyList<string>?> features, CancellationToken cancellationToken)
+    {
+        if (_h264Library is null)
+        {
+            return DeskApi.PictureTiles;
+        }
+
+        var carried = await features.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+        if (carried is null || !carried.Contains(DeskApi.FeatureH264))
+        {
+            _pictureNote = "der Server bietet H.264 nicht an";
+            return DeskApi.PictureTiles;
+        }
+
+        var library = _h264Library;
+        var decoder = await Task.Run(() => H264Codec.Open(library, out _), cancellationToken);
+        if (decoder is null)
+        {
+            _pictureNote = "der H.264-Decoder ließ sich nicht öffnen";
+            return DeskApi.PictureTiles;
+        }
+
+        _decoder = decoder;
+        _picture = DeskApi.PictureH264;
+        return DeskApi.PictureH264;
     }
 
     public async Task<string?> RunAsync(CancellationToken cancellationToken)
@@ -412,6 +474,8 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
 
             socket.Dispose();
         }
+
+        Interlocked.Exchange(ref _decoder, null)?.Dispose();
     }
 
     // ---- the server's messages ----
@@ -490,6 +554,10 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
                     Allocate(Number(data, "width"), Number(data, "height"));
                 }
 
+                ApplyPicture(Text(data, "picture"));
+                break;
+            case "screen.video":
+                Video(data, payload);
                 break;
             case ScreenTiles.Op:
                 if (Tile(data, payload) is { } changed)
@@ -725,6 +793,123 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         }
 
         return (x, y, width, height);
+    }
+
+    // The other computer says which picture it makes. Asked for H.264 and told tiles: it has no encoder - the decoder is not needed.
+    private void ApplyPicture(string? made)
+    {
+        if (made is not (DeskApi.PictureTiles or DeskApi.PictureH264) || made == _picture)
+        {
+            return;
+        }
+
+        if (made == DeskApi.PictureTiles)
+        {
+            _pictureNote ??= "der andere PC hat keinen H.264-Encoder";
+            LeaveH264();
+        }
+
+        _picture = made;
+    }
+
+    private void LeaveH264()
+    {
+        var decoder = Interlocked.Exchange(ref _decoder, null);
+        decoder?.Dispose();
+        _picture = DeskApi.PictureTiles;
+    }
+
+    // A picture of the video: decoded, put into the frame, acknowledged (also when it failed - the other computer waits for that).
+    private void Video(JsonObject data, ReadOnlyMemory<byte> payload)
+    {
+        var sequence = data["seq"]?.GetValue<long>() ?? 0;
+        if (_decoder is { } decoder)
+        {
+            switch (decoder.Decode(payload.Span, _decoded))
+            {
+                case H264Result.Picture:
+                    _decodeFailures = 0;
+                    _picture = DeskApi.PictureH264;
+                    var (width, height) = Place();
+                    if (width > 0)
+                    {
+                        _host.Dirty(0, 0, width, height);
+                    }
+
+                    break;
+                case H264Result.Failed:
+                    DecodeFailed();
+                    break;
+            }
+        }
+
+        Post("screen.ack", new JsonObject { ["seq"] = sequence });
+    }
+
+    // The decoded picture into the frame the session draws and steers: the size of the other computer's screen (the mouse moves in it); a video
+    // the host made smaller (it halves a screen wider than 2560) is stretched to it.
+    private (int Width, int Height) Place()
+    {
+        lock (_frameGate)
+        {
+            if (_pixels is null)
+            {
+                Allocate(_decoded.Width, _decoded.Height);
+            }
+
+            if (_pixels is null)
+            {
+                return (0, 0);
+            }
+
+            if (_decoded.Width == _width && _decoded.Height == _height)
+            {
+                Buffer.BlockCopy(_decoded.Pixels, 0, _pixels, 0, _pixels.Length);
+            }
+            else
+            {
+                Stretch(_decoded, _pixels, _width, _height);
+            }
+
+            return (_width, _height);
+        }
+    }
+
+    private static void Stretch(BgrxPicture from, byte[] to, int width, int height)
+    {
+        var source = MemoryMarshal.Cast<byte, uint>(from.Pixels.AsSpan());
+        var target = MemoryMarshal.Cast<byte, uint>(to.AsSpan());
+        for (var y = 0; y < height; y++)
+        {
+            var row = source.Slice((int)((long)y * from.Height / height) * from.Width, from.Width);
+            var line = target.Slice(y * width, width);
+            for (var x = 0; x < width; x++)
+            {
+                line[x] = row[(int)((long)x * from.Width / width)];
+            }
+        }
+    }
+
+    // The picture could not be decoded (it does not start at a key frame, a reference is missing): a key frame is asked for, at most twice a
+    // second; when it goes on, the session goes back to tiles for good.
+    private void DecodeFailed()
+    {
+        _decodeFailures++;
+        if (_decodeFailures >= DecodeFailuresBeforeTiles)
+        {
+            Log.Warning($"Desk session {_target.DeskId}: {_decodeFailures} pictures in a row could not be decoded - back to tiles.");
+            _pictureNote = "das H.264-Bild ließ sich nicht dekodieren";
+            LeaveH264();
+            Post("screen.config", new JsonObject { ["picture"] = DeskApi.PictureTiles });
+            return;
+        }
+
+        var now = Environment.TickCount64;
+        if (now - _lastKeyRequest >= 500)
+        {
+            _lastKeyRequest = now;
+            Post("screen.key", []);
+        }
     }
 
     private void Allocate(int width, int height)

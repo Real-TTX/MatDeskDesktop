@@ -21,6 +21,9 @@ public static class AppPaths
 
     public static string LogDirectory => Path.Combine(DataDirectory, "logs");
 
+    /// <summary>Cisco's OpenH264 decoder, fetched on first use (see H264Codec): a library of Cisco's, never part of ThixDesk's own files.</summary>
+    public static string CodecDirectory => Path.Combine(DataDirectory, "codecs");
+
     /// <summary>Files a session hands over (the clipboard) on their way to the system.</summary>
     public static string TemporaryDirectory => Path.Combine(Path.GetTempPath(), AppInfo.ProductName + (HasOverride ? "-" + Path.GetFileName(DataDirectory) : ""));
 

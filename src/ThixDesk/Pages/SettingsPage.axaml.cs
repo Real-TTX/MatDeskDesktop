@@ -56,6 +56,11 @@ public partial class SettingsPage : UserControl
         StatusSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { ShowSessionStatus = StatusSwitch.IsChecked == true }));
         ClipboardSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SessionClipboard = ClipboardSwitch.IsChecked == true }));
         SoundSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SessionSound = SoundSwitch.IsChecked == true }));
+        H264Switch.IsCheckedChanged += (_, _) => Apply(() =>
+        {
+            SettingsService.Update(settings => settings with { SessionH264 = H264Switch.IsChecked == true });
+            H264StateText.Text = H264Codec.StateText;
+        });
         FilesSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SessionFiles = FilesSwitch.IsChecked == true }));
         SyncServersSwitch.IsCheckedChanged += (_, _) => Apply(() => CloudSyncService.SetParts(SyncServersSwitch.IsChecked == true, SyncFavoritesSwitch.IsChecked == true));
         SyncFavoritesSwitch.IsCheckedChanged += (_, _) => Apply(() => CloudSyncService.SetParts(SyncServersSwitch.IsChecked == true, SyncFavoritesSwitch.IsChecked == true));
@@ -126,6 +131,9 @@ public partial class SettingsPage : UserControl
             ClipboardSwitch.IsChecked = settings.SessionClipboard;
             SoundSwitch.IsChecked = settings.SessionSound;
             FilesSwitch.IsChecked = settings.SessionFiles;
+            H264Switch.IsChecked = settings.SessionH264;
+            H264Switch.IsEnabled = H264Codec.IsSupported && !locked;
+            H264StateText.Text = H264Codec.StateText;
             FullBarChoice.SelectedIndex = settings.FullScreenBar == "always" ? 1 : 0;
             SyncServersSwitch.IsChecked = settings.Cloud.SyncServers;
             SyncFavoritesSwitch.IsChecked = settings.Cloud.SyncFavorites;
@@ -244,6 +252,15 @@ public partial class SettingsPage : UserControl
             SettingsService.Update(_ => new AppSettings());
             PageMessage.Show("Die Einstellungen sind zurückgesetzt.", InfoSeverity.Success);
         });
+    }
+
+    /// <summary>The licence text of Cisco's decoder stands on the About page (with the notice).</summary>
+    private void OnH264LicenseClick(object? sender, RoutedEventArgs e)
+    {
+        if (Ui.WindowOf(this) is MainWindow window)
+        {
+            window.ShowAbout();
+        }
     }
 
     private void OnOpenDataFolderClick(object? sender, RoutedEventArgs e) => Ui.OpenExternal(AppPaths.DataDirectory);

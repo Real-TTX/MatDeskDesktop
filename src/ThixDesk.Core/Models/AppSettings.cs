@@ -56,6 +56,13 @@ public sealed record AppSettings
     /// <summary>A new session may send files to the other computer (its Downloads folder) - if the other computer allows it. Switchable per session.</summary>
     public bool SessionFiles { get; init; } = true;
 
+    /// <summary>
+    /// A new session asks for the picture as H.264 when the other computer's server carries it and the decoder is there (Cisco's OpenH264, fetched
+    /// from Cisco's server when it is first needed - <see cref="Business.H264Codec"/>); otherwise, and when this is off, as lossless tiles.
+    /// Cisco's patent licence asks that the user can switch the use of its binary off.
+    /// </summary>
+    public bool SessionH264 { get; init; } = true;
+
     // ---- Servers ----
 
     /// <summary>The desk servers this computer knows (Matgate, MatDesk, MatRemote); the token of each is in the vault, not in here.</summary>
