@@ -297,6 +297,12 @@ public sealed partial class SessionView : UserControl, IScreenHost
             Log.Warning($"Desk session {_target.DeskId}: {exception.GetType().Name}: {exception.Message}");
             Ui.Post(() => Ended(exception.Message));
         }
+        catch (Exception exception)
+        {
+            // Whatever else goes wrong (a time-out, a bug): the session says so instead of staying on "Verbinde …" for ever.
+            Log.Error($"Desk session {_target.DeskId}: {exception.GetType().Name}", exception);
+            Ui.Post(() => Ended($"Die Verbindung ist fehlgeschlagen: {exception.Message}"));
+        }
         finally
         {
             _isConnected = false;

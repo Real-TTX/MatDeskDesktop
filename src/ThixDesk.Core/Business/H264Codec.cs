@@ -133,7 +133,7 @@ public static class H264Codec
             }
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(45));
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
             Log.Info($"H.264: fetching OpenH264 {OpenH264Binary.Version} from Cisco's server.");
             var path = FetchForTests is { } fetch
                 ? await fetch(AppPaths.CodecDirectory, timeout.Token)
@@ -176,7 +176,7 @@ public static class H264Codec
 
     private static HttpClient Client()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(40) };
+        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(Http.UserAgent);
         return client;
     }

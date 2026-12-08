@@ -36,6 +36,9 @@ internal sealed class FakeDeskServer : HttpMessageHandler
 
     public bool Unreachable { get; set; }
 
+    /// <summary>How long the info answer takes (a server behind a firewall that drops packets).</summary>
+    public TimeSpan InfoDelay { get; set; }
+
     public int LogoutCalls { get; private set; }
 
     public List<string?> Authorizations { get; } = [];
@@ -71,6 +74,11 @@ internal sealed class FakeDeskServer : HttpMessageHandler
         var path = request.RequestUri!.AbsolutePath;
         if (path == DeskApi.InfoPath)
         {
+            if (InfoDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(InfoDelay, cancellationToken);
+            }
+
             if (InfoText is { } text)
             {
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8, "text/html") };

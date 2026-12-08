@@ -143,6 +143,28 @@ public sealed partial class DeskTests
     }
 
     [Fact]
+    public async Task AServerThatAnswersItsInfoTooSlowlyGetsTilesAndTheSessionStillOpens()
+    {
+        using var data = new TestData();
+        using var screenServer = FakeDeskScreenServer.Install();
+        var before = DeskScreen.FeaturesWait;
+        DeskScreen.FeaturesWait = TimeSpan.FromMilliseconds(200);
+        try
+        {
+            // The library is never opened: the info does not come in time.
+            await using var session = await OpenAsync(new FakeDeskServer(), screenServer, h264Library: "does-not-exist.dll", slowInfo: TimeSpan.FromSeconds(30));
+
+            Assert.Equal("tiles", LoopbackCallback.ParseQuery(screenServer.Asked!.Query.TrimStart('?'))["picture"]);
+            Assert.Equal(DeskApi.PictureTiles, session.Screen.PictureFormat);
+            Assert.Contains("nicht rechtzeitig", session.Screen.PictureText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeskScreen.FeaturesWait = before;
+        }
+    }
+
+    [Fact]
     public async Task ALibraryThatDoesNotOpenIsNoReasonToFailTheSessionItGetsTiles()
     {
         using var data = new TestData();

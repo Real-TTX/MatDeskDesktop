@@ -42,9 +42,14 @@ public sealed partial class DeskTests
     }
 
     // A session that is open: no password, the person said yes, the picture is there; the host's word on what it allows comes when the test sends it.
-    private static async Task<OpenSession> OpenAsync(FakeDeskServer fake, FakeDeskScreenServer screenServer, Action<RecordingHost>? prepare = null, string? h264Library = null, int width = 4, int height = 2, JsonObject? monitor = null)
+    private static async Task<OpenSession> OpenAsync(FakeDeskServer fake, FakeDeskScreenServer screenServer, Action<RecordingHost>? prepare = null, string? h264Library = null, int width = 4, int height = 2, JsonObject? monitor = null, TimeSpan? slowInfo = null)
     {
         var account = await SignedInAsync(fake);
+        if (slowInfo is { } slow)
+        {
+            fake.InfoDelay = slow;
+        }
+
         var changes = new List<DeskCapabilities>();
         var (callbacks, _, _) = Callbacks(_ => null);
         var host = new RecordingHost();

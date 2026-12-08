@@ -204,12 +204,36 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
             throw new BusinessException(RefusalText(exception.Status));
         }
 
-        _serverFeatures = await features;
+        // Asked since before the socket opened; what has not come by now is not waited for (the host tells what it allows itself).
+        _serverFeatures = await WaitForFeaturesAsync(features, cancellationToken);
         _reading = Task.Run(ReadAsync, CancellationToken.None);
         SetPhase(DeskPhase.Greeting);
         await SendAsync(DeskOps.Hello, ToData(new DeskHello(_session)));
         using var registration = cancellationToken.Register(() => _ready.TrySetCanceled(cancellationToken));
         await _ready.Task;
+    }
+
+    /// <summary>How long the connection waits for the server's info (a server that answers slowly gets tiles instead of a failed session).</summary>
+    internal static TimeSpan FeaturesWait { get; set; } = TimeSpan.FromSeconds(5);
+
+    private bool _featuresGaveUp;
+
+    private async Task<IReadOnlyList<string>?> WaitForFeaturesAsync(Task<IReadOnlyList<string>?> features, CancellationToken cancellationToken)
+    {
+        if (_featuresGaveUp)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await features.WaitAsync(FeaturesWait, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            _featuresGaveUp = true;
+            return null;
+        }
     }
 
     // H.264 only when the decoder library opens AND the server says it carries the picture (an older one does not list it: tiles).
@@ -220,10 +244,10 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
             return DeskApi.PictureTiles;
         }
 
-        var carried = await features.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+        var carried = await WaitForFeaturesAsync(features, cancellationToken);
         if (carried is null || !carried.Contains(DeskApi.FeatureH264))
         {
-            _pictureNote = "der Server bietet H.264 nicht an";
+            _pictureNote = _featuresGaveUp ? "der Server hat nicht rechtzeitig geantwortet" : "der Server bietet H.264 nicht an";
             return DeskApi.PictureTiles;
         }
 
