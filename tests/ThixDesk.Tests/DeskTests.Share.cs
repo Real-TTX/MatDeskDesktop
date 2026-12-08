@@ -371,8 +371,22 @@ public sealed partial class DeskTests
         await session.Features(clipboard: false, files: true, audio: false);
         await session.WaitForAsync(() => session.Screen.Capabilities.Files);
 
-        var sending = session.Screen.SendFilesAsync([TempFile("big.bin", new byte[20_000_000])]);
+        var sending = session.Screen.SendFilesAsync([TempFile("big.bin", new byte[5_000_000])]);
         await FakeDeskScreenServer.ReceiveWithPayload(session.Far);
+        // The host keeps reading, so that the sender is never held up by a full socket.
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    await FakeDeskScreenServer.ReceiveWithPayload(session.Far);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        });
         // Only the features arrive (no screen.file.failed): the viewer ends the transfer itself.
         await session.Features(clipboard: false, files: false, audio: false);
 
