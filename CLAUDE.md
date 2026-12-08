@@ -35,10 +35,12 @@ session view cut down to what the "tiles" picture needs.
     writes a colour of its own; `THIXDESK_SCREENSHOTS=<folder>` keeps screenshots).
   - `DeskEndToEndTests` (opt-in): a real Matgate and a real host. Matgate native, no Docker: `dotnet build external/Matgate/Matgate`, then
     `MATGATE_DATA_DIR=<folder> MATGATE_ADMIN_USER=admin@example.com MATGATE_ADMIN_PASSWORD=Start12345 ASPNETCORE_URLS=http://127.0.0.1:18300 dotnet external/Matgate/Matgate/bin/Debug/net10.0/Matgate.dll`;
-    the host: `external/Matgate/agent/Matgate.Agent/bin/Debug/net10.0-windows/matgate-agent.exe desk --server http://127.0.0.1:18300 --name E2E-PC` (its console
+    the host - **with `MATGATE_AGENT_SCREEN_TEST=1`, otherwise it shows the REAL screen of this computer and takes the mouse and keys**:
+    `external/Matgate/agent/Matgate.Agent/bin/Debug/net10.0-windows/matgate-agent.exe desk --server http://127.0.0.1:18300 --name E2E-PC` (its console
     shows ID and password and asks `Allow? [y/N]`: feed it `y` lines, e.g. `(while true; do sleep 2; echo y; done) | matgate-agent ...`; a second host fed `n`
     is the declining one). Then `THIXDESK_E2E_DESK=http://127.0.0.1:18300 THIXDESK_E2E_DESK_USER=… THIXDESK_E2E_DESK_PASSWORD=… THIXDESK_E2E_HOST_ID=…
-    THIXDESK_E2E_HOST_PASSWORD=…` (+ `THIXDESK_E2E_DECLINE_ID/_PASSWORD`). The screen of the host is the real one - **do not publish its screenshots**.
+    THIXDESK_E2E_HOST_PASSWORD=…` (+ `THIXDESK_E2E_DECLINE_ID/_PASSWORD`; `THIXDESK_E2E_SEND_INPUT=1` sends mouse and keys, only with the host in test mode: its picture is then a generated one and input
+    is only reported). Without test mode the screen is the real one - **never publish such a screenshot**.
   Tests never touch real data, the Keychain, the registry or LaunchAgents (`TestData`).
 - **Snapshots:** `dotnet run --project src/ThixDesk -- --snapshot docs/images` draws every window headless (light, dark, 1x) from `SampleData`
   (Core: two servers - a Matgate this computer is signed in to, a MatDesk it is not - and three waiting hosts, served by `SampleData.Server`, an HTTP

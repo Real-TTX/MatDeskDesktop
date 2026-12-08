@@ -18,6 +18,8 @@ namespace ThixDesk.UiTests;
 /// <c>MATGATE_ADMIN_PASSWORD</c>, <c>ASPNETCORE_URLS=http://127.0.0.1:18300</c>) and the agent, whose console answers y to every question:
 /// THIXDESK_E2E_DESK (address), THIXDESK_E2E_DESK_USER, THIXDESK_E2E_DESK_PASSWORD (the user of the server) and
 /// THIXDESK_E2E_HOST_ID, THIXDESK_E2E_HOST_PASSWORD (what the agent shows). THIXDESK_E2E_DECLINE_ID is a second host whose console says no.
+/// Start the agents with <c>MATGATE_AGENT_SCREEN_TEST=1</c>: they then show a generated picture and only report input - without it the host shows the
+/// REAL screen of the computer and takes the mouse and keys, so the test sends none unless THIXDESK_E2E_SEND_INPUT=1 (which says: the host is in test mode).
 /// </summary>
 public sealed partial class DeskEndToEndTests
 {
@@ -27,6 +29,7 @@ public sealed partial class DeskEndToEndTests
     private static readonly string HostId = Environment.GetEnvironmentVariable("THIXDESK_E2E_HOST_ID") ?? "";
     private static readonly string HostPassword = Environment.GetEnvironmentVariable("THIXDESK_E2E_HOST_PASSWORD") ?? "";
     private static readonly string DeclineId = Environment.GetEnvironmentVariable("THIXDESK_E2E_DECLINE_ID") ?? "";
+    private static readonly bool SendInput = Environment.GetEnvironmentVariable("THIXDESK_E2E_SEND_INPUT") == "1";
 
     [AvaloniaFact]
     public void Signed_in_ThixDesk_sees_the_waiting_host_and_shows_its_screen_after_the_password_and_the_question()
@@ -78,16 +81,20 @@ public sealed partial class DeskEndToEndTests
             Assert.True(window.HasPicture, $"no picture ({window.LastDrawError})");
             Assert.True(window.PictureSize.Width >= 640, $"picture {window.PictureSize}");
 
-            // Mouse and keys: the host takes them (the console of the agent logs nothing; the session stays up).
-            window.View.SendInput(new System.Text.Json.Nodes.JsonObject { ["t"] = "m", ["x"] = 100, ["y"] = 100 });
-            window.View.SendInput(new System.Text.Json.Nodes.JsonObject { ["t"] = "b", ["b"] = 0, ["d"] = true });
-            window.View.SendInput(new System.Text.Json.Nodes.JsonObject { ["t"] = "b", ["b"] = 0, ["d"] = false });
-            for (var settle = DateTime.UtcNow.AddSeconds(1); DateTime.UtcNow < settle;)
+            // Mouse and keys: the host takes them (the session stays up) - only against a host in test mode, never at a real screen.
+            if (SendInput)
             {
-                Pump();
+                window.View.SendInput(new System.Text.Json.Nodes.JsonObject { ["t"] = "m", ["x"] = 100, ["y"] = 100 });
+                window.View.SendInput(new System.Text.Json.Nodes.JsonObject { ["t"] = "b", ["b"] = 0, ["d"] = true });
+                window.View.SendInput(new System.Text.Json.Nodes.JsonObject { ["t"] = "b", ["b"] = 0, ["d"] = false });
+                for (var settle = DateTime.UtcNow.AddSeconds(1); DateTime.UtcNow < settle;)
+                {
+                    Pump();
+                }
+
+                Assert.True(window.IsConnected, $"the session ended after the input: {window.StateText}");
             }
 
-            Assert.True(window.IsConnected, $"the session ended after the input: {window.StateText}");
             window.View.MeasureStatus();
             Assert.NotNull(window.View.LatestStatus);
         }
