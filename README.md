@@ -21,7 +21,9 @@ Konzept und Plan: [Matgate/docs/thixdesk-plan.md](https://github.com/Real-TTX/Ma
 - **Anderen PC steuern** (Start): Desk-ID eingeben und verbinden, oder einen der **wartenden PCs** wählen (Einladungen, Geräte). Das Kennwort steht auf dem Bildschirm des anderen PCs; danach fragt der andere PC die Person dort („Zulassen?“), bis dahin zeigt ThixDesk „Warte auf Bestätigung am anderen PC …“. Sagt die Person nein, steht dort „Abgelehnt“.
 - **QuickDesk erstellen**: legt eine Einladung auf dem Server an und zeigt Code und Links für Windows und macOS.
 - **Sitzung**: das Bild als Kacheln, Maus, Tastatur mit Scancodes, Strg+Alt+Entf, Vollbild mit schwebender Leiste, Statusleiste (Bilder/s, Latenz, Datenrate), als Tab oder eigenes Fenster.
-- **Noch nicht**: „Diesen PC freigeben“ und QuickDesk selbst (Schritte 6 und 9 des Plans), H.264, Zwischenablage, Ton, ThixCloud.
+- **Favoriten**: „Merken“ neben dem Verbinden-Knopf behält einen Computer mit Name und Desk-ID; die Liste steht je Server auf der Startseite.
+- **ThixCloud** (Einstellungen › ThixCloud, App-ID `desk`): gleicht die **Server** (ohne Anmeldung) und die **Favoriten** zwischen allen Computern eines Kontos ab – nie ein Geräte-Token oder Kennwort. Anmelden im Browser oder mit Benutzername und Passwort, oder gleich bei der Installation durch ThixLauncher. Beides lässt sich einzeln abschalten.
+- **Noch nicht**: „Diesen PC freigeben“ und QuickDesk selbst (Schritte 6 und 9 des Plans), H.264, Zwischenablage, Ton.
 
 ## Bauen und testen
 

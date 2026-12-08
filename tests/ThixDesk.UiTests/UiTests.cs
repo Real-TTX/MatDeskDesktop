@@ -59,7 +59,7 @@ public sealed partial class UiTests
             Settle(window);
             Assert.IsType<SettingsPage>(window.CurrentPage);
             Save(window, $"settings-{theme}");
-            foreach (var tab in new[] { SettingsPage.SessionsTab, SettingsPage.ServersTab, SettingsPage.UpdatesTab, SettingsPage.AdvancedTab })
+            foreach (var tab in new[] { SettingsPage.SessionsTab, SettingsPage.ServersTab, SettingsPage.CloudTab, SettingsPage.UpdatesTab, SettingsPage.AdvancedTab })
             {
                 window.ShowSettings(tab);
                 Settle(window);
@@ -148,6 +148,66 @@ public sealed partial class UiTests
         Assert.Same(view, window.ShownSession);
         SessionHub.CloseAll();
         Settle(window);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Favorites_are_listed_for_the_chosen_server_and_connect_with_their_name()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        using var screenServer = FakeDeskScreenServer.Install();
+        SettingsService.Update(settings => settings with { OpenSessionIn = OpenSessionIn.Tab });
+        var window = Open();
+        var page = window.StartPage;
+        WaitFor(() => page.Favorites.ItemCount == 2, window);
+        Save(window, "start-favorites");
+
+        // The one in the Desk-ID box is kept (the dialog is answered through the business layer: Merken asks for the name).
+        DeskFavorites.Save(SampleData.OfficeServerId, "482 915 307", "Frau Müller privat");
+        WaitFor(() => page.Favorites.ItemCount == 3, window);
+        Assert.Contains(page.Favorites.ItemsSource!.Cast<DeskFavorite>(), favorite => favorite.DeskId == "482915307" && favorite.Name == "Frau Müller privat");
+
+        // Enter on a favourite connects to its Desk-ID with its name; a favourite of another server is not listed here.
+        DeskFavorites.Save(SampleData.LabServerId, "111222333", "Nur Labor");
+        Settle(window);
+        Assert.Equal(3, page.Favorites.ItemCount);
+        var first = page.Favorites.ItemsSource!.Cast<DeskFavorite>().First();
+        page.Favorites.SelectedIndex = 0;
+        Settle(window);
+        (page.Favorites.ContainerFromIndex(0) as ListBoxItem)!.Focus();
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Settle(window);
+        var view = Assert.Single(SessionHub.OpenSessions);
+        Assert.Equal((first.DeskId, first.Name), (view.Target.DeskId, view.Target.Title));
+        SessionHub.CloseAll();
+
+        // Removing the server removes its favourites; the page now shows the other server's.
+        DeskServers.Delete(SampleData.OfficeServerId);
+        Settle(window);
+        Assert.Equal(["Nur Labor"], page.Favorites.ItemsSource!.Cast<DeskFavorite>().Select(favorite => favorite.Name));
+        Assert.Single(DeskFavorites.All());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_ThixCloud_tab_signs_in_in_the_browser_and_shows_the_state()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        var window = Open();
+        window.ShowSettings(SettingsPage.CloudTab);
+        Settle(window);
+        var page = window.SettingsPage;
+        Assert.Equal("Mit ThixCloud verbinden", window.CloudText.Text);
+        Assert.True(page.SyncServersSwitch.IsChecked);
+        Assert.True(page.SyncFavoritesSwitch.IsChecked);
+
+        // A part can be switched off before the sign-in; the choice counts from the first sync on.
+        page.SyncFavoritesSwitch.IsChecked = false;
+        Settle(window);
+        Assert.False(SettingsService.Get().Cloud.SyncFavorites);
+        Save(window, "settings-cloud-off");
         window.Close();
     }
 
@@ -559,6 +619,27 @@ public sealed partial class UiTests
             .Select(item => $"{Path.GetRelativePath(source, item.file)}:{item.index + 1}: {item.line.Trim()}")
             .ToList();
         Assert.Empty(findings);
+    }
+
+    [Fact]
+    public void The_copy_of_the_MatCloud_contract_is_unchanged()
+    {
+        var folder = Path.Combine(Repository.Root, "src", "ThixDesk.Core", "MatCloud");
+        var lines = File.ReadAllLines(Path.Combine(folder, "matcloud.version"));
+        Assert.StartsWith("MatCloud.Contract ", lines[0]);
+        var listed = new List<string>();
+        foreach (var line in lines.Skip(1).Where(line => line.Length > 0))
+        {
+            var (hash, file) = (line[..64], line[66..]);
+            listed.Add(file);
+            var text = File.ReadAllText(Path.Combine(folder, file)).Replace("\r\n", "\n", StringComparison.Ordinal);
+            Assert.StartsWith("// MatCloud.Contract ", text);
+            var actual = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+            Assert.True(hash == actual, $"MatCloud/{file} was changed: copy the contract again from MatCloud instead of editing it");
+        }
+
+        var present = Directory.GetFiles(folder, "*.cs", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(folder, file).Replace('\\', '/'));
+        Assert.Equal(listed.Order(), present.Order());
     }
 
     [Fact]

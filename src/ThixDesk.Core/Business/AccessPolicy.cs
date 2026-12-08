@@ -18,6 +18,7 @@ namespace ThixDesk.Core.Business;
 ///   LockConfiguration     settings and servers are read-only (connecting still works)
 ///   DisableUpdates        no update check, no update installation
 ///   DisableServers        no new servers, no sign-in (sessions through known servers keep working)
+///   DisableCloud          no connection to ThixCloud (the servers and favourites are not synced)
 /// </summary>
 public static class AccessPolicy
 {
@@ -37,12 +38,22 @@ public static class AccessPolicy
 
     public static bool AreServersDisabled => _readPolicy("DisableServers");
 
+    public static bool IsCloudDisabled => _readPolicy("DisableCloud");
+
 
     public static void EnsureServersAllowed()
     {
         if (AreServersDisabled)
         {
             throw new BusinessException("Server einzurichten und sich anzumelden wurde von einem Administrator deaktiviert (Richtlinie DisableServers).");
+        }
+    }
+
+    public static void EnsureCloudAllowed()
+    {
+        if (IsCloudDisabled)
+        {
+            throw new BusinessException("Der Abgleich mit der ThixCloud wurde von einem Administrator deaktiviert (Richtlinie DisableCloud).");
         }
     }
 

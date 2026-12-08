@@ -19,7 +19,7 @@ namespace ThixDesk.Pages;
 /// <summary>
 /// The start page, in two columns like TeamViewer. Left, "Diesen PC freigeben": the ID and the password of this computer - not yet there (the
 /// plan's steps 6 and 9), so a note says so. Right, "Anderen PC steuern": the server to go through, the Desk-ID of the other computer
-/// (Verbinden), the waiting sessions of that server (hosts that started a QuickDesk with this user's invitation, devices this user may
+/// (Verbinden; "Merken" keeps it as a favourite, which ThixCloud carries to every computer), the waiting sessions of that server (hosts that started a QuickDesk with this user's invitation, devices this user may
 /// connect to) and "QuickDesk erstellen" (an invitation: its code and where the program is loaded from).
 /// </summary>
 public sealed class StartPage : UserControl
@@ -34,7 +34,10 @@ public sealed class StartPage : UserControl
     private readonly Button _serverSignIn = Ui.Button("login", "Anmelden");
     private readonly TextBox _id = new() { Watermark = "123 456 789", MaxLength = 24, MinWidth = 220, FontSize = MatTokens.Type.FsXl, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") };
     private readonly Button _connect = Ui.Button("play", "Verbinden", "MatButton.Primary");
+    private readonly Button _remember = Ui.Button("star", "Merken");
     private readonly InfoBar _message = new();
+    private readonly ListBox _favorites = new();
+    private readonly StackPanel _favoritesBox = new() { Margin = new Thickness(0, 18, 0, 0), IsVisible = false };
     private readonly InfoBar _sessionsMessage = new();
     private readonly ListBox _sessions = new();
     private readonly TextBlock _sessionsHint = new() { TextWrapping = TextWrapping.Wrap };
@@ -54,6 +57,7 @@ public sealed class StartPage : UserControl
         _server.SelectionChanged += (_, _) =>
         {
             ShowServerState();
+            ShowFavorites();
             _ = LoadSessionsAsync();
         };
         _serverSignIn.Click += async (_, _) =>
@@ -76,7 +80,30 @@ public sealed class StartPage : UserControl
         };
         _connect.IsDefault = true;
         _connect.Click += (_, _) => _ = ConnectToIdAsync();
+        _remember.Click += async (_, _) => await RememberAsync();
+        ToolTip.SetTip(_remember, "Diesen Computer als Favorit merken – er steht dann auch auf deinen anderen Computern in der Liste.");
         _refresh.Click += (_, _) => _ = LoadSessionsAsync();
+        _favorites.Themed("MatList");
+        _favorites.ItemContainerTheme = Ui.Theme("MatCardRow");
+        _favorites.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<DeskFavorite>((item, _) => item is null ? new Panel() : FavoriteRow(item), supportsRecycling: false);
+        AutomationProperties.SetName(_favorites, "Favoriten");
+        _favorites.DoubleTapped += async (_, _) =>
+        {
+            if (_favorites.SelectedItem is DeskFavorite favorite)
+            {
+                await ConnectAsync(favorite.DeskId, favorite.Name);
+            }
+        };
+        _favorites.KeyDown += async (_, e) =>
+        {
+            if (e.Key == Key.Enter && _favorites.SelectedItem is DeskFavorite favorite)
+            {
+                e.Handled = true;
+                await ConnectAsync(favorite.DeskId, favorite.Name);
+            }
+        };
+        _favoritesBox.Children.Add(new TextBlock { Text = "Favoriten", FontWeight = FontWeight.SemiBold, FontSize = MatTokens.Type.FsLg, Margin = new Thickness(0, 0, 0, 6) });
+        _favoritesBox.Children.Add(_favorites);
         _quickDesk.Click += async (_, _) => await CreateInviteAsync();
 
         _sessions.Themed("MatList");
@@ -151,6 +178,10 @@ public sealed class StartPage : UserControl
 
     public Button QuickDeskButton => _quickDesk;
 
+    public Button RememberButton => _remember;
+
+    public ListBox Favorites => _favorites;
+
     public ListBox Sessions => _sessions;
 
     public InfoBar Message => _message;
@@ -191,7 +222,7 @@ public sealed class StartPage : UserControl
 
         var idRow = new DockPanel { LastChildFill = false };
         idRow.Children.Add(Ui.Docked(_idField, Dock.Left));
-        idRow.Children.Add(Ui.Docked(new Border { Child = _connect, Margin = new Thickness(12, 25, 0, 0), VerticalAlignment = VerticalAlignment.Top }, Dock.Left));
+        idRow.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(12, 25, 0, 0), VerticalAlignment = VerticalAlignment.Top, Children = { _connect, _remember } }, Dock.Left));
 
         var sessionsHead = new DockPanel { Margin = new Thickness(0, 22, 0, 6) };
         sessionsHead.Children.Add(Ui.Docked(_refresh, Dock.Right));
@@ -204,6 +235,7 @@ public sealed class StartPage : UserControl
                 serverRow,
                 idRow,
                 new Border { Margin = new Thickness(0, 6, 0, 0), Child = _message },
+                _favoritesBox,
                 sessionsHead,
                 _sessionsMessage,
                 list,
@@ -244,9 +276,10 @@ public sealed class StartPage : UserControl
         _server.SelectedItem = accounts.FirstOrDefault(account => account.Id == chosen) ?? accounts.FirstOrDefault();
         var any = accounts.Count > 0;
         _server.IsVisible = any;
-        _idField.IsEnabled = _connect.IsEnabled = any;
+        _idField.IsEnabled = _connect.IsEnabled = _remember.IsEnabled = any;
         _quickDesk.IsEnabled = false;
         ShowServerState();
+        ShowFavorites();
         if (!any)
         {
             _message.Show("ThixDesk braucht einen Server (Matgate, MatDesk oder MatRemote), über den es verbindet. Trag ihn unter Einstellungen › Server ein.", InfoSeverity.Info);
@@ -334,6 +367,89 @@ public sealed class StartPage : UserControl
                 ShowServerState();
             }
         }
+    }
+
+    // ---- favourites ----
+
+    /// <summary>The favourites of the chosen server (they come with ThixCloud from the other computers too).</summary>
+    private void ShowFavorites()
+    {
+        var favorites = Server is { } account ? DeskFavorites.Of(account.Id) : [];
+        _favorites.ItemsSource = favorites;
+        _favoritesBox.IsVisible = favorites.Count > 0;
+    }
+
+    /// <summary>Keeps the Desk-ID in the box as a favourite; the name is asked (the one the server knows is the suggestion).</summary>
+    private async Task RememberAsync()
+    {
+        _idField.Error = null;
+        if (Server is not { } account)
+        {
+            return;
+        }
+
+        if (DeskApi.ParseId(_id.Text) is not { } deskId)
+        {
+            _idField.Error = "Gib zuerst die Desk-ID des Computers ein, den du merken willst (neun Ziffern).";
+            _id.Focus();
+            return;
+        }
+
+        var suggestion = DeskFavorites.Find(account.Id, deskId)?.Name
+            ?? (_sessions.ItemsSource as IEnumerable<DeskSessionEntry>)?.FirstOrDefault(entry => entry.DeskId == deskId)?.Name ?? "";
+        var name = await PromptDialog.AskAsync(Ui.WindowOf(this), "Als Favorit merken", $"Name für {DeskApi.FormatId(deskId)} (zum Beispiel „Büro Frau Müller“)", suggestion, "Merken");
+        if (name is null)
+        {
+            return;
+        }
+
+        try
+        {
+            DeskFavorites.Save(account.Id, deskId, name);
+            _message.Show("Gemerkt. Der Favorit steht jetzt in der Liste – auf allen Computern, die mit derselben ThixCloud verbunden sind.", InfoSeverity.Success);
+        }
+        catch (BusinessException exception)
+        {
+            _message.Show(exception.Message, InfoSeverity.Error);
+        }
+    }
+
+    private Control FavoriteRow(DeskFavorite favorite)
+    {
+        var text = new StackPanel
+        {
+            Margin = new Thickness(14, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 2,
+            Children =
+            {
+                new TextBlock { Text = favorite.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Text = DeskApi.FormatId(favorite.DeskId), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 }.Themed("MatText.Muted"),
+            },
+        };
+        var connect = Ui.Button("play", "Verbinden", "MatButton.Primary");
+        AutomationProperties.SetName(connect, $"Mit {favorite.Name} verbinden");
+        connect.Click += async (_, _) => await ConnectAsync(favorite.DeskId, favorite.Name);
+        var remove = Ui.Button("trash", "Entfernen");
+        AutomationProperties.SetName(remove, $"{favorite.Name} aus den Favoriten entfernen");
+        remove.IsEnabled = !AccessPolicy.IsConfigurationLocked;
+        remove.Click += (_, _) =>
+        {
+            try
+            {
+                DeskFavorites.Delete(favorite.Id);
+            }
+            catch (BusinessException exception)
+            {
+                _message.Show(exception.Message, InfoSeverity.Error);
+            }
+        };
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Children = { connect, remove } };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), MinHeight = 56 };
+        row.Children.Add(Ui.IconTile("star", 38, 19));
+        row.Children.Add(Ui.Cell(text, 0, 1));
+        row.Children.Add(Ui.Cell(right, 0, 2));
+        return row;
     }
 
     // ---- connecting ----
