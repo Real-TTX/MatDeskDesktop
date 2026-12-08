@@ -48,7 +48,8 @@ session view cut down to what the "tiles" picture needs.
   stand-in) with pinned clock 12.11.2026 14:32, version 1.0.0, computer ANNA-PC. A new page: add it to `Snapshot.cs` (and `FileNames`).
 - **MatCloud contract:** `src/ThixDesk.Core/MatCloud/` is a COPY (never edit): `node <MatCloud>/tools/contract-copy.js src/ThixDesk.Core` (version in `matcloud.version`, held by a UI test).
   `SyncTests` run two computers (two data folders) against `FakeCloud` (MatCloud in memory): servers and favourites shared, never a sign-in; the newer change wins; deleted
-  server takes its favourites; parts switched off; ThixLauncher's hand-over; `DisableCloud`.
+  server takes its favourites; the same address on two computers (two ids) - favourites travel with their server address and show on both; parts switched off;
+  ThixLauncher's hand-over; `DisableCloud`, `DisableServers` and `LockConfiguration` (the sync pauses).
 - `ThixDesk.exe --self-test <report>` checks the published (trimmed) program; CI runs it after every Windows publish.
 - **MatDesktop** (`src/ThixDesk/MatDesktop/`) is a COPY from MatDesign: never edit it here.
 - **Mat.Remote(.Contracts)** is Matgate's: change it in Matgate, push there, then move the submodule (`cd external/Matgate && git fetch && git checkout <commit>`;

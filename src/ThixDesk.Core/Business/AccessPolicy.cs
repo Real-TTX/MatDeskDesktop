@@ -15,9 +15,9 @@ namespace ThixDesk.Core.Business;
 ///   Windows: HKLM\SOFTWARE\Policies\ThixDesk (DWORD)
 ///   macOS:   a configuration profile for the domain info.schmoldt.thixdesk (/Library/Managed Preferences)
 /// Policies:
-///   LockConfiguration     settings and servers are read-only (connecting still works)
+///   LockConfiguration     settings and servers are read-only (connecting still works); the cloud sync pauses too
 ///   DisableUpdates        no update check, no update installation
-///   DisableServers        no new servers, no sign-in (sessions through known servers keep working)
+///   DisableServers        no new servers, no sign-in (sessions through known servers keep working) - and nothing is taken over from ThixCloud
 ///   DisableCloud          no connection to ThixCloud (the servers and favourites are not synced)
 /// </summary>
 public static class AccessPolicy

@@ -37,7 +37,7 @@ internal static class CloudSyncItems
             SyncCollections.Servers => settings.Servers.FirstOrDefault(server => server.Id == row.Id) is { } server
                 ? JsonSerializer.Serialize(WithoutSignIn(server), Json) : null,
             SyncCollections.Favorites => settings.Favorites.FirstOrDefault(favorite => favorite.Id == row.Id) is { } favorite
-                ? JsonSerializer.Serialize(favorite, Json) : null,
+                ? JsonSerializer.Serialize(FavoriteWire.Of(favorite, settings.Servers.FirstOrDefault(server => server.Id == favorite.ServerId)?.ServerUrl), Json) : null,
             _ => null,
         };
 
@@ -49,12 +49,18 @@ internal static class CloudSyncItems
         return new SyncItemDto { Collection = row.Collection, Key = key, Data = json, UpdatedAt = row.ClientUpdateDate };
     }
 
-    /// <summary>Applies an item of the cloud here (when it is newer than what this computer has).</summary>
-    public static void Apply(SyncItemDto item)
+    /// <summary>Whether a policy forbids taking servers and favourites over from the cloud (no new servers, or settings and servers read-only).</summary>
+    public static bool IsBlockedByPolicy => AccessPolicy.AreServersDisabled || AccessPolicy.IsConfigurationLocked;
+
+    /// <summary>
+    /// Applies an item of the cloud here (when it is newer than what this computer has). False when it is a favourite whose server is not here (yet):
+    /// the caller tries it again once the other servers of the pull are applied.
+    /// </summary>
+    public static bool Apply(SyncItemDto item)
     {
-        if (!Guid.TryParse(item.Key, out var id))
+        if (IsBlockedByPolicy || !Guid.TryParse(item.Key, out var id))
         {
-            return;
+            return true;
         }
 
         try
@@ -65,14 +71,15 @@ internal static class CloudSyncItems
                     ApplyServer(id, item);
                     break;
                 case SyncCollections.Favorites:
-                    ApplyFavorite(id, item);
-                    break;
+                    return ApplyFavorite(id, item);
             }
         }
         catch (Exception exception) when (exception is JsonException or FormatException or NotSupportedException)
         {
             Log.Warning($"Sync: item {item.Collection}/{item.Key} could not be read ({exception.GetType().Name})");
         }
+
+        return true;
     }
 
     private static DeskServerAccount WithoutSignIn(DeskServerAccount server) =>
@@ -111,9 +118,18 @@ internal static class CloudSyncItems
         }
 
         // the same server added on two computers (two ids): the one here stays, the other is not taken over
-        if (settings.Servers.Any(other => other.Id != id && string.Equals(other.ServerUrl, server.ServerUrl, StringComparison.OrdinalIgnoreCase)))
+        if (settings.Servers.FirstOrDefault(other => other.Id != id && string.Equals(other.ServerUrl, server.ServerUrl, StringComparison.OrdinalIgnoreCase)) is { } same)
         {
             Log.Info($"Sync: server {item.Key} is known here under another id; not taken over");
+            // favourites that came for it before (an order of the pull) belong to the server here
+            if (settings.Favorites.Any(favorite => favorite.ServerId == id))
+            {
+                SettingsService.UpdateServers(current => current with
+                {
+                    Favorites = [.. current.Favorites.Select(favorite => favorite.ServerId == id ? favorite with { ServerId = same.Id } : favorite)],
+                });
+            }
+
             return;
         }
 
@@ -142,13 +158,13 @@ internal static class CloudSyncItems
         });
     }
 
-    private static void ApplyFavorite(Guid id, SyncItemDto item)
+    private static bool ApplyFavorite(Guid id, SyncItemDto item)
     {
         var settings = SettingsService.Get();
         var local = settings.Favorites.FirstOrDefault(favorite => favorite.Id == id);
         if (!IsNewer(settings, item, local?.UpdateDate, SyncCollections.Favorites, id))
         {
-            return;
+            return true;
         }
 
         if (item.IsDeleted || item.Data is null)
@@ -157,19 +173,65 @@ internal static class CloudSyncItems
             {
                 Favorites = [.. current.Favorites.Where(favorite => favorite.Id != id)],
             });
-            return;
+            return true;
         }
 
-        var favorite = JsonSerializer.Deserialize<DeskFavorite>(item.Data, Json) ?? throw new JsonException("empty");
-        if (DeskApi.ParseId(favorite.DeskId) is not { } deskId)
+        var wire = JsonSerializer.Deserialize<FavoriteWire>(item.Data, Json) ?? throw new JsonException("empty");
+        if (DeskApi.ParseId(wire.DeskId) is not { } deskId)
         {
-            return;
+            return true;
         }
 
+        // the server of the favourite is the one here with its id - or, when this computer added the same address itself (two ids), that one
+        if (ServerHere(settings, wire) is not { } serverId)
+        {
+            return false;
+        }
+
+        var favorite = new DeskFavorite { Id = id, ServerId = serverId, DeskId = deskId, Name = wire.Name, UpdateDate = item.UpdatedAt };
         Store(SyncCollections.Favorites, item, current => current with
         {
-            Favorites = [.. current.Favorites.Where(existing => existing.Id != id), favorite with { Id = id, DeskId = deskId, UpdateDate = item.UpdatedAt }],
+            Favorites = [.. current.Favorites.Where(existing => existing.Id != id), favorite],
         });
+        return true;
+    }
+
+    private static Guid? ServerHere(AppSettings settings, FavoriteWire wire)
+    {
+        if (settings.Servers.Any(server => server.Id == wire.ServerId))
+        {
+            return wire.ServerId;
+        }
+
+        return wire.ServerUrl is { Length: > 0 } url
+            ? settings.Servers.FirstOrDefault(server => string.Equals(server.ServerUrl, url, StringComparison.OrdinalIgnoreCase))?.Id
+            : null;
+    }
+
+    /// <summary>A favourite as it travels: with the address of its server, because the server may have another id on another computer.</summary>
+    private sealed record FavoriteWire
+    {
+        public Guid Id { get; init; }
+
+        public Guid ServerId { get; init; }
+
+        public string? ServerUrl { get; init; }
+
+        public string DeskId { get; init; } = "";
+
+        public string Name { get; init; } = "";
+
+        public DateTimeOffset UpdateDate { get; init; }
+
+        public static FavoriteWire Of(DeskFavorite favorite, string? serverUrl) => new()
+        {
+            Id = favorite.Id,
+            ServerId = favorite.ServerId,
+            ServerUrl = serverUrl,
+            DeskId = favorite.DeskId,
+            Name = favorite.Name,
+            UpdateDate = favorite.UpdateDate,
+        };
     }
 
     /// <summary>A server address of the cloud must pass the same rule as one typed here (https; http only for this computer).</summary>

@@ -178,6 +178,111 @@ public sealed class SyncTests : IDisposable
     }
 
     [Fact]
+    public async Task Favorites_of_a_server_both_computers_had_already_show_on_both()
+    {
+        _anna.Use();
+        var annaServer = await AddServerAsync("https://matgate.example.test", "Büro (Anna)");
+        DeskFavorites.Save(annaServer.Id, "731640258", "Kasse Hamburg");
+        await _anna.ConnectAsync();
+        await _anna.SyncAsync();
+
+        _laptop.Use();
+        var laptopServer = await AddServerAsync("https://matgate.example.test/", "Büro (Laptop)");
+        DeskFavorites.Save(laptopServer.Id, "260814539", "Frau Müller");
+        await _laptop.ConnectAsync();
+        await _laptop.SyncAsync();
+        Assert.NotEqual(annaServer.Id, laptopServer.Id);
+        Assert.Single(DeskServers.Accounts());
+        Assert.Equal(["260814539", "731640258"], DeskFavorites.Of(laptopServer.Id).Select(favorite => favorite.DeskId).Order());
+
+        _anna.Use();
+        await _anna.SyncAsync();
+        Assert.Single(DeskServers.Accounts());
+        Assert.Equal(["260814539", "731640258"], DeskFavorites.Of(annaServer.Id).Select(favorite => favorite.DeskId).Order());
+        Assert.Equal(2, DeskFavorites.All().Count);
+
+        // a favourite made later on one of them keeps going to the other's own server
+        _laptop.Use();
+        DeskFavorites.Save(laptopServer.Id, "123456789", "Lager");
+        await _laptop.SyncAsync();
+        _anna.Use();
+        await _anna.SyncAsync();
+        Assert.Equal("Lager", DeskFavorites.Find(annaServer.Id, "123456789")!.Name);
+    }
+
+    [Fact]
+    public async Task A_favorite_whose_server_is_not_here_is_not_kept_out_of_sight()
+    {
+        _anna.Use();
+        var office = await AddServerAsync("https://matgate.example.test", "Büro");
+        DeskFavorites.Save(office.Id, "731640258", "Kasse");
+        await _anna.ConnectAsync();
+        await _anna.SyncAsync();
+
+        _laptop.Use();
+        await _laptop.ConnectAsync();
+        CloudSyncService.SetParts(servers: false, favorites: true);
+        await _laptop.SyncAsync();
+        Assert.Empty(DeskServers.Accounts());
+        Assert.Empty(DeskFavorites.All());
+    }
+
+    [Fact]
+    public async Task Favorites_arrive_even_when_their_server_comes_in_a_later_batch()
+    {
+        _anna.Use();
+        var office = await AddServerAsync("https://matgate.example.test", "Büro");
+        for (var number = 0; number < SyncContract.MaxBatchSize + 5; number++)
+        {
+            DeskFavorites.Save(office.Id, (100000000 + number).ToString(System.Globalization.CultureInfo.InvariantCulture), $"Rechner {number}");
+        }
+
+        await _anna.ConnectAsync();
+        await _anna.SyncAsync();
+        // the server changes after its favourites: its revision is the highest, so it comes in the second batch
+        await DeskServers.SaveAsync(DeskServers.Find(office.Id)! with { Name = "Büro neu" });
+        await _anna.SyncAsync();
+
+        _laptop.Use();
+        await _laptop.ConnectAsync();
+        await _laptop.SyncAsync();
+        Assert.Equal(SyncContract.MaxBatchSize + 5, DeskFavorites.Of(office.Id).Count);
+    }
+
+    [Fact]
+    public async Task A_policy_that_locks_servers_keeps_the_cloud_from_changing_them()
+    {
+        _anna.Use();
+        var office = await AddServerAsync("https://matgate.example.test", "Büro");
+        DeskFavorites.Save(office.Id, "731640258", "Kasse");
+        await _anna.ConnectAsync();
+        await _anna.SyncAsync();
+
+        _laptop.Use();
+        await _laptop.ConnectAsync();
+        try
+        {
+            AccessPolicy.UsePolicyReaderForTests(name => name == "DisableServers");
+            await _laptop.SyncAsync();
+            Assert.Empty(DeskServers.Accounts());
+            Assert.Empty(DeskFavorites.All());
+
+            AccessPolicy.UsePolicyReaderForTests(name => name == "LockConfiguration");
+            await _laptop.SyncAsync();
+            Assert.Empty(DeskServers.Accounts());
+        }
+        finally
+        {
+            AccessPolicy.UsePolicyReaderForTests(null);
+        }
+
+        // the policy gone: what the cloud has comes now (nothing was skipped for good)
+        await _laptop.SyncAsync();
+        Assert.Single(DeskServers.Accounts());
+        Assert.Single(DeskFavorites.All());
+    }
+
+    [Fact]
     public async Task An_address_the_cloud_sends_is_checked_like_a_typed_one()
     {
         _anna.Use();

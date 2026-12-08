@@ -375,6 +375,15 @@ public static class CloudSyncService
             try
             {
                 using var client = CloudClient.Create(cloud.ServerUrl, token);
+                using var waitToken = CancellationTokenSource.CreateLinkedTokenSource(stopToken, kickToken);
+                if (CloudSyncItems.IsBlockedByPolicy)
+                {
+                    // servers and favourites must not change here (policy): no round at all, look again in a while
+                    SetStatus(new SyncStatus(CloudState.Online, BlockedMessage, _status.LastSync));
+                    await Task.Delay(TimeSpan.FromSeconds(30), waitToken.Token);
+                    continue;
+                }
+
                 SetStatus(_status with { State = CloudState.Syncing, Message = "Gleiche ab …" });
                 await RoundAsync(client, stopToken);
                 SetStatus(new SyncStatus(CloudState.Online, "Abgeglichen", DateTimeOffset.Now));
@@ -385,7 +394,6 @@ public static class CloudSyncService
                     continue;
                 }
 
-                using var waitToken = CancellationTokenSource.CreateLinkedTokenSource(stopToken, kickToken);
                 await client.WaitAsync(SettingsService.Get().Cloud.LastRevision, LongPollSeconds, waitToken.Token);
             }
             catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
@@ -442,6 +450,11 @@ public static class CloudSyncService
     /// <summary>push local changes -> pull the account's changes.</summary>
     private static async Task RoundAsync(CloudClient client, CancellationToken cancellationToken)
     {
+        if (CloudSyncItems.IsBlockedByPolicy)
+        {
+            return;
+        }
+
         await PushAsync(client, cancellationToken);
         await PullAsync(client, cancellationToken);
     }
@@ -535,19 +548,32 @@ public static class CloudSyncService
     /// <summary>Applies everything above the last revision.</summary>
     private static async Task PullAsync(CloudClient client, CancellationToken cancellationToken)
     {
+        // favourites whose server comes in a later batch of this pull (the server was changed after the favourite was made)
+        var waiting = new List<SyncItemDto>();
         while (true)
         {
             var since = SettingsService.Get().Cloud.LastRevision;
             var changes = await client.GetChangesAsync(since, SyncContract.MaxBatchSize, cancellationToken);
             foreach (var item in changes.Items.Where(item => Syncs(item.Collection)).OrderBy(item => CloudSyncItems.OrderOf(item.Collection)).ThenBy(item => item.Revision))
             {
-                CloudSyncItems.Apply(item);
+                if (!CloudSyncItems.Apply(item))
+                {
+                    waiting.RemoveAll(other => other.Key == item.Key);
+                    waiting.Add(item);
+                }
             }
+
+            waiting.RemoveAll(CloudSyncItems.Apply);
 
             var reached = changes.HasMore && changes.Items.Count > 0 ? changes.Items.Max(item => item.Revision) : Math.Max(changes.Latest, since);
             SettingsService.UpdateCloud(cloud => cloud with { LastRevision = Math.Max(cloud.LastRevision, reached) });
             if (!changes.HasMore || changes.Items.Count == 0)
             {
+                foreach (var item in waiting)
+                {
+                    Log.Info($"Sync: favourite {item.Key} is for a server that is not here; not taken over");
+                }
+
                 return;
             }
         }
@@ -573,6 +599,8 @@ public static class CloudSyncService
 
     private static string? ReadToken(CloudSettings cloud) =>
         cloud.IsConnected ? TokenStore.Read(AccountKey(cloud.ServerUrl, cloud.UserName), cloud.ProtectedToken, SecretKind.Cloud) : null;
+
+    private const string BlockedMessage = "Abgleich pausiert – eine Richtlinie sperrt Server und Einstellungen";
 
     private static string AccountKey(string serverUrl, string userName) => $"{userName}@{serverUrl}";
 
