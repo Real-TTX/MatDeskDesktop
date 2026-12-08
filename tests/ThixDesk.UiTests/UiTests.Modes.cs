@@ -429,7 +429,12 @@ public sealed partial class UiTests
         Assert.Contains("Kennwort ist bei jedem Start neu", panel.FixedIdNote);
         Assert.Equal("x 7 k 2 p q", panel.PasswordText.Text);
 
-        // The installed agent holds the ID: it is shown with its state - no second host, no password.
+        // The installed agent holds the ID: it is shown with its state - no second host, no password. The unattended access is set up with that ID, as it is in the real program.
+        SettingsService.UpdateShare(settings => settings with
+        {
+            Unattended = new UnattendedAccessState { ServerId = SampleData.OfficeServerId, DeskId = "482195307", Name = "ANNA-PC", AgentVersion = "0.19.0.1", InstalledAt = DateTimeOffset.UtcNow },
+        });
+        WaitFor(() => UnattendedAccess.Current is not null && panel.UnattendedSwitch.IsChecked == true, window);
         ShareThisPc.UseSampleState(new ShareState(SharePhase.Agent, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "482195307", "", null, null) { IdIsFixed = true, IdKeptDays = 90 });
         WaitFor(() => panel.PasswordText.Text == "kein Kennwort", window);
         Assert.Equal("482 195 307", panel.IdText.Text);
@@ -440,7 +445,10 @@ public sealed partial class UiTests
         Assert.False(panel.NewPasswordButton.IsEnabled);
         Assert.False(panel.CopyPasswordButton.IsEnabled);
         Assert.True(panel.CopyIdButton.IsEnabled);
+        Assert.Equal("482 195 307", panel.UnattendedIdText());
+        Assert.StartsWith("Eingerichtet", panel.UnattendedState.Text);
         Save(window, "share-agent");
+        SettingsService.UpdateShare(settings => settings with { Unattended = null });
 
         // A second program holds the ID: the host waits and says so in words.
         ShareThisPc.UseSampleState(new ShareState(SharePhase.Connecting, SampleData.OfficeServerId, "Support Büro", "desk.example.com", null, "", null, ShareThisPc.IdInUseText));
