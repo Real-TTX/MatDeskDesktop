@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Mat.Remote.Contracts.Desk;
 using ThixDesk.Controls;
@@ -116,7 +117,10 @@ public sealed partial class UiTests
         page.Computers.SearchBox.Text = "";
         Settle(window);
 
-        // "Zuletzt verbunden": the one connected three hours ago before the one connected two days ago; the choice is remembered
+        // "Zuletzt verbunden": the one connected three hours ago before the one connected two days ago; the choice is remembered (the order and "Online zuerst" are in the menu of the order button)
+        var order = (Panel)((Flyout)page.Computers.OrderButton.Flyout!).Content!;
+        Assert.Contains(page.Computers.SortChoice, order.Children);
+        Assert.Contains(order.GetLogicalDescendants().OfType<ToggleSwitch>(), toggle => ReferenceEquals(toggle, page.Computers.OnlineFirstSwitch));
         page.Computers.SortChoice.SelectedIndex = 1;
         Settle(window);
         Assert.Equal("recent", SettingsService.Get().ComputersSort);
@@ -141,6 +145,19 @@ public sealed partial class UiTests
         page.Computers.SectionsPanel.GetVisualDescendants().OfType<Button>().First(button => (button.Tag as string) == "group-toggle").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Settle(window);
         Assert.NotNull(page.Computers.RowOf(KasseId));
+
+        // "Wartet jetzt" is the first group of the list (the waiting QuickDesk hosts of the chosen server) and folds like the others
+        WaitFor(() => page.Sessions.ItemCount == 2, window);
+        Assert.True(page.Computers.WaitingGroup.IsEffectivelyVisible);
+        var waiting = page.Computers.WaitingGroup.GetVisualDescendants().OfType<Button>().First(button => (button.Tag as string) == "waiting-toggle");
+        Assert.Equal("Gruppe Wartet jetzt zuklappen", AutomationProperties.GetName(waiting));
+        waiting.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Settle(window);
+        Assert.False(page.Sessions.IsEffectivelyVisible);
+        Assert.True(waiting.IsEffectivelyVisible);
+        waiting.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Settle(window);
+        Assert.True(page.Sessions.IsEffectivelyVisible);
         window.Close();
     }
 

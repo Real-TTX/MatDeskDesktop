@@ -1,6 +1,7 @@
 using Matgate.Agent.Install;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Mat.Remote.Contracts.Desk;
@@ -65,6 +66,7 @@ public sealed partial class UiTests
             Assert.Equal("––– ––– –––", panel.IdText.Text);
             Assert.Equal("Aus", panel.ShareState.Text);
             Assert.False(panel.CopyPasswordButton.IsEnabled);
+            Assert.False(panel.CopyButton.IsEnabled);
             Assert.False(ShareCoordinator.Overlay.IsShown);
             Save(window, "share-off");
 
@@ -75,7 +77,18 @@ public sealed partial class UiTests
             Assert.Contains("Bereit", panel.ShareState.Text);
             Assert.False(panel.ServerChoice.IsEnabled, "the server cannot be changed while it is shared through it");
             Assert.True(panel.NewPasswordButton.IsEnabled);
+            Assert.Contains("Erlaubt:", panel.FactsText);
+            Assert.Contains("Unbeaufsichtigt: aus", panel.FactsText);
             Save(window, "share-on");
+
+            // "Kopieren": ID and password at once (to hand them on), or one of them.
+            Assert.True(panel.CopyButton.IsEnabled);
+            Click(panel.CopyBothButton);
+            WaitFor(() => Pump(window.Clipboard!.TryGetTextAsync(), window) == "ID: 123 456 789\nKennwort: Abc234", window);
+            Click(panel.CopyIdButton);
+            WaitFor(() => Pump(window.Clipboard!.TryGetTextAsync(), window) == "123456789", window);
+            Click(panel.CopyPasswordButton);
+            WaitFor(() => Pump(window.Clipboard!.TryGetTextAsync(), window) == "Abc234", window);
 
             // Somebody asks: the question is there (on top of every window), nothing is seen yet, no frame.
             Pump(server.HelloAsync("s1", viewer: "Max Mustermann", server: "Büro"));
@@ -268,6 +281,7 @@ public sealed partial class UiTests
         UnattendedAccess.PollForTests = TimeSpan.FromMilliseconds(20);
         var window = Open();
         var panel = window.StartPage.Share;
+        panel.OptionsOpen = true; // the unattended access is in the options of the left tile
         WaitFor(() => panel.GroupChoice.ItemCount == 2, window);
         Assert.Equal("Aus", panel.UnattendedState.Text);
         Assert.True(panel.UnattendedSwitch.IsEnabled);
@@ -329,6 +343,7 @@ public sealed partial class UiTests
         UnattendedAccess.PollForTests = TimeSpan.FromMilliseconds(20);
         var window = Open();
         var panel = window.StartPage.Share;
+        panel.OptionsOpen = true; // the unattended access is in the options of the left tile
 
         // the first yes is for the setup; the agent says 9 - the panel asks again, in words, and nothing is repeated without the second yes
         panel.UnattendedSwitch.IsChecked = true;
@@ -367,6 +382,7 @@ public sealed partial class UiTests
         ElevatedAgent.RunnerForTests = (_, _, _) => Task.FromException<int>(new BusinessException("Die Rückfrage nach Administratorrechten wurde abgelehnt – ohne sie lässt sich der Agent nicht als Dienst einrichten."));
         var window = Open();
         var panel = window.StartPage.Share;
+        panel.OptionsOpen = true; // the unattended access is in the options of the left tile
 
         panel.UnattendedSwitch.IsChecked = true;
         WaitFor(() => ConfirmDialog.Current is not null, window);
@@ -441,7 +457,7 @@ public sealed partial class UiTests
 
 internal static class SharePanelTestExtensions
 {
-    /// <summary>The ID shown for the unattended access (tests).</summary>
+    /// <summary>The ID shown for the unattended access in the options (tests).</summary>
     public static string UnattendedIdText(this SharePanel panel) =>
-        panel.GetVisualDescendants().OfType<TextBlock>().First(block => block.FontFamily.Name.Contains("Cascadia") && block.FontSize == 20).Text ?? "";
+        panel.UnattendedIdShown;
 }

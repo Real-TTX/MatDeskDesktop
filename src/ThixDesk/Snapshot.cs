@@ -43,7 +43,7 @@ internal static class Snapshot
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
-        "main-start", "main-start-computers", "main-start-incoming", "main-start-invite", "main-server-form",
+        "main-start", "main-start-computers", "main-start-options", "main-start-incoming", "main-start-invite", "main-server-form",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
         "main-about", "main-folded", "toast",
     ];
@@ -203,7 +203,7 @@ internal static class Snapshot
         window.Width = settings.WindowWidth;
         window.Height = settings.WindowHeight;
 
-        // The start page is shown wide, as it is on a desktop: both directions side by side (below 1000 pixels of page they stand one under the other).
+        // The start page is shown wide, as it is on a desktop: both directions side by side (below 720 pixels of page they stand one under the other).
         window.Width = 1560;
         window.Height = 1080;
 
@@ -215,11 +215,19 @@ internal static class Snapshot
         Settle(window, waitLonger: true);
         Save(window, folder, $"main-start-{theme}.png", report);
 
-        // "Meine Computer" whole: a tall window, so the list of the right side shows with its groups, notes and states - the devices of the account and the computers it remembered.
-        window.Height = 1500;
+        // A narrower window: the two tiles one under the other, "Meine Computer" below over the whole width with its groups, notes and states - the waiting PCs, the devices of the account and the computers it remembered.
+        window.Width = 1000;
+        window.Height = 1000;
         Settle(window, waitLonger: true);
         Save(window, folder, $"main-start-computers-{theme}.png", report);
+        window.Width = 1560;
         window.Height = 1080;
+
+        // "Optionen" of the left tile open under both tiles: the server of the share, what the one who watches may do besides, the unattended access.
+        window.StartPage.Share.OptionsOpen = true;
+        Settle(window, waitLonger: true);
+        Save(window, folder, $"main-start-options-{theme}.png", report);
+        window.StartPage.Share.OptionsOpen = false;
 
         // ... somebody steers this computer and the user only watches another one: both directions at work, each in its own card.
         ShareThisPc.UseSampleState(new ShareState(SharePhase.Watching, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "482195307", "x7k2pq", "Max Mustermann", null) { IdIsFixed = true, IdKeptDays = 90, ViewerMode = DeskModes.Control });

@@ -1,9 +1,11 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Mat.Remote.Contracts.Desk;
 using MatDesktop;
@@ -17,44 +19,48 @@ using ThixDesk.Sessions;
 namespace ThixDesk.Pages;
 
 /// <summary>
-/// The start page: TWO directions, always both on the page, side by side (one under the other in a narrow window) and told apart at a glance (docs/thixdesk-plan.md, step 10 D; <see cref="DirectionCard"/>).
-/// Left, "Zugriff auf diesen PC erlauben" = incoming (<see cref="SharePanel"/>: the ID and the password of this computer, the question before every access, who is let in and in which mode, and
-/// "Unbeaufsichtigter Zugriff"). Right, "Anderen PC fernsteuern" = outgoing: the server to go through, the Desk-ID of the other computer, the mode (<see cref="ModeChoice"/>: "Steuern" or "Nur ansehen"),
-/// Verbinden; "Merken" keeps it as a favourite, which ThixCloud carries to every computer; below, the favourites, the waiting sessions of that server (hosts that started a QuickDesk with this user's invitation,
-/// devices this user may connect to) and "QuickDesk erstellen" (an invitation: its code and where the program is loaded from). The mode counts for every "Verbinden" of the right side.
+/// The start page, compact: on top TWO flat tiles for the two directions, side by side from 720 px of page width (one under the other below, the outgoing one first), told apart at a glance
+/// (docs/thixdesk-plan.md, step 10 D; <see cref="DirectionCard"/>). Left, "Zugriff auf diesen PC" = incoming (<see cref="SharePanel"/>: the state and the switch, the ID and the password of this computer,
+/// what is allowed besides, the session that comes in; "Optionen" opens the rest of that side under the tiles). Right, "Anderen PC fernsteuern" = outgoing: the server to go through (with its sign-in) in the
+/// head, the Desk-ID of the other computer and "Verbinden", the mode (<see cref="ModeChoice"/>: "Steuern" or "Nur ansehen"), "Merken" (a favourite, which ThixCloud carries to every computer) and
+/// "QuickDesk" (an invitation: its card with the links comes under the tiles). Under all of it, over the whole width, the bar "Diesen Computer merken?" when it asks and "Meine Computer"
+/// (<see cref="MyComputersPanel"/>) - with the group "Wartet jetzt" on top: the QuickDesk hosts that wait on the chosen server. The mode counts for every "Verbinden" of the page.
 /// </summary>
 public sealed class StartPage : UserControl
 {
     private static readonly TimeSpan SessionsEvery = TimeSpan.FromSeconds(15);
 
-    /// <summary>The width of the page (without its margins) from which the two columns stand side by side.</summary>
-    private const double TwoColumnsFrom = 1000;
+    /// <summary>The width of the page (without its margins) from which the two tiles stand side by side.</summary>
+    public const double TwoColumnsFrom = 720;
 
-    private readonly ComboBox _server = new() { MinWidth = 240 };
-    private readonly StatePill _serverState = new();
-    private readonly Button _serverSignIn = Ui.Button("login", "Anmelden");
-    private readonly TextBox _id = new() { Watermark = "123 456 789", MaxLength = 24, MinWidth = 220, FontSize = MatTokens.Type.FsXl, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") };
+    private readonly ComboBox _server = new() { MinWidth = 150, MaxWidth = 210, MinHeight = 30, Height = 30, FontSize = MatTokens.Type.FsSm, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _noServer = new() { Text = "kein Server", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
+    private readonly Border _serverState = new() { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), VerticalAlignment = VerticalAlignment.Center };
+    private readonly MatIcon _serverStateIcon = new() { Size = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _serverSignIn = Menus.Small("login", "Anmelden");
+    private readonly TextBox _id = new() { Watermark = "Desk-ID des anderen PCs", MaxLength = 24, MinWidth = 160, FontSize = 18, MinHeight = 36, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") };
     private readonly Button _connect = Ui.Button("play", "Verbinden", "MatButton.Primary");
-    private readonly Button _remember = Ui.Button("star", "Merken");
-    private readonly InfoBar _message = new();
+    private readonly Button _remember = Menus.Small("star", "Merken");
+    private readonly Button _quickDesk = Menus.Small("plus", "QuickDesk");
+    private readonly InfoBar _message = new() { Margin = new Thickness(0, 12, 0, 0) };
     private readonly MyComputersPanel _computers = new();
-    private readonly Border _rememberBar = new() { IsVisible = false, Padding = new Thickness(16, 12), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 0, 16) };
-    private readonly TextBlock _rememberText = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
-    private readonly TextBox _rememberName = new() { MinWidth = 220, MaxLength = 80, Watermark = "Name" };
-    private readonly Button _rememberYes = Ui.Button("star", "Merken", "MatButton.Primary");
-    private readonly Button _rememberLater = Ui.Button("clock", "Nicht jetzt");
-    private readonly Button _rememberNever = Ui.Button("x", "Nie fragen");
-    private readonly InfoBar _sessionsMessage = new();
+    private readonly Border _rememberBar = new() { IsVisible = false, Padding = new Thickness(14, 8), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Margin = new Thickness(0, 14, 0, 0) };
+    private readonly TextBlock _rememberText = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBox _rememberName = new() { MinWidth = 180, MaxLength = 80, Watermark = "Name" };
+    private readonly Button _rememberYes = Menus.Small("star", "Merken", "MatButton.Primary");
+    private readonly Button _rememberLater = Menus.Small("clock", "Nicht jetzt");
+    private readonly Button _rememberNever = Menus.Small("x", "Nie fragen");
+    private readonly InfoBar _sessionsMessage = new() { Margin = new Thickness(0, 0, 0, 8) };
     private readonly ListBox _sessions = new();
-    private readonly TextBlock _sessionsHint = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly Button _refresh = Ui.Button("refresh", "Aktualisieren");
-    private readonly Button _quickDesk = Ui.Button("plus", "QuickDesk erstellen");
     private readonly ContentControl _invite = new();
     private readonly DispatcherTimer _timer = new() { Interval = SessionsEvery };
-    private readonly MatFormField _idField = new() { Label = "Desk-ID des anderen PCs" };
+    private readonly MatFormField _idField = new() { Margin = new Thickness(0) };
     private readonly ModeChoice _mode = new();
+    private readonly Grid _tiles = new();
+    private readonly ScrollViewer _scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private Border _controlHead = new();
     private readonly SharePanel _share;
+    private readonly Control _control;
     private CancellationTokenSource? _loading;
 
     public StartPage()
@@ -63,6 +69,9 @@ public sealed class StartPage : UserControl
 
         _server.DisplayMemberBinding = new Avalonia.Data.Binding(nameof(DeskServerAccount.Name));
         AutomationProperties.SetName(_server, "Server");
+        ToolTip.SetTip(_server, "Über welchen Server verbunden wird");
+        _noServer.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
+        _serverState.Child = _serverStateIcon;
         _server.SelectionChanged += (_, _) =>
         {
             ShowServerState();
@@ -70,6 +79,7 @@ public sealed class StartPage : UserControl
             _ = ShowModeAvailabilityAsync();
             _ = LoadSessionsAsync();
         };
+        AutomationProperties.SetName(_serverSignIn, "Anmelden");
         _serverSignIn.Click += async (_, _) =>
         {
             if (Server is { } account)
@@ -98,65 +108,43 @@ public sealed class StartPage : UserControl
         _connect.Click += (_, _) => _ = ConnectToIdAsync();
         _remember.Click += async (_, _) => await RememberAsync();
         ToolTip.SetTip(_remember, "Diesen Computer als Favorit merken – er steht dann auch auf deinen anderen Computern in der Liste.");
-        _refresh.Click += (_, _) => _ = LoadSessionsAsync();
+        AutomationProperties.SetName(_quickDesk, "QuickDesk erstellen");
+        ToolTip.SetShowOnDisabled(_quickDesk, true);
         _computers.PageMode = () => _mode.Mode;
         _computers.ConnectRequested += (computer, mode) => _ = ConnectComputerAsync(computer, mode);
         _computers.Told += (text, severity) => _message.Show(text, severity);
+        _computers.RefreshRequested += () => _ = LoadSessionsAsync();
         _quickDesk.Click += async (_, _) => await CreateInviteAsync();
 
-        _sessions.Themed("MatList");
-        _sessions.ItemContainerTheme = Ui.Theme("MatCardRow");
-        _sessions.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<DeskSessionEntry>((item, _) => item is null ? new Panel() : Row(item), supportsRecycling: false);
-        AutomationProperties.SetName(_sessions, "Wartende Sitzungen");
-        _sessions.DoubleTapped += async (_, _) =>
-        {
-            if (_sessions.SelectedItem is DeskSessionEntry entry)
-            {
-                await ConnectAsync(entry.DeskId, entry.Name);
-            }
-        };
-        _sessions.KeyDown += async (_, e) =>
-        {
-            if (e.Key == Key.Enter && _sessions.SelectedItem is DeskSessionEntry entry)
-            {
-                e.Handled = true;
-                await ConnectAsync(entry.DeskId, entry.Name);
-            }
-        };
-        _sessionsHint.Themed("MatText.Muted");
+        BuildWaitingList();
 
-        // Two columns like TeamViewer where there is room; in a narrower window one under the other (the working column first).
+        // The two tiles side by side where there is room; in a narrower window one under the other (the working one first).
         _share = new SharePanel();
-        var share = _share;
-        var control = BuildControlColumn();
-        var columns = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
-        void Arrange(double width)
+        _share.OptionsToggled += open =>
         {
-            var two = width >= TwoColumnsFrom;
-            columns.ColumnDefinitions = new ColumnDefinitions(two ? "*,28,*" : "*");
-            columns.RowDefinitions = new RowDefinitions(two ? "Auto" : "Auto,24,Auto");
-            columns.MaxWidth = two ? 1180 : 760;
-            columns.Children.Clear();
-            columns.Children.Add(two ? Ui.Cell(share, 0, 0) : Ui.Cell(share, 2, 0));
-            columns.Children.Add(two ? Ui.Cell(control, 0, 2) : Ui.Cell(control, 0, 0));
-        }
-
+            if (open)
+            {
+                Dispatcher.UIThread.Post(() => _share.OptionsArea.BringIntoView(), DispatcherPriority.Background);
+            }
+        };
+        _control = BuildControlTile();
         Arrange(double.MaxValue);
-        SizeChanged += (_, e) => Arrange(e.NewSize.Width - 72);
+        SizeChanged += (_, e) => Arrange(e.NewSize.Width - 64);
 
-        var page = new StackPanel { Margin = new Thickness(36, 28, 36, 28), Spacing = 6 };
-        page.Children.Add(new TextBlock { Text = "ThixDesk" }.Themed("MatText.PageTitle"));
-        page.Children.Add(new TextBlock
-        {
-            Text = "Einen anderen PC über seine ID und sein Kennwort sehen und steuern – oder den eigenen PC freigeben. Verbunden wird über deinen Server.",
-            TextWrapping = TextWrapping.Wrap,
-            MaxWidth = 900,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 0, 0, 18),
-        }.Themed("MatText.Muted"));
+        _share.OptionsArea.Margin = new Thickness(0, 12, 0, 0);
+        var page = new StackPanel();
+        page.Children.Add(new TextBlock { Text = "ThixDesk", Margin = new Thickness(0, 0, 0, 14) }.Themed("MatText.PageTitle"));
+        page.Children.Add(_tiles);
+        page.Children.Add(_share.OptionsArea);
+        page.Children.Add(_message);
+        page.Children.Add(_invite);
         page.Children.Add(_rememberBar);
-        page.Children.Add(columns);
-        Content = new ScrollViewer { Content = page, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        page.Children.Add(new Border { Margin = new Thickness(0, 20, 0, 0), Child = _computers });
+        // as wide as the window allows, up to 1240 px, at the left
+        var column = new Grid { Margin = new Thickness(32, 22, 32, 28), ColumnDefinitions = { new ColumnDefinition(GridLength.Star) { MaxWidth = 1240 } } };
+        column.Children.Add(page);
+        _scroll.Content = column;
+        Content = _scroll;
 
         _timer.Tick += (_, _) =>
         {
@@ -179,14 +167,20 @@ public sealed class StartPage : UserControl
         }, Refresh);
     }
 
-    /// <summary>The left column: "Diesen PC freigeben" and "Unbeaufsichtigter Zugriff".</summary>
+    /// <summary>The left tile: "Diesen PC freigeben" with its options and "Unbeaufsichtigter Zugriff".</summary>
     public SharePanel Share => _share;
 
-    /// <summary>"Steuern | Nur ansehen" of the right side (tests).</summary>
+    /// <summary>"Steuern | Nur ansehen" of the right tile (tests).</summary>
     public ModeChoice Mode => _mode;
 
-    /// <summary>The heading of the right card (tests).</summary>
+    /// <summary>The head of the right tile (tests).</summary>
     public Border ControlHead => _controlHead;
+
+    /// <summary>The right tile (tests).</summary>
+    public Control ControlTile => _control;
+
+    /// <summary>Whether the two tiles stand side by side now (tests).</summary>
+    public bool TilesSideBySide => _tiles.ColumnDefinitions.Count > 1;
 
     public ComboBox ServerChoice => _server;
 
@@ -198,7 +192,10 @@ public sealed class StartPage : UserControl
 
     public Button RememberButton => _remember;
 
-    /// <summary>"Meine Computer" (the devices and the remembered computers).</summary>
+    /// <summary>The sign-in of the chosen server in the head of the right tile (shown while it is not signed in).</summary>
+    public Button SignInButton => _serverSignIn;
+
+    /// <summary>"Meine Computer" (the devices, the remembered computers and, on top, the waiting ones).</summary>
     public MyComputersPanel Computers => _computers;
 
     /// <summary>The bar "Diesen Computer merken?" (tests); visible while the question is open.</summary>
@@ -214,6 +211,7 @@ public sealed class StartPage : UserControl
 
     public string RememberText => _rememberText.Text ?? "";
 
+    /// <summary>The waiting sessions of the chosen server: the group "Wartet jetzt" of "Meine Computer".</summary>
     public ListBox Sessions => _sessions;
 
     public InfoBar Message => _message;
@@ -227,37 +225,73 @@ public sealed class StartPage : UserControl
 
     public void ShowMessage(string text, InfoSeverity severity) => _message.Show(text, severity);
 
-    // ---- the columns ----
+    // ---- the tiles ----
 
-    private Control BuildControlColumn()
+    private void Arrange(double width)
     {
-        var serverRow = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = false };
-        serverRow.Children.Add(Ui.Docked(_server, Dock.Left));
-        serverRow.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(12, 0, 0, 0), Children = { _serverState, _serverSignIn } }, Dock.Left));
+        var two = width >= TwoColumnsFrom;
+        if (_tiles.Children.Count > 0 && TilesSideBySide == two)
+        {
+            return;
+        }
 
-        var idRow = new DockPanel { LastChildFill = false };
-        idRow.Children.Add(Ui.Docked(_idField, Dock.Left));
-        idRow.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(12, 25, 0, 0), VerticalAlignment = VerticalAlignment.Top, Children = { _connect, _remember } }, Dock.Left));
-        var modeRow = new StackPanel { Margin = new Thickness(0, 12, 0, 0), Children = { Ui.Colored("Wie verbinden?", "Mat.TextMuted", 12), new Border { Margin = new Thickness(0, 4, 0, 0), Child = _mode } } };
+        _tiles.ColumnDefinitions = new ColumnDefinitions(two ? "*,16,*" : "*");
+        _tiles.RowDefinitions = new RowDefinitions(two ? "Auto" : "Auto,12,Auto");
+        _tiles.Children.Clear();
+        _tiles.Children.Add(two ? Ui.Cell(_share, 0, 0) : Ui.Cell(_share, 2, 0));
+        _tiles.Children.Add(two ? Ui.Cell(_control, 0, 2) : Ui.Cell(_control, 0, 0));
+    }
 
-        var sessionsHead = new DockPanel { Margin = new Thickness(0, 22, 0, 6) };
-        sessionsHead.Children.Add(Ui.Docked(_refresh, Dock.Right));
-        sessionsHead.Children.Add(new TextBlock { Text = "Wartende Sitzungen", FontWeight = FontWeight.SemiBold, FontSize = MatTokens.Type.FsLg, VerticalAlignment = VerticalAlignment.Center });
+    private Control BuildControlTile()
+    {
+        _serverSignIn.MinHeight = 28;
+        _serverSignIn.Height = 28;
+        var server = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Children = { _noServer, _server, _serverState, _serverSignIn } };
 
-        var list = new Panel { MinHeight = 60, Children = { _sessions, _sessionsHint } };
-        var card = DirectionCard.Build(Direction.Outgoing, "Gib die ID des anderen PCs ein – oder wähle einen der wartenden. Du entscheidest vorher, ob du nur zusehen oder auch steuern willst.",
-            [
-                serverRow,
-                idRow,
-                modeRow,
-                new Border { Margin = new Thickness(0, 6, 0, 0), Child = _message },
-                new Border { Margin = new Thickness(0, 18, 0, 0), Child = _computers },
-                sessionsHead,
-                _sessionsMessage,
-                list,
-                new StackPanel { Margin = new Thickness(0, 14, 0, 0), Spacing = 12, Children = { new ActionBar { Children = { _quickDesk } }, _invite } },
-            ], out _controlHead);
-        return card;
+        var idRow = new DockPanel { Children = { Ui.Docked(new Border { Margin = new Thickness(8, 0, 0, 0), Child = _connect, VerticalAlignment = VerticalAlignment.Top }, Dock.Right), _idField } };
+        _connect.MinHeight = 36;
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { _remember, _quickDesk } };
+        var modeRow = new SplitRow(_mode, actions) { Gap = 10 };
+
+        var tile = DirectionCard.Build(Direction.Outgoing, [idRow, modeRow], out _controlHead, right: server);
+        tile.VerticalAlignment = VerticalAlignment.Stretch;
+        return tile;
+    }
+
+    // "Wartet jetzt": compact rows like those of the list, the keyboard (Enter) and a double click connect.
+    private void BuildWaitingList()
+    {
+        _sessions.Themed("MatList");
+        _sessions.ItemContainerTheme = Ui.Theme("MatCardRow");
+        _sessions.Styles.Add(new Style(selector => selector.OfType<ListBoxItem>())
+        {
+            Setters =
+            {
+                new Setter(Layoutable.MarginProperty, new Thickness(0)),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(10, 3, 8, 3)),
+                new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(0)),
+                new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(0, 0, 0, 1)),
+                new Setter(Layoutable.MinHeightProperty, 42d),
+            },
+        });
+        _sessions.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<DeskSessionEntry>((item, _) => item is null ? new Panel() : Row(item), supportsRecycling: false);
+        AutomationProperties.SetName(_sessions, "Wartet jetzt");
+        _sessions.DoubleTapped += async (_, _) =>
+        {
+            if (_sessions.SelectedItem is DeskSessionEntry entry)
+            {
+                await ConnectAsync(entry.DeskId, entry.Name);
+            }
+        };
+        _sessions.KeyDown += async (_, e) =>
+        {
+            if (e.Key == Key.Enter && _sessions.SelectedItem is DeskSessionEntry entry)
+            {
+                e.Handled = true;
+                await ConnectAsync(entry.DeskId, entry.Name);
+            }
+        };
+        _computers.AttachWaiting(_sessions, _sessionsMessage);
     }
 
     // ---- state ----
@@ -288,15 +322,10 @@ public sealed class StartPage : UserControl
                 RememberAnswer(accept: true);
             }
         };
-        _rememberBar.Child = new StackPanel
-        {
-            Spacing = 8,
-            Children =
-            {
-                _rememberText,
-                new WrapPanel { Children = { new Border { Margin = new Thickness(0, 0, 10, 4), Child = _rememberName }, new Border { Margin = new Thickness(0, 0, 8, 4), Child = _rememberYes }, new Border { Margin = new Thickness(0, 0, 8, 4), Child = _rememberLater }, new Border { Margin = new Thickness(0, 0, 0, 4), Child = _rememberNever } } },
-            },
-        };
+        var icon = new MatIcon { Icon = "star", Size = 16, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }.Use(MatIcon.ForegroundProperty, "Mat.AccentText");
+        var question = new DockPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Docked(icon, Dock.Left), _rememberText } };
+        var answers = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _rememberName, _rememberYes, _rememberLater, _rememberNever } };
+        _rememberBar.Child = new SplitRow(question, answers) { Gap = 14 };
         ShowRememberBar();
     }
 
@@ -308,7 +337,8 @@ public sealed class StartPage : UserControl
             return;
         }
 
-        _rememberText.Text = $"Diesen Computer merken? {DeskApi.FormatId(question.DeskId)} über „{question.ServerName}“ – dann steht er in „Meine Computer“, auch auf deinen anderen Computern.";
+        _rememberText.Text = $"Diesen Computer merken? {DeskApi.FormatId(question.DeskId)} über „{question.ServerName}“";
+        ToolTip.SetTip(_rememberBar, "Dann steht er in „Meine Computer“, auch auf deinen anderen Computern.");
         _rememberName.Text = question.SuggestedName;
         _rememberBar.IsVisible = true;
     }
@@ -358,6 +388,7 @@ public sealed class StartPage : UserControl
         _server.SelectedItem = accounts.FirstOrDefault(account => account.Id == chosen) ?? accounts.FirstOrDefault();
         var any = accounts.Count > 0;
         _server.IsVisible = any;
+        _noServer.IsVisible = !any;
         _idField.IsEnabled = _connect.IsEnabled = _remember.IsEnabled = any;
         _quickDesk.IsEnabled = false;
         ShowServerState();
@@ -365,13 +396,23 @@ public sealed class StartPage : UserControl
         _ = ShowModeAvailabilityAsync();
         if (!any)
         {
+            // "Meine Computer" says where to set one up (one line with "Server einrichten")
             _mode.SetViewAvailable(false, "Erst einen Server einrichten.");
-            _message.Show("ThixDesk braucht einen Server (Matgate oder MatDesk), über den es verbindet. Trag ihn unter Einstellungen › Server ein.", InfoSeverity.Info);
             _sessions.ItemsSource = null;
-            _sessionsHint.Text = "";
+            _computers.SetWaiting(0);
+            ToolTip.SetTip(_quickDesk, "Erst einen Server einrichten.");
         }
 
         _ = LoadSessionsAsync();
+    }
+
+    // The sign-in of the chosen server as a small round mark in its tone (the words are its name and its tip).
+    private void ShowSignedIn(string word, string icon, Tone tone)
+    {
+        _serverStateIcon.Icon = icon;
+        _serverStateIcon.Use(MatIcon.ForegroundProperty, Tones.Text(tone));
+        _serverState.Use(Border.BackgroundProperty, Tones.Background(tone));
+        AutomationProperties.SetName(_serverState, word);
     }
 
     private void ShowServerState()
@@ -385,20 +426,20 @@ public sealed class StartPage : UserControl
 
         if (account.IsSignedIn)
         {
-            _serverState.Show("Angemeldet", "check", Tone.Success);
+            ShowSignedIn("Angemeldet", "check", Tone.Success);
             ToolTip.SetTip(_serverState, account.DisplayName.Length > 0 ? $"Angemeldet als {account.DisplayName}" : $"Angemeldet als {account.UserName}");
             _serverSignIn.IsVisible = false;
         }
         else
         {
-            _serverState.Show("Nicht angemeldet", "help-circle", Tone.Warning);
-            ToolTip.SetTip(_serverState, null);
+            ShowSignedIn("Nicht angemeldet", "alert", Tone.Warning);
+            ToolTip.SetTip(_serverState, $"Dieser Computer ist bei „{account.Name}“ nicht angemeldet.");
             _serverSignIn.IsVisible = !AccessPolicy.AreServersDisabled;
         }
 
         _quickDesk.IsEnabled = account.IsSignedIn && account.QuickDeskMode != DeskApi.QuickOff;
         ToolTip.SetTip(_quickDesk, account.IsSignedIn
-            ? account.QuickDeskMode == DeskApi.QuickOff ? "Dieser Server erlaubt keine QuickDesk-Programme." : null
+            ? account.QuickDeskMode == DeskApi.QuickOff ? "Dieser Server erlaubt keine QuickDesk-Programme." : "QuickDesk erstellen: ein Programm ohne Installation für den, dem du helfen willst – sein PC erscheint dann unter „Wartet jetzt“."
             : "Zuerst beim Server anmelden.");
     }
 
@@ -415,9 +456,9 @@ public sealed class StartPage : UserControl
 
         if (!account.IsSignedIn)
         {
+            // "Meine Computer" says to sign in (in one line)
             _sessions.ItemsSource = null;
-            _sessionsHint.Text = $"Melde dich bei „{account.Name}“ an, dann siehst du hier die PCs, die auf dich warten.";
-            _sessionsHint.IsVisible = true;
+            _computers.SetWaiting(0);
             return;
         }
 
@@ -433,11 +474,8 @@ public sealed class StartPage : UserControl
             var selected = (_sessions.SelectedItem as DeskSessionEntry)?.DeskId;
             // devices are in "Meine Computer"; the waiting sessions are the QuickDesk hosts
             IReadOnlyList<DeskSessionEntry> waiting = [.. entries.Where(entry => entry.Kind != "device")];
+            _computers.SetWaiting(waiting.Count);
             Ui.ShowItems(_sessions, waiting, waiting.FirstOrDefault(entry => entry.DeskId == selected));
-            _sessionsHint.Text = waiting.Count == 0
-                ? "Im Moment wartet kein PC auf dich. Erstelle ein QuickDesk-Programm und schick es dem, den du unterstützen willst – oder gib oben eine ID ein."
-                : "";
-            _sessionsHint.IsVisible = waiting.Count == 0;
         }
         catch (OperationCanceledException)
         {
@@ -447,7 +485,7 @@ public sealed class StartPage : UserControl
             if (!loading.IsCancellationRequested)
             {
                 _sessions.ItemsSource = null;
-                _sessionsHint.IsVisible = false;
+                _computers.SetWaiting(0);
                 _sessionsMessage.Show(exception.Message, InfoSeverity.Warning);
                 ShowServerState();
             }
@@ -497,7 +535,6 @@ public sealed class StartPage : UserControl
     }
 
     // ---- remembering ----
-
 
     /// <summary>Keeps the Desk-ID in the box as a favourite; the name is asked (the one the server knows is the suggestion).</summary>
     private async Task RememberAsync()
@@ -608,6 +645,7 @@ public sealed class StartPage : UserControl
         SessionHub.Open(new DeskTarget(account.Id, account.Name, deskId, name ?? "") { Mode = mode, HostKind = hostKind });
     }
 
+    // A waiting host in one line: the name, what the server says of it (ID, system, invitation, QuickDesk, since when), busy, Verbinden / Ansehen.
     private Control Row(DeskSessionEntry entry)
     {
         var details = new List<string> { DeskApi.FormatId(entry.DeskId), entry.Os == "macos" ? "macOS" : entry.Os == "windows" ? "Windows" : entry.Os };
@@ -621,20 +659,15 @@ public sealed class StartPage : UserControl
         {
             details.Add("nur steuern");
         }
-        var text = new StackPanel
-        {
-            Margin = new Thickness(14, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Spacing = 2,
-            Children =
-            {
-                new TextBlock { Text = entry.Name.Length > 0 ? entry.Name : DeskApi.FormatId(entry.DeskId), FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
-                new TextBlock { Text = string.Join(" · ", details), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 }.Themed("MatText.Muted"),
-                new TextBlock { Text = $"wartet seit {Formats.When(entry.Since)}", TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 }.Themed("MatText.Faint"),
-            },
-        };
+
+        details.Add($"wartet seit {Formats.When(entry.Since)}");
+        var name = new TextBlock { Text = entry.Name.Length > 0 ? entry.Name : DeskApi.FormatId(entry.DeskId), FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 280, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 12, 0) };
+        var line = new TextBlock { Text = string.Join(" · ", details), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted");
+        line.TextWrapping = TextWrapping.NoWrap;
+        ToolTip.SetTip(line, string.Join("\n", details));
+
         var viewing = _mode.Mode == DeskModes.View;
-        var connect = Ui.Button(viewing ? "eye" : "play", viewing ? "Ansehen" : "Verbinden", entry.Busy ? null : "MatButton.Primary");
+        var connect = Menus.Small(viewing ? "eye" : "play", viewing ? "Ansehen" : "Verbinden", entry.Busy ? null : "MatButton.Primary");
         connect.IsEnabled = !entry.Busy;
         AutomationProperties.SetName(connect, viewing ? $"{entry.Name} ansehen" : $"Mit {entry.Name} verbinden");
         if (viewing && !entry.ViewMode)
@@ -642,17 +675,21 @@ public sealed class StartPage : UserControl
             // an older program on the other side cannot hold "Nur ansehen": the click says so in words
             ToolTip.SetTip(connect, DeskModeWords.HostCannotView);
         }
+
         connect.Click += async (_, _) => await ConnectAsync(entry.DeskId, entry.Name);
-        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        // the right margin is the room of the "…" of the computers below: the buttons stand in one column
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 40, 0) };
         if (entry.Busy)
         {
             right.Children.Add(new StatePill(entry.ActiveMode == DeskModes.View ? "Wird angesehen" : entry.ActiveMode == DeskModes.Control ? "Wird gesteuert" : "Besetzt", "users", Tone.Warning));
         }
 
         right.Children.Add(connect);
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), MinHeight = 56 };
-        row.Children.Add(Ui.IconTile("monitor", 38, 19));
-        row.Children.Add(Ui.Cell(text, 0, 1));
+        var icon = Ui.IconTile("monitor", 28, 15);
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+        row.Children.Add(icon);
+        row.Children.Add(Ui.Cell(new DockPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Docked(name, Dock.Left), line } }, 0, 1));
         row.Children.Add(Ui.Cell(right, 0, 2));
         return row;
     }
@@ -700,7 +737,6 @@ public sealed class StartPage : UserControl
         }
     }
 
-
     /// <summary>The systems an invitation offers the program for, in the order of the card, each with its name.</summary>
     internal static IReadOnlyList<(string Os, string Label)> DownloadSystems(InviteResponse invite)
     {
@@ -728,50 +764,58 @@ public sealed class StartPage : UserControl
     /// <summary>The file of the last download (tests, and "im Ordner zeigen").</summary>
     internal string? DownloadedFile { get; private set; }
 
-    /// <summary>The invitation: its code, the link of the program for each system with "Kopieren", and what happens next.</summary>
+    /// <summary>The invitation under the tiles: its code, the link of the program for each system with "Herunterladen" and "Kopieren", and what happens next; "Schließen" puts it away.</summary>
     private Control InviteCardOf(DeskServerAccount account, InviteResponse invite, string note)
     {
-        var code = new SelectableTextBlock { Text = invite.Code, FontSize = 28, FontWeight = FontWeight.SemiBold, LetterSpacing = 4, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") }
+        var code = new SelectableTextBlock { Text = invite.Code, FontSize = 24, FontWeight = FontWeight.SemiBold, LetterSpacing = 4, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") }
             .Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
         AutomationProperties.SetName(code, "Code der Einladung");
-        var links = new StackPanel { Spacing = 8, Margin = new Thickness(0, 12, 0, 0) };
+        var links = new StackPanel { Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
         foreach (var (os, label) in DownloadSystems(invite))
         {
             var address = DeskClient.DownloadAddress(account, invite, os);
             var text = new TextBlock { Text = address, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }.Use(TextBlock.ForegroundProperty, "Mat.Text");
             ToolTip.SetTip(text, address);
-            var copy = Ui.Button("copy", "Kopieren");
+            var copy = Menus.Small("copy", "Kopieren");
             AutomationProperties.SetName(copy, $"Link für {label} kopieren");
             copy.Click += async (_, _) => await Ui.CopyTextAsync(this, address);
-            var download = Ui.Button("download", "Herunterladen");
+            var download = Menus.Small("download", "Herunterladen");
             AutomationProperties.SetName(download, $"QuickDesk für {label} herunterladen");
             download.Click += async (_, _) => await DownloadAsync(account, invite, os, label);
             var line = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*,Auto,Auto") };
             line.Children.Add(Ui.Cell(Ui.Colored(label, "Mat.TextMuted", 12.5), 0, 0));
             line.Children.Add(Ui.Cell(text, 0, 1));
             line.Children.Add(Ui.Cell(new Border { Margin = new Thickness(10, 0, 0, 0), Child = download }, 0, 2));
-            line.Children.Add(Ui.Cell(new Border { Margin = new Thickness(8, 0, 0, 0), Child = copy }, 0, 3));
+            line.Children.Add(Ui.Cell(new Border { Margin = new Thickness(6, 0, 0, 0), Child = copy }, 0, 3));
             links.Children.Add(line);
         }
 
-        var head = note.Length > 0 ? $"Einladung für {note}" : "Neue Einladung";
-        var content = new StackPanel
+        var close = Menus.IconButton("x", "Einladung schließen", "Schließen (die Einladung gilt weiter)");
+        close.Click += (_, _) => _invite.Content = null;
+        var head = new DockPanel
         {
-            Spacing = 4,
             Children =
             {
-                Ui.Colored(head, "Mat.TextMuted", 12.5),
-                code,
+                Ui.Docked(close, Dock.Right),
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { Ui.Colored(note.Length > 0 ? $"Einladung für {note}" : "Neue Einladung", "Mat.TextMuted", 12.5), code } },
+            },
+        };
+        var content = new StackPanel
+        {
+            Spacing = 2,
+            Children =
+            {
+                head,
                 links,
                 new TextBlock
                 {
-                    Text = $"Schick den Link dem anderen. Sobald das Programm dort läuft, erscheint der PC oben unter „Wartende Sitzungen“ – ohne ID eintippen. Der Code gilt bis {Formats.When(invite.Expires)}. Das Programm ist ohne Installation und endet mit dem Schließen; der andere wird vor jedem Zugriff gefragt.",
+                    Text = $"Schick den Link dem anderen. Sobald das Programm dort läuft, erscheint der PC unten unter „Wartet jetzt“ – ohne ID eintippen. Der Code gilt bis {Formats.When(invite.Expires)}. Das Programm ist ohne Installation und endet mit dem Schließen; der andere wird vor jedem Zugriff gefragt.",
                     TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 10, 0, 0),
+                    Margin = new Thickness(0, 8, 0, 0),
                 }.Themed("MatText.Muted"),
             },
         };
-        return new Border { Child = content, Padding = new Thickness(18), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1) }
-            .Use(Border.BackgroundProperty, "Mat.Bg").Use(Border.BorderBrushProperty, "Mat.Border");
+        return new Border { Child = content, Padding = new Thickness(16, 10, 16, 14), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Margin = new Thickness(0, 12, 0, 0) }
+            .Use(Border.BackgroundProperty, "Mat.Bg").Use(Border.BorderBrushProperty, Tones.Strong(Tone.Accent));
     }
 }

@@ -25,6 +25,18 @@ public sealed partial class UiTests
 
     private static Color ColorOf(Border border) => ((ISolidColorBrush)border.Background!).Color;
 
+    /// <summary>A main window of the given width - also narrower than the window allows a person to make it (the page is checked down to 700 px).</summary>
+    private static MainWindow OpenAt(double width, double height)
+    {
+        var window = Open(Math.Max(width, 820), height);
+        window.MinWidth = 0;
+        window.Width = width;
+        Settle(window);
+        return window;
+    }
+
+    private static Rect BoundsIn(Control control, Window window) => new(control.TranslatePoint(default, window)!.Value, control.Bounds.Size);
+
     [AvaloniaFact]
     public void Both_directions_are_always_on_the_start_page_side_by_side_each_in_a_card_of_its_own()
     {
@@ -43,12 +55,12 @@ public sealed partial class UiTests
             Assert.True(page.Share.ShareSwitch.IsEffectivelyVisible);
             Assert.True(page.IdBox.IsEffectivelyVisible && page.ConnectButton.IsEffectivelyVisible);
 
-            // Each direction has its own heading, its own tint and a strip that draws the way.
+            // Each direction has its own heading, its own tint and the arrow of the way (its name says it).
             var incoming = page.Share.Head;
             var outgoing = page.ControlHead;
-            Assert.Equal("Zugriff auf diesen PC erlauben", Avalonia.Automation.AutomationProperties.GetName(incoming));
+            Assert.Equal("Zugriff auf diesen PC", Avalonia.Automation.AutomationProperties.GetName(incoming));
             Assert.Equal("Anderen PC fernsteuern", Avalonia.Automation.AutomationProperties.GetName(outgoing));
-            Assert.Contains(incoming.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Zugriff auf diesen PC erlauben");
+            Assert.Contains(incoming.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Zugriff auf diesen PC");
             Assert.Contains(outgoing.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Anderen PC fernsteuern");
             Assert.Contains(incoming.GetVisualDescendants(), control => Avalonia.Automation.AutomationProperties.GetName(control) == "Anderer PC nach Dieser PC");
             Assert.Contains(outgoing.GetVisualDescendants(), control => Avalonia.Automation.AutomationProperties.GetName(control) == "Dieser PC nach Anderer PC");
@@ -75,6 +87,124 @@ public sealed partial class UiTests
         Assert.Equal(top.X, below.X, 1);
         Assert.True(below.Y > top.Y);
         narrow.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_start_page_is_compact_in_every_width_flat_tiles_on_top_and_my_computers_over_the_whole_width()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        ShareThisPc.UseSampleState(new ShareState(SharePhase.Online, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "482195307", "x7k2pq", null, null) { IdIsFixed = true, IdKeptDays = 90 });
+        try
+        {
+            foreach (var theme in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark })
+            {
+                Application.Current!.RequestedThemeVariant = theme;
+                foreach (var width in new[] { 1400, 900, 700 })
+                {
+                    var window = OpenAt(width, 1000);
+                    var page = window.StartPage;
+                    WaitFor(() => page.Sessions.ItemCount == 2 && page.Computers.Computers.Count == 4, window);
+                    Settle(window);
+                    Save(window, $"start-compact-{width}-{theme}");
+
+                    // Side by side only where the page has room (from 720 px); flat either way: no tile is much higher than its three rows.
+                    var share = BoundsIn(page.Share, window);
+                    var control = BoundsIn(page.ControlTile, window);
+                    Assert.Equal(width >= 1400, page.TilesSideBySide);
+                    if (page.TilesSideBySide)
+                    {
+                        Assert.Equal(share.Y, control.Y, 1);
+                        Assert.Equal(share.Height, control.Height, 1);
+                    }
+                    else
+                    {
+                        Assert.True(share.Y >= control.Bottom, "stacked: the outgoing tile first");
+                    }
+
+                    Assert.True(share.Height <= (width >= 900 ? 150 : 230), $"the incoming tile is {share.Height} px high at {width}");
+                    Assert.True(control.Height <= (width >= 900 ? 150 : 230), $"the outgoing tile is {control.Height} px high at {width}");
+
+                    // Everything of the tiles is there and inside them: ID, password, the tools, "Optionen"; the ID field, "Verbinden", the mode, "Merken", "QuickDesk".
+                    foreach (var (part, tile) in new (Control, Rect)[]
+                    {
+                        (page.Share.IdText, share), (page.Share.PasswordText, share), (page.Share.CopyButton, share), (page.Share.NewPasswordButton, share), (page.Share.OptionsButton, share), (page.Share.ShareSwitch, share),
+                        (page.IdBox, control), (page.ConnectButton, control), (page.Mode, control), (page.RememberButton, control), (page.QuickDeskButton, control), (page.ServerChoice, control),
+                    })
+                    {
+                        Assert.True(part.IsEffectivelyVisible, $"{part.GetType().Name} is visible at {width}");
+                        var bounds = BoundsIn(part, window);
+                        Assert.True(tile.Contains(bounds.TopLeft) && bounds.Right <= tile.Right + 1 && bounds.Bottom <= tile.Bottom + 1, $"{AutomationName(part)} lies inside its tile at {width}: {bounds} in {tile}");
+                    }
+
+                    // "Meine Computer" below both, over their whole width, one line per computer; "Wartet jetzt" on top of it.
+                    var list = BoundsIn(page.Computers, window);
+                    Assert.True(list.Y > Math.Max(share.Bottom, control.Bottom));
+                    Assert.Equal(Math.Min(share.X, control.X), list.X, 1);
+                    Assert.Equal(Math.Max(share.Right, control.Right), list.Right, 1);
+                    Assert.True(page.Computers.WaitingGroup.IsEffectivelyVisible);
+                    Assert.True(BoundsIn(page.Sessions, window).Y < BoundsIn(page.Computers.SectionsPanel, window).Y);
+                    var row = page.Computers.RowOf("318274650")!;
+                    Assert.True(row.Bounds.Height <= 46, $"a row without a note is {row.Bounds.Height} px high");
+                    window.Close();
+                }
+            }
+        }
+        finally
+        {
+            Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+            ShareThisPc.UseSampleState(null);
+        }
+    }
+
+    private static string AutomationName(Control control) => Avalonia.Automation.AutomationProperties.GetName(control) is { Length: > 0 } name ? name : control.GetType().Name;
+
+    [AvaloniaFact]
+    public void Optionen_opens_the_rest_of_the_incoming_side_under_both_tiles_and_closes_again()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        ShareThisPc.UseSampleState(new ShareState(SharePhase.Online, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "482195307", "x7k2pq", null, null) { IdIsFixed = true, IdKeptDays = 90 });
+        try
+        {
+            var window = Open(1400, 1000);
+            var page = window.StartPage;
+            var panel = page.Share;
+            Assert.False(panel.OptionsArea.IsVisible);
+            Assert.False(panel.ServerChoice.IsEffectivelyVisible);
+            Assert.False(panel.UnattendedSwitch.IsEffectivelyVisible);
+
+            // The ID says what it is in its tip (no paragraph), the line under it what is allowed.
+            Assert.Contains("bei jedem Start dieselbe", panel.FixedIdNote);
+            Assert.Empty(panel.ProblemLines);
+            Assert.Contains("Zwischenablage", panel.FactsText);
+            Assert.Contains("Unbeaufsichtigt: aus", panel.FactsText);
+
+            Click(panel.OptionsButton);
+            Settle(window);
+            Assert.True(panel.OptionsArea.IsEffectivelyVisible);
+            var options = BoundsIn(panel.OptionsArea, window);
+            Assert.True(options.Y >= BoundsIn(page.ControlTile, window).Bottom && options.Y >= BoundsIn(panel, window).Bottom, "under both tiles");
+            Assert.Equal(BoundsIn(page.Computers, window).Width, options.Width, 1);
+            Assert.True(BoundsIn(page.Computers, window).Y > options.Bottom);
+
+            // Everything of the incoming side is there: the server, the three switches, the hint about handing on ID and password, the unattended access.
+            Assert.True(panel.ServerChoice.IsEffectivelyVisible);
+            Assert.True(panel.AllowSwitches.Clipboard.IsEffectivelyVisible && panel.AllowSwitches.Files.IsEffectivelyVisible && panel.AllowSwitches.Audio.IsEffectivelyVisible);
+            Assert.True(panel.UnattendedSwitch.IsEffectivelyVisible);
+            Assert.Contains("nur weiter, wenn du den anderen kennst", panel.HintText);
+            Save(window, "start-options");
+
+            var close = panel.OptionsArea.GetVisualDescendants().OfType<Button>().Single(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Optionen schließen");
+            Click(close);
+            Settle(window);
+            Assert.False(panel.OptionsArea.IsVisible);
+            window.Close();
+        }
+        finally
+        {
+            ShareThisPc.UseSampleState(null);
+        }
     }
 
     [AvaloniaFact]
@@ -440,7 +570,8 @@ public sealed partial class UiTests
         ShareThisPc.UseSampleState(new ShareState(SharePhase.Agent, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "482195307", "", null, null) { IdIsFixed = true, IdKeptDays = 90 });
         WaitFor(() => panel.PasswordText.Text == "kein Kennwort", window);
         Assert.Equal("482 195 307", panel.IdText.Text);
-        Assert.Contains("Erreichbar über den unbeaufsichtigten Zugriff", panel.ShareState.Text);
+        Assert.Equal("Über den Agent erreichbar", panel.ShareState.Text);
+        Assert.Equal("Erreichbar über den unbeaufsichtigten Zugriff", ToolTip.GetTip(panel.ShareState));
         Assert.Contains("hält diese ID", panel.HintText);
         Assert.Contains("keinen zweiten Host", panel.HintText);
         Assert.Contains("unbeaufsichtigten Zugriff", panel.FixedIdNote);
@@ -449,6 +580,7 @@ public sealed partial class UiTests
         Assert.True(panel.CopyIdButton.IsEnabled);
         Assert.Equal("482 195 307", panel.UnattendedIdText());
         Assert.StartsWith("Eingerichtet", panel.UnattendedState.Text);
+        Assert.Contains("Unbeaufsichtigt: an", panel.FactsText);
         Save(window, "share-agent");
         SettingsService.UpdateShare(settings => settings with { Unattended = null });
 
@@ -462,6 +594,9 @@ public sealed partial class UiTests
         Assert.DoesNotContain("bei jedem Start dieselbe", panel.FixedIdNote);
         Assert.DoesNotContain("weiter versucht", panel.HintText);
         Assert.Contains("Bereit", panel.ShareState.Text);
+        // a problem: not only in the tip of the ID - a short line in the tile says it
+        Assert.Contains(ShareThisPc.FixedIdBusyText, panel.ProblemLines);
+        Save(window, "share-fixed-id-busy");
 
         ShareThisPc.UseSampleState(null);
         window.Close();

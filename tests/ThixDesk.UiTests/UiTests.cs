@@ -97,9 +97,19 @@ public sealed partial class UiTests
         var window = Open();
         var page = window.StartPage;
 
+        // One line in the list says it, with the way to set one up; the tiles stay flat and do nothing.
         Assert.False(page.ConnectButton.IsEnabled);
-        Assert.Contains("Einstellungen › Server", page.Message.Text);
+        Assert.False(page.Share.ShareSwitch.IsEnabled);
+        Assert.Contains("Noch kein Server eingerichtet", page.Computers.HintText);
+        Assert.True(page.Computers.SetUpServerButton.IsEffectivelyVisible);
+        Assert.Contains(page.Share.ProblemLines, line => line.Contains("Server", StringComparison.Ordinal));
+        Assert.False(page.Computers.WaitingGroup.IsVisible);
         Save(window, "start-no-server");
+        page.Computers.SetUpServerButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Settle(window);
+        Assert.IsType<ServerForm>(window.CurrentPage);
+        window.ShowStart();
+        Settle(window);
 
         // A server that is not signed in: connecting says to sign in first, the sessions wait for the sign-in.
         SampleData.Create();
@@ -114,6 +124,8 @@ public sealed partial class UiTests
         Assert.Contains("nicht angemeldet", page.Message.Text);
         Assert.Empty(SessionHub.OpenSessions);
         Assert.False(page.QuickDeskButton.IsEnabled);
+        Assert.True(page.SignInButton.IsEffectivelyVisible, "the sign-in stands next to the server in the head of the tile");
+        Assert.False(page.Computers.WaitingGroup.IsVisible, "nobody waits for a server this computer is not signed in to");
         Save(window, "start-not-signed-in");
         window.Close();
     }
