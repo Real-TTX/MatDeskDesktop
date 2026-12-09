@@ -51,8 +51,8 @@ public sealed partial class UiTests
             window.KeyPressQwerty(PhysicalKey.Digit1, CommandModifier);
             Settle(window);
             Assert.IsType<StartPage>(window.CurrentPage);
-            WaitFor(() => window.StartPage.Sessions.ItemCount == 3, window);
-            Assert.Equal(3, window.StartPage.Sessions.ItemCount);
+            WaitFor(() => window.StartPage.Sessions.ItemCount == 2, window);
+            Assert.Equal(2, window.StartPage.Sessions.ItemCount);
             Save(window, $"start-{theme}");
 
             window.KeyPressQwerty(PhysicalKey.Comma, CommandModifier);
@@ -127,7 +127,7 @@ public sealed partial class UiTests
         SettingsService.Update(settings => settings with { OpenSessionIn = OpenSessionIn.Tab });
         var window = Open();
         var page = window.StartPage;
-        WaitFor(() => page.Sessions.ItemCount == 3, window);
+        WaitFor(() => page.Sessions.ItemCount == 2, window);
 
         // Not nine digits: the error stands at the field, nothing opens.
         page.IdBox.Text = "12 34";
@@ -159,45 +159,6 @@ public sealed partial class UiTests
     }
 
     [AvaloniaFact]
-    public void Favorites_are_listed_for_the_chosen_server_and_connect_with_their_name()
-    {
-        using var data = new TestData();
-        SampleData.Create();
-        using var screenServer = FakeDeskScreenServer.Install();
-        SettingsService.Update(settings => settings with { OpenSessionIn = OpenSessionIn.Tab });
-        var window = Open();
-        var page = window.StartPage;
-        WaitFor(() => page.Favorites.ItemCount == 2, window);
-        Save(window, "start-favorites");
-
-        // The one in the Desk-ID box is kept (the dialog is answered through the business layer: Merken asks for the name).
-        DeskFavorites.Save(SampleData.OfficeServerId, "482 915 307", "Frau Müller privat");
-        WaitFor(() => page.Favorites.ItemCount == 3, window);
-        Assert.Contains(page.Favorites.ItemsSource!.Cast<DeskFavorite>(), favorite => favorite.DeskId == "482915307" && favorite.Name == "Frau Müller privat");
-
-        // Enter on a favourite connects to its Desk-ID with its name; a favourite of another server is not listed here.
-        DeskFavorites.Save(SampleData.LabServerId, "111222333", "Nur Labor");
-        Settle(window);
-        Assert.Equal(3, page.Favorites.ItemCount);
-        var first = page.Favorites.ItemsSource!.Cast<DeskFavorite>().First();
-        page.Favorites.SelectedIndex = 0;
-        Settle(window);
-        (page.Favorites.ContainerFromIndex(0) as ListBoxItem)!.Focus();
-        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
-        Settle(window);
-        var view = Assert.Single(SessionHub.OpenSessions);
-        Assert.Equal((first.DeskId, first.Name), (view.Target.DeskId, view.Target.Title));
-        SessionHub.CloseAll();
-
-        // Removing the server removes its favourites; the page now shows the other server's.
-        DeskServers.Delete(SampleData.OfficeServerId);
-        Settle(window);
-        Assert.Equal(["Nur Labor"], page.Favorites.ItemsSource!.Cast<DeskFavorite>().Select(favorite => favorite.Name));
-        Assert.Single(DeskFavorites.All());
-        window.Close();
-    }
-
-    [AvaloniaFact]
     public void The_ThixCloud_tab_signs_in_in_the_browser_and_shows_the_state()
     {
         using var data = new TestData();
@@ -225,7 +186,7 @@ public sealed partial class UiTests
         SampleData.Create();
         var window = Open();
         var page = window.StartPage;
-        WaitFor(() => page.Sessions.ItemCount == 3, window);
+        WaitFor(() => page.Sessions.ItemCount == 2, window);
         Assert.True(page.QuickDeskButton.IsEnabled);
 
         page.QuickDeskButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -254,7 +215,7 @@ public sealed partial class UiTests
         DeskServers.HandlerForTests = () => new SampleData.Server();
         var window = Open();
         var page = window.StartPage;
-        WaitFor(() => page.Sessions.ItemCount == 3, window);
+        WaitFor(() => page.Sessions.ItemCount == 2, window);
         await page.MakeInviteAsync("Frau Müller");
         Settle(window);
 

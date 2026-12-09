@@ -1,3 +1,4 @@
+using Matgate.Agent.Install;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -335,7 +336,7 @@ public sealed partial class UnattendedAccessTests
 
         var error = await Assert.ThrowsAsync<BusinessException>(() => UnattendedAccess.EnableAsync(rig.Account.Id, null));
 
-        Assert.Contains("zehn PCs", error.Message, StringComparison.Ordinal);
+        Assert.Contains("so viele PCs für den unbeaufsichtigten Zugriff, wie der Server erlaubt", error.Message, StringComparison.Ordinal);
         Assert.Empty(rig.Elevation.Runs);
         Assert.Null(UnattendedAccess.Current);
     }
@@ -459,7 +460,7 @@ public sealed partial class UnattendedAccessTests
     public async Task ATokenFileThatACrashLeftBehindIsDeletedAtTheNextStart()
     {
         using var data = new TestData();
-        var path = ElevatedAgent.WriteTokenFile("left-behind-token");
+        var path = ElevatedAgent.WriteSecretFile(Path.Combine(data.Folder, "tmp"), "left-behind-token");
         Assert.True(File.Exists(path));
 
         await UnattendedAccess.ResumeAsync();

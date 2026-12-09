@@ -1,4 +1,5 @@
 using Mat.Remote.Contracts.Desk;
+using Matgate.Agent.Install;
 using ThixDesk.Core.Infrastructure;
 using ThixDesk.Core.Models;
 
@@ -47,7 +48,7 @@ public static class UnattendedAccess
 
         return info.Features.Contains(DeskApi.FeatureUnattended)
             ? (true, "")
-            : (false, $"„{account.Name}“ ({DeskServers.DisplayKind(info.Kind)} {info.Version}) richtet keine PCs für den unbeaufsichtigten Zugriff ein – dafür braucht es Matgate ab 0.70.");
+            : (false, $"„{account.Name}“ ({DeskServers.DisplayKind(info.Kind)} {info.Version}) richtet keine PCs für den unbeaufsichtigten Zugriff ein – dafür braucht es einen Server, der Geräte annimmt (Matgate ab 0.70, MatDesk mit „Unbeaufsichtigter Zugriff“).");
     }
 
     /// <summary>
@@ -65,7 +66,7 @@ public static class UnattendedAccess
             return "Auf diesem PC ist kein Agent zu entfernen.";
         }
 
-        var exit = await ElevatedAgent.RunAsync(ElevatedAgent.InstalledProgramPath, ["uninstall", "--desk"], cancellationToken);
+        var exit = await AgentInstall.RunAsync(ElevatedAgent.InstalledProgramPath, ["uninstall", "--desk"], cancellationToken);
         return exit switch
         {
             0 => "Der Agent ist entfernt.",
@@ -183,14 +184,14 @@ public static class UnattendedAccess
         try
         {
             progress?.Invoke("Den Matgate-Agent laden und prüfen …");
-            using var program = await AgentPackage.EnsureAsync(cancellationToken);
+            using var program = await AgentInstall.EnsureAsync(cancellationToken);
 
             progress?.Invoke("Als Dienst einrichten (die Rückfrage nach Administratorrechten beantworten) …");
-            var tokenFile = ElevatedAgent.WriteTokenFile(device.AgentToken);
+            var tokenFile = ElevatedAgent.WriteSecretFile(AgentInstall.SecretFolder, device.AgentToken);
             int exit;
             try
             {
-                exit = await ElevatedAgent.RunAsync(
+                exit = await AgentInstall.RunAsync(
                     program.Path,
                     ["setup", "--desk", "--matgate-url", account.ServerUrl, "--name", name, "--token-file", tokenFile],
                     cancellationToken,
@@ -198,7 +199,7 @@ public static class UnattendedAccess
             }
             finally
             {
-                ElevatedAgent.DeleteTokenFile(tokenFile);
+                ElevatedAgent.DeleteSecretFile(tokenFile, Log.Warning);
             }
 
             // 3: installed, but the agent does not answer yet - it is installed, so it stays and the status says what is wrong (nothing is half done).
@@ -268,7 +269,7 @@ public static class UnattendedAccess
     /// <summary>ThixDesk starts: a device that is still to be taken away on the server (the agent was removed while the server was away) is taken away now. Quiet; the status says what is left.</summary>
     public static async Task ResumeAsync(CancellationToken cancellationToken = default)
     {
-        ElevatedAgent.DeleteLeftoverTokenFiles();
+        ElevatedAgent.DeleteLeftoverSecretFiles(AgentInstall.SecretFolder, Log.Warning);
         if (Current is { ServerRemovalPending: true })
         {
             try
@@ -290,7 +291,7 @@ public static class UnattendedAccess
             return;
         }
 
-        var exit = await ElevatedAgent.RunAsync(ElevatedAgent.InstalledProgramPath, ["uninstall", "--desk"], cancellationToken);
+        var exit = await AgentInstall.RunAsync(ElevatedAgent.InstalledProgramPath, ["uninstall", "--desk"], cancellationToken);
         if (exit == 4)
         {
             // Somebody set up an agent by hand after ThixDesk's (or instead of it): not ours - the agent says so and stays.

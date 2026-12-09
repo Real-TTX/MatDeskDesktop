@@ -49,7 +49,7 @@ public static class DeskFavorites
             return;
         }
 
-        SettingsService.UpdateServers(settings => SyncLedger.WithTombstone(settings, SyncCollections.Favorites, id) with
+        SettingsService.UpdateServers(settings => DeskComputers.WithoutComputer(SyncLedger.WithTombstone(settings, SyncCollections.Favorites, id), id) with
         {
             Favorites = [.. settings.Favorites.Where(item => item.Id != id)],
         });

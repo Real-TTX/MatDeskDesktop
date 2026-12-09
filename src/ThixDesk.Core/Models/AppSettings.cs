@@ -74,6 +74,24 @@ public sealed record AppSettings
     /// <summary>The computers kept as favourites (a Desk-ID on one of the servers).</summary>
     public IReadOnlyList<DeskFavorite> Favorites { get; init; } = [];
 
+    /// <summary>What the favourites carry beyond a name (group, note, mode, last connected); the key is the favourite's GUID. Only <see cref="Business.DeskComputers"/> and the sync write it.</summary>
+    public IReadOnlyList<DeskComputer> Computers { get; init; } = [];
+
+    /// <summary>The groups of "Meine Computer".</summary>
+    public IReadOnlyList<DeskGroup> Groups { get; init; } = [];
+
+    /// <summary>The groups that are folded on this computer (not synced).</summary>
+    public IReadOnlyList<Guid> CollapsedGroups { get; init; } = [];
+
+    /// <summary>"Meine Computer": "name" or "recent" (last connected first).</summary>
+    public string ComputersSort { get; init; } = "name";
+
+    /// <summary>"Meine Computer": the ones that are online come first.</summary>
+    public bool ComputersOnlineFirst { get; init; }
+
+    /// <summary>After a session with a computer that is not remembered, a bar asks "Diesen Computer merken?" (Einstellungen › Sitzungen: "Nie fragen" switches it off).</summary>
+    public bool AskToRemember { get; init; } = true;
+
     // ---- Share this computer ----
 
     /// <summary>"Diesen PC freigeben" is on: ThixDesk shows ID and password and lets somebody in after the question - as long as it runs.</summary>

@@ -165,7 +165,7 @@ public static class DeskServers
             // the favourites on this server go with it
             foreach (var favorite in settings.Favorites.Where(item => item.ServerId == id))
             {
-                removed = SyncLedger.WithTombstone(removed, SyncCollections.Favorites, favorite.Id);
+                removed = DeskComputers.WithoutComputer(SyncLedger.WithTombstone(removed, SyncCollections.Favorites, favorite.Id), favorite.Id);
             }
 
             return removed with

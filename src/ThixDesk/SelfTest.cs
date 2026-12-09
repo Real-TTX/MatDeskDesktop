@@ -149,7 +149,7 @@ internal static class SelfTest
             SettingsStore.Reset();
             Ensure(UnattendedAccess.Current is { DeskId: "246813579", Assigned: "user" }, "the state did not survive a save");
             SettingsService.UpdateShare(settings => settings with { Unattended = null });
-            Ensure(Core.Infrastructure.AgentPackage.IsNewEnough("0.18.0.57") && !Core.Infrastructure.AgentPackage.IsNewEnough("0.17.0.1"), "the agent version check");
+            Ensure(Matgate.Agent.Install.AgentPackage.IsNewEnough("0.18.0.57") && !Matgate.Agent.Install.AgentPackage.IsNewEnough("0.17.0.1"), "the agent version check");
             return Task.FromResult("");
         });
 

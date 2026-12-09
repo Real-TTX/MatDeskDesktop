@@ -1,3 +1,4 @@
+using Matgate.Agent.Install;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;

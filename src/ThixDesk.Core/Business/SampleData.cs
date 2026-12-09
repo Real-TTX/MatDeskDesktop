@@ -15,6 +15,8 @@ public static class SampleData
     public static readonly Guid OfficeServerId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000031");
     public static readonly Guid LabServerId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000032");
     public static readonly Guid OfficeDeviceId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000033");
+    public static readonly Guid CustomersGroupId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000051");
+    public static readonly Guid OfficeGroupId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000052");
 
     public const string OfficeUrl = "https://matgate.example.com";
     public const string LabUrl = "https://desk.example.org";
@@ -47,6 +49,18 @@ public static class SampleData
             [
                 new DeskFavorite { Id = Guid.Parse("6f1c2a10-0000-4000-8000-000000000041"), ServerId = OfficeServerId, DeskId = "731640258", Name = "Kasse Hamburg", UpdateDate = now },
                 new DeskFavorite { Id = Guid.Parse("6f1c2a10-0000-4000-8000-000000000042"), ServerId = OfficeServerId, DeskId = "260814539", Name = "Büro Frau Müller", UpdateDate = now },
+                new DeskFavorite { Id = Guid.Parse("6f1c2a10-0000-4000-8000-000000000043"), ServerId = OfficeServerId, DeskId = "318274650", Name = "Büro-PC Anna", UpdateDate = now },
+            ],
+            Groups =
+            [
+                new DeskGroup { Id = CustomersGroupId, Name = "Kunden", Order = 1024, UpdateDate = now },
+                new DeskGroup { Id = OfficeGroupId, Name = "Büro", Order = 2048, UpdateDate = now },
+            ],
+            Computers =
+            [
+                new DeskComputer { Id = Guid.Parse("6f1c2a10-0000-4000-8000-000000000041"), ServerUrl = OfficeUrl, DeskId = "731640258", GroupId = CustomersGroupId, Note = "Kasse 2 hakt manchmal – ein Neustart hilft.", Mode = DeskModes.Control, LastConnected = now.AddHours(-3), UpdateDate = now },
+                new DeskComputer { Id = Guid.Parse("6f1c2a10-0000-4000-8000-000000000042"), ServerUrl = OfficeUrl, DeskId = "260814539", GroupId = CustomersGroupId, Note = "Frau Müller ruft meist vormittags an.", Mode = DeskModes.View, LastConnected = now.AddDays(-2), UpdateDate = now },
+                new DeskComputer { Id = Guid.Parse("6f1c2a10-0000-4000-8000-000000000043"), ServerUrl = OfficeUrl, DeskId = "318274650", GroupId = OfficeGroupId, LastConnected = now.AddDays(-9), UpdateDate = now },
             ],
             DefaultServerId = OfficeServerId,
         });
@@ -61,6 +75,19 @@ public static class SampleData
             new DeskSessionEntry(MuellerDeskId, "MUELLER-PC", "windows", "quick", now.AddMinutes(-2), "K7Q2", false) { ViewMode = true },
             new DeskSessionEntry("731640258", "Kasse Hamburg", "windows", "device", now.AddHours(-5), null, false) { ViewMode = true },
             new DeskSessionEntry("905312674", "MacBook Anna", "macos", "quick", now.AddMinutes(-18), null, true) { ActiveMode = DeskModes.View },
+        ];
+    }
+
+
+    /// <summary>The devices of the signed-in account on the first sample server: one online, two offline - one of them set up by a supporter through QuickDesk.</summary>
+    public static IReadOnlyList<DeviceEntry> Devices()
+    {
+        var now = Infrastructure.AppClock.UtcNow;
+        return
+        [
+            new DeviceEntry("731640258", "Kasse Hamburg", "windows", true, DeviceAssignment.User, null, "kasse-hh") { Origin = DeviceOrigins.ThixDesk, Created = now.AddDays(-40), LastSeen = now },
+            new DeviceEntry("318274650", "Büro-PC Anna", "windows", false, DeviceAssignment.User, null, "buero-anna") { Origin = DeviceOrigins.ThixDesk, Created = now.AddDays(-90), LastSeen = now.AddHours(-3) },
+            new DeviceEntry("604918273", "MacBook Frau Müller", "macos", false, DeviceAssignment.User, null, "mac-mueller") { Origin = DeviceOrigins.QuickDesk, Supporter = "Anna Schmidt", Created = now.AddDays(-5), LastSeen = now.AddDays(-1) },
         ];
     }
 
@@ -94,6 +121,11 @@ public static class SampleData
             if (request.Headers.Authorization is null)
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+            }
+
+            if (path == DeskApi.DevicesPath)
+            {
+                return Task.FromResult(Json(Devices()));
             }
 
             if (path == DeskApi.SessionsPath)

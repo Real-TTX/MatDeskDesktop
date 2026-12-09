@@ -20,7 +20,14 @@ internal static class CloudSyncItems
     };
 
     /// <summary>The order in which pulled items are applied: servers before the favourites on them.</summary>
-    public static int OrderOf(string collection) => collection == SyncCollections.Servers ? 0 : 1;
+    public static int OrderOf(string collection) => collection switch
+    {
+        SyncCollections.Servers => 0,
+        SyncCollections.Favorites => 1,
+        SyncCollections.Groups => 2,
+        SyncCollections.Computers => 3,
+        _ => 4,
+    };
 
     /// <summary>The item for a pending row (null when the row is gone meanwhile or too large for the cloud).</summary>
     public static SyncItemDto? ToItem(PendingRow row)
@@ -38,6 +45,10 @@ internal static class CloudSyncItems
                 ? JsonSerializer.Serialize(WithoutSignIn(server), Json) : null,
             SyncCollections.Favorites => settings.Favorites.FirstOrDefault(favorite => favorite.Id == row.Id) is { } favorite
                 ? JsonSerializer.Serialize(FavoriteWire.Of(favorite, settings.Servers.FirstOrDefault(server => server.Id == favorite.ServerId)?.ServerUrl), Json) : null,
+            SyncCollections.Groups => settings.Groups.FirstOrDefault(group => group.Id == row.Id) is { } group
+                ? JsonSerializer.Serialize(GroupWire.Of(group), Json) : null,
+            SyncCollections.Computers => settings.Computers.FirstOrDefault(computer => computer.Id == row.Id) is { } computer
+                ? JsonSerializer.Serialize(ComputerWire.Of(computer, ServerUrlOf(settings, computer)), Json) : null,
             _ => null,
         };
 
@@ -72,6 +83,12 @@ internal static class CloudSyncItems
                     break;
                 case SyncCollections.Favorites:
                     return ApplyFavorite(id, item);
+                case SyncCollections.Groups:
+                    ApplyGroup(id, item);
+                    break;
+                case SyncCollections.Computers:
+                    ApplyComputer(id, item);
+                    break;
             }
         }
         catch (Exception exception) when (exception is JsonException or FormatException or NotSupportedException)
@@ -112,6 +129,7 @@ internal static class CloudSyncItems
             {
                 Servers = [.. current.Servers.Where(server => server.Id != id)],
                 Favorites = [.. current.Favorites.Where(favorite => favorite.ServerId != id)],
+                Computers = [.. current.Computers.Where(computer => current.Favorites.All(favorite => favorite.Id != computer.Id || favorite.ServerId != id))],
                 DefaultServerId = current.DefaultServerId == id ? null : current.DefaultServerId,
             });
             return;
@@ -179,6 +197,7 @@ internal static class CloudSyncItems
             Remove(SyncCollections.Favorites, id, item.UpdatedAt, current => current with
             {
                 Favorites = [.. current.Favorites.Where(favorite => favorite.Id != id)],
+                Computers = [.. current.Computers.Where(computer => computer.Id != id)],
             });
             return true;
         }
@@ -201,6 +220,186 @@ internal static class CloudSyncItems
             Favorites = [.. current.Favorites.Where(existing => existing.Id != id), favorite],
         });
         return true;
+    }
+
+    // ---- groups and the extension of the favourites (step 11 C) ----
+    // Both keep what this version does not know: an element of a later version (more fields, a higher "v") is read as far as it is known and written back as it is when only another field changes.
+
+    private static void ApplyGroup(Guid id, SyncItemDto item)
+    {
+        var settings = SettingsService.Get();
+        var local = settings.Groups.FirstOrDefault(group => group.Id == id);
+        if (!IsNewer(settings, item, local?.UpdateDate, SyncCollections.Groups, id))
+        {
+            return;
+        }
+
+        if (item.IsDeleted || item.Data is null)
+        {
+            // The computers in it go back to "Ohne Gruppe" - the change of THIS computer's items (they travel as their own change).
+            Remove(SyncCollections.Groups, id, item.UpdatedAt, current => current with
+            {
+                Groups = [.. current.Groups.Where(group => group.Id != id)],
+                CollapsedGroups = [.. current.CollapsedGroups.Where(folded => folded != id)],
+                Computers = [.. current.Computers.Select(computer => computer.GroupId == id ? computer with { GroupId = null, UpdateDate = SyncLedger.NextStamp(computer.UpdateDate) } : computer)],
+            });
+            return;
+        }
+
+        var wire = JsonSerializer.Deserialize<GroupWire>(item.Data, Json) ?? throw new JsonException("empty");
+        var name = wire.Name.Trim();
+        if (name.Length == 0)
+        {
+            return;
+        }
+
+        var group = new DeskGroup
+        {
+            Id = id,
+            Name = name.Length > DeskComputers.MaxGroupNameLength ? name[..DeskComputers.MaxGroupNameLength] : name,
+            Order = wire.Order,
+            UpdateDate = item.UpdatedAt,
+            Version = Math.Max(1, wire.V),
+            Extra = wire.Extra,
+        };
+        Store(SyncCollections.Groups, item, current => current with { Groups = [.. current.Groups.Where(existing => existing.Id != id), group] });
+    }
+
+    private static void ApplyComputer(Guid id, SyncItemDto item)
+    {
+        var settings = SettingsService.Get();
+        var local = settings.Computers.FirstOrDefault(computer => computer.Id == id);
+        if (!IsNewer(settings, item, local?.UpdateDate, SyncCollections.Computers, id))
+        {
+            return;
+        }
+
+        if (item.IsDeleted || item.Data is null)
+        {
+            Remove(SyncCollections.Computers, id, item.UpdatedAt, current => current with { Computers = [.. current.Computers.Where(computer => computer.Id != id)] });
+            return;
+        }
+
+        var wire = JsonSerializer.Deserialize<ComputerWire>(item.Data, Json) ?? throw new JsonException("empty");
+        var note = wire.Note?.Trim();
+        var computer = new DeskComputer
+        {
+            Id = id,
+            ServerUrl = wire.ServerUrl,
+            DeskId = wire.DeskId,
+            GroupId = wire.GroupId,
+            Note = string.IsNullOrEmpty(note) ? null : note.Length > DeskComputers.MaxNoteLength ? note[..DeskComputers.MaxNoteLength] : note,
+            Mode = wire.Mode is DeskModes.Control or DeskModes.View ? wire.Mode : null,
+
+            // the later of the two: a connection of this computer that was not uploaded yet (the five-minute rule) must not be lost to an older upload of another
+            LastConnected = local?.LastConnected is { } mine && (wire.LastConnected is not { } theirs || mine > theirs) ? mine : wire.LastConnected,
+            UpdateDate = item.UpdatedAt,
+            Version = Math.Max(1, wire.V),
+            Extra = wire.Extra,
+        };
+        Store(SyncCollections.Computers, item, current => current with { Computers = [.. current.Computers.Where(existing => existing.Id != id), computer] });
+    }
+
+    /// <summary>
+    /// Two computers remembered the same computer (the same address of a server and Desk-ID, two GUIDs): the smaller GUID (ordinal) stays, the other favourite and its extension are
+    /// taken away (tombstones) - every computer of the account comes to the same end. Called after a pull.
+    /// </summary>
+    public static void ReconcileDuplicates()
+    {
+        var settings = SettingsService.Get();
+        var losers = new List<Guid>();
+        foreach (var same in settings.Favorites.GroupBy(favorite => (Server: ServerAddress(settings, favorite), favorite.DeskId)).Where(group => group.Count() > 1))
+        {
+            var winner = same.OrderBy(favorite => favorite.Id.ToString("D"), StringComparer.Ordinal).First();
+            losers.AddRange(same.Where(favorite => favorite.Id != winner.Id).Select(favorite => favorite.Id));
+        }
+
+        if (losers.Count == 0)
+        {
+            return;
+        }
+
+        SettingsService.UpdateServers(current =>
+        {
+            var next = current;
+            foreach (var id in losers)
+            {
+                next = DeskComputers.WithoutComputer(SyncLedger.WithTombstone(next, SyncCollections.Favorites, id), id) with
+                {
+                    Favorites = [.. next.Favorites.Where(favorite => favorite.Id != id)],
+                };
+            }
+
+            return next;
+        });
+        Log.Info($"Sync: {losers.Count} favourite(s) for a computer that was remembered twice were dropped (the smaller id stays).");
+        CloudSyncService.Kick();
+    }
+
+    private static string ServerAddress(AppSettings settings, DeskFavorite favorite) =>
+        (settings.Servers.FirstOrDefault(server => server.Id == favorite.ServerId)?.ServerUrl ?? favorite.ServerId.ToString("D")).TrimEnd('/').ToLowerInvariant();
+
+    private static string ServerUrlOf(AppSettings settings, DeskComputer computer) =>
+        settings.Favorites.FirstOrDefault(favorite => favorite.Id == computer.Id) is { } favorite
+            && settings.Servers.FirstOrDefault(server => server.Id == favorite.ServerId)?.ServerUrl is { Length: > 0 } url
+            ? url
+            : computer.ServerUrl;
+
+    private sealed record GroupWire
+    {
+        [JsonPropertyName("v")]
+        public int V { get; init; } = 1;
+
+        public string Name { get; init; } = "";
+
+        public int Order { get; init; }
+
+        public DateTimeOffset UpdateDate { get; init; }
+
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? Extra { get; init; }
+
+        public static GroupWire Of(DeskGroup group) => new() { V = group.Version, Name = group.Name, Order = group.Order, UpdateDate = group.UpdateDate, Extra = group.Extra };
+    }
+
+    private sealed record ComputerWire
+    {
+        [JsonPropertyName("v")]
+        public int V { get; init; } = 1;
+
+        public string ServerUrl { get; init; } = "";
+
+        public string DeskId { get; init; } = "";
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? GroupId { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Note { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Mode { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DateTimeOffset? LastConnected { get; init; }
+
+        public DateTimeOffset UpdateDate { get; init; }
+
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? Extra { get; init; }
+
+        public static ComputerWire Of(DeskComputer computer, string serverUrl) => new()
+        {
+            V = computer.Version,
+            ServerUrl = serverUrl,
+            DeskId = computer.DeskId,
+            GroupId = computer.GroupId,
+            Note = computer.Note,
+            Mode = computer.Mode,
+            LastConnected = computer.LastConnected,
+            UpdateDate = computer.UpdateDate,
+            Extra = computer.Extra,
+        };
     }
 
     private static Guid? ServerHere(AppSettings settings, FavoriteWire wire)

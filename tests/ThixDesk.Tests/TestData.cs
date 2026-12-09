@@ -1,3 +1,4 @@
+using Matgate.Agent.Install;
 using MatCloud.Contract;
 using ThixDesk.Core.Business;
 using ThixDesk.Core.Infrastructure;
@@ -39,6 +40,7 @@ internal sealed class TestData : IDisposable
     private static void ResetSharing()
     {
         ShareThisPc.StopForExit();
+        RememberPrompt.Reset();
         ShareThisPc.Ask = null;
         ShareThisPc.RetryDelayForTests = null;
         ShareThisPc.PasswordForTests = null;
