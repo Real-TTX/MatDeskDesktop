@@ -22,7 +22,7 @@ namespace QuickDesk.Windows;
 /// </summary>
 public sealed class QuickDeskWindow : MatWindow
 {
-    private readonly Func<QuickDeskName, Func<DeskRequest, Task<bool>>, IQuickDeskHost> _makeHost;
+    private readonly Func<QuickDeskName, QuickDeskAsks, IQuickDeskHost> _makeHost;
     private readonly Func<Uri, CancellationToken, Task<DeskInfo?>> _lookUp;
     private readonly SessionOverlay _overlay;
     private readonly TextBlock _serverHost = new() { FontSize = 28, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2 };
@@ -53,6 +53,9 @@ public sealed class QuickDeskWindow : MatWindow
     private readonly Control _connectionPanel;
     private readonly Control _addressPanel;
     private readonly Control _hint;
+    private readonly Border _permanentCard;
+    private readonly TextBlock _permanentTitle = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _permanentText = new() { TextWrapping = TextWrapping.Wrap };
     private IQuickDeskHost? _host;
     private QuickDeskPhase _shown = QuickDeskPhase.NeedAddress;
     private bool _ended;
@@ -62,7 +65,7 @@ public sealed class QuickDeskWindow : MatWindow
     /// <param name="target">what the file name said; null = ask for the address</param>
     /// <param name="makeHost">makes the host for a server (tests give a fake)</param>
     /// <param name="lookUp">asks a typed address what it is (<c>/app/api/desk/info</c>); tests give a fake</param>
-    public QuickDeskWindow(QuickDeskName? target, Func<QuickDeskName, Func<DeskRequest, Task<bool>>, IQuickDeskHost> makeHost, Func<Uri, CancellationToken, Task<DeskInfo?>>? lookUp = null)
+    public QuickDeskWindow(QuickDeskName? target, Func<QuickDeskName, QuickDeskAsks, IQuickDeskHost> makeHost, Func<Uri, CancellationToken, Task<DeskInfo?>>? lookUp = null)
     {
         _makeHost = makeHost;
         _lookUp = lookUp ?? ((server, token) => QuickDeskInfo.LookUpAsync(server, token));
@@ -183,12 +186,26 @@ public sealed class QuickDeskWindow : MatWindow
             },
         });
         _sharePanel.Margin = new Thickness(0, 12, 0, 0);
+        _permanentTitle.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        _permanentText.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        _permanentCard = Card(new StackPanel { Spacing = 6, Children = { _permanentTitle, _permanentText } });
+        _permanentCard.Margin = new Thickness(0, 12, 0, 0);
+        _permanentCard.IsVisible = false;
+        AutomationProperties.SetName(_permanentCard, "Dauerhafter Zugriff");
         _hint = new StackPanel { Spacing = 8, Margin = new Thickness(0, 16, 0, 0) };
-        _connectionPanel = new StackPanel { Margin = new Thickness(0, 18, 0, 0), Children = { Card(new StackPanel { Children = { _status, _problem, new Border { Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = _revoke }, new Border { Margin = new Thickness(0, 14, 0, 0), Child = idRow }, passwordRow } }), _sharePanel, _hint } };
+        _connectionPanel = new StackPanel { Margin = new Thickness(0, 18, 0, 0), Children = { Card(new StackPanel { Children = { _status, _problem, new Border { Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = _revoke }, new Border { Margin = new Thickness(0, 14, 0, 0), Child = idRow }, passwordRow } }), _permanentCard, _sharePanel, _hint } };
 
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 20, 0, 0), Children = { _quit, _otherAddress } };
         Content = new StackPanel { Margin = new Thickness(28, 24), Children = { header, server, _addressPanel, _connectionPanel, footer } };
 
+        // While the installer runs (the person answers the question for administrator rights) the window stays: closing it would leave a setup nobody can see.
+        Closing += (_, e) =>
+        {
+            if (!_ended && _host?.State.Permanent is { Step: DeskPermanentStep.Installing })
+            {
+                e.Cancel = true;
+            }
+        };
         Closed += (_, _) => Finish();
         Render(new QuickDeskState(QuickDeskPhase.NeedAddress, "", "", null, "", null, null, false));
         if (target is not null)
@@ -246,6 +263,28 @@ public sealed class QuickDeskWindow : MatWindow
         Dialog = null;
         return answer;
     });
+
+
+    /// <summary>The question "Dauerhaften Zugriff erlauben?": opens <see cref="PermanentDialog"/> (always on top, default "Ablehnen") and waits for its answer. Called from the host's thread.</summary>
+    public Task<bool> AskPermanentAsync(DeskPermanentRequest request) => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        var dialog = new PermanentDialog(request, _host?.State.ServerAddress ?? "");
+        PermanentQuestion = dialog;
+        dialog.Show();
+        var answer = await dialog.Answered;
+        PermanentQuestion = null;
+        return answer;
+    });
+
+    /// <summary>The question about permanent access on the screen now (tests answer it).</summary>
+    public PermanentDialog? PermanentQuestion { get; private set; }
+
+    /// <summary>The card of the window that tells where permanent access is (tests): visible while the installer runs and after it.</summary>
+    public Control PermanentCard => _permanentCard;
+
+    public string PermanentTitle => _permanentTitle.Text ?? "";
+
+    public string PermanentText => _permanentText.Text ?? "";
 
     /// <summary>The question on the screen now (tests answer it).</summary>
     public AccessDialog? Dialog { get; private set; }
@@ -330,6 +369,7 @@ public sealed class QuickDeskWindow : MatWindow
         _host = null;
         host?.Stop();
         Dialog?.Close();
+        PermanentQuestion?.Close();
         _typed = false;
         Render(new QuickDeskState(QuickDeskPhase.NeedAddress, "", "", null, "", null, null, false));
         _address.Focus();
@@ -339,7 +379,7 @@ public sealed class QuickDeskWindow : MatWindow
     {
         try
         {
-            _host = _makeHost(target, AskAsync);
+            _host = _makeHost(target, new QuickDeskAsks(AskAsync, AskPermanentAsync));
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or PlatformNotSupportedException or DllNotFoundException)
         {
@@ -409,6 +449,7 @@ public sealed class QuickDeskWindow : MatWindow
         _overlay.ShowShare(new ShareSwitches(state.Share.Clipboard, state.Share.Files, state.Share.Audio));
 
         ShowHints(state);
+        ShowPermanent(state);
         if (state.Phase == QuickDeskPhase.Watching)
         {
             _overlay.Show(state.Viewer ?? "Jemand", state.ViewerMode ?? DeskModes.Control, state.ControlRequested);
@@ -473,6 +514,39 @@ public sealed class QuickDeskWindow : MatWindow
     /// <summary>The note under the ID: it stays this PC's (tests).</summary>
     public string FixedIdNote => _fixedNote.IsVisible ? _fixedNote.Text ?? "" : "";
 
+
+    // "Dauerhafter Zugriff" (step 11 B): while the installer runs, after it, and when it failed - in words, with how to remove it again.
+    private void ShowPermanent(QuickDeskState state)
+    {
+        var permanent = state.Permanent;
+        _quit.IsEnabled = permanent?.Step != DeskPermanentStep.Installing;
+        ToolTip.SetTip(_quit, permanent?.Step == DeskPermanentStep.Installing ? "Die Einrichtung läuft – bitte erst die Rückfrage nach Administratorrechten beantworten." : null);
+        var who = permanent?.Supporter is { Length: > 0 } name ? name : "Ihr Support";
+        switch (permanent?.Step)
+        {
+            case DeskPermanentStep.Installing:
+                _permanentTitle.Text = $"Dauerhafter Zugriff für {who} wird eingerichtet …";
+                _permanentText.Text = "Beantworten Sie jetzt die Rückfrage nach Administratorrechten (Windows: „Möchten Sie zulassen, dass diese App Änderungen vornimmt?“, macOS: das Kennwortfenster). Wenn Sie sie abbrechen, wird nichts eingerichtet.";
+                break;
+            case DeskPermanentStep.Done:
+                _permanentTitle.Text = "Dauerhafter Zugriff ist eingerichtet";
+                _permanentText.Text = $"{who} kann diesen PC künftig ohne Nachfrage erreichen – auch wenn QuickDesk nicht läuft. Sie sehen jederzeit, wenn jemand zusieht (roter Rahmen). " + RemovalText(who, state.ServerName);
+                break;
+            case DeskPermanentStep.Failed:
+                var message = permanent.Result?.Message is { Length: > 0 } said ? said : "Die Einrichtung ist fehlgeschlagen.";
+                _permanentTitle.Text = "Dauerhafter Zugriff wurde nicht eingerichtet";
+                _permanentText.Text = message + (message.Contains("nichts eingerichtet", StringComparison.Ordinal) ? "" : " Es ist nichts zurückgeblieben.");
+                break;
+        }
+
+        _permanentCard.IsVisible = permanent?.Step is DeskPermanentStep.Installing or DeskPermanentStep.Done or DeskPermanentStep.Failed;
+    }
+
+    /// <summary>How the customer takes it away again: the entry in the list of apps (Windows) or the file in the Programs folder (macOS).</summary>
+    internal static string RemovalText(string supporter, string server) => OperatingSystem.IsMacOS()
+        ? "Entfernen: „Fernwartung entfernen (Matgate Agent)“ im Ordner Programme doppelklicken."
+        : $"Entfernen: Einstellungen › Apps › „Matgate Agent – Fernwartung durch {supporter}{(server.Length > 0 ? $" ({server})" : "")}“ deinstallieren.";
+
     private void ShowHints(QuickDeskState state)
     {
         var hints = ((StackPanel)_hint).Children;
@@ -510,6 +584,7 @@ public sealed class QuickDeskWindow : MatWindow
         _checking?.Cancel();
         _overlay.Hide();
         Dialog?.Close();
+        PermanentQuestion?.Close();
         _host?.Stop();
     }
 }

@@ -59,6 +59,9 @@ public sealed record QuickDeskState(
 
     /// <summary>The fixed ID of this computer is held right now (another program, another user, the installed agent): this start got a random ID that is good for this start only.</summary>
     public bool FixedIdBusy { get; init; }
+
+    /// <summary>The state of an offer of permanent access; null when this program cannot be asked (no dialog) or nothing happened yet.</summary>
+    public QuickDeskPermanent? Permanent { get; init; }
 }
 
 /// <summary>What the person lets the support do besides looking and steering (all allowed to begin with; every use is shown).</summary>
@@ -66,3 +69,9 @@ public sealed record QuickDeskShare(bool Clipboard, bool Files, bool Audio)
 {
     public static readonly QuickDeskShare All = new(true, true, true);
 }
+
+/// <summary>
+/// Where "Dauerhafter Zugriff" is (docs/thixdesk-plan.md, step 11 B), for the window: the question is open (<see cref="DeskPermanentStep.Asking"/> - the dialog has it), the installer runs (the person answers the question for
+/// administrator rights), it is done or it failed (<see cref="Result"/> says how, in words).
+/// </summary>
+public sealed record QuickDeskPermanent(Matgate.Agent.Desk.DeskPermanentStep Step, string? Supporter, Matgate.Agent.Desk.DeskPermanentResult? Result);
