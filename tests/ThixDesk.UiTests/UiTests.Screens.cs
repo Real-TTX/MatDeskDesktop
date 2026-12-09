@@ -259,11 +259,18 @@ public sealed partial class UiTests
         var window = Open(1360, 820);
         var (view, far, _) = OpenWithMonitors(window, screenServer, HostMonitors(), DeskModes.View);
 
-        // A 16 x 16 shape whose hotspot is (4, 2); the host's pointer (its hotspot) at (200, 100): the shape's corner is drawn at (196, 98) of the picture.
-        Pump(FakeDeskScreenServer.Send(far, "screen.cursor", new() { ["format"] = "rgba", ["x"] = 4, ["y"] = 2, ["width"] = 16, ["height"] = 16 }, Enumerable.Repeat((byte)255, 16 * 16 * 4).ToArray()), window);
+        // A 16 x 16 shape whose hotspot is (4, 2), as Mat.Agent sends it (a PNG, no format); the host's pointer (its hotspot) at (200, 100): the shape's corner is drawn at (196, 98) of the picture.
+        Pump(FakeDeskScreenServer.Send(far, "screen.cursor", new() { ["x"] = 4, ["y"] = 2 }, CursorShape.Png(CursorShape.Pattern(16, 16), 16, 16)), window);
         Pump(FakeDeskScreenServer.Send(far, "screen.pointer", new() { ["x"] = 200, ["y"] = 100, ["visible"] = true }), window);
         WaitFor(() => view.RemotePointer.IsVisible, window);
         Assert.Equal(new Point(196, 98), view.RemotePointerCorner);
+
+        // The plain arrow: the old shape is not drawn any more (not at its old hotspot either); Matgate's RGBA shape draws again.
+        Pump(FakeDeskScreenServer.Send(far, "screen.cursor", new() { ["format"] = "default" }), window);
+        WaitFor(() => !view.RemotePointer.IsVisible, window);
+        Pump(FakeDeskScreenServer.Send(far, "screen.cursor", new() { ["format"] = "rgba", ["x"] = 0, ["y"] = 0, ["width"] = 16, ["height"] = 16 }, Enumerable.Repeat((byte)255, 16 * 16 * 4).ToArray()), window);
+        WaitFor(() => view.RemotePointer.IsVisible, window);
+        Assert.Equal(new Point(200, 100), view.RemotePointerCorner);
 
         // Hidden by the host: gone.
         Pump(FakeDeskScreenServer.Send(far, "screen.pointer", new() { ["x"] = 200, ["y"] = 100, ["visible"] = false }), window);

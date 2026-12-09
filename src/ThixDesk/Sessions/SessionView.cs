@@ -558,6 +558,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
             {
                 _surface.Cursor = Avalonia.Input.Cursor.Default;
+                ForgetPointerShape();
             }
         });
     }
@@ -565,7 +566,12 @@ public sealed partial class SessionView : UserControl, IScreenHost
     void IScreenHost.CursorHidden(bool hidden) =>
         Ui.Post(() => _surface.Cursor = hidden ? new Cursor(StandardCursorType.None) : Avalonia.Input.Cursor.Default);
 
-    void IScreenHost.CursorDefault() => Ui.Post(() => _surface.Cursor = Avalonia.Input.Cursor.Default);
+    void IScreenHost.CursorDefault() =>
+        Ui.Post(() =>
+        {
+            _surface.Cursor = Avalonia.Input.Cursor.Default;
+            ForgetPointerShape();
+        });
 
     void IScreenHost.Event(string op, JsonObject data, ReadOnlyMemory<byte> payload)
     {

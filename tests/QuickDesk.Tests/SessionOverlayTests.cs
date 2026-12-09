@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.Platform;
@@ -119,6 +120,78 @@ public sealed class SessionOverlayTests
         // Nothing is relaid while nothing is shown.
         overlay.Relayout();
         Assert.False(overlay.IsShown);
+    }
+
+    // The bar is at most 40 % of its monitor (OverlayLayout.Bar): 768 DIP at 1920 x 1080 and 100 %, 614 at 125 %, 512 at 150 %, 546 at 1366 x 768. With "Nur noch ansehen lassen" up,
+    // the text must keep to what the buttons and the switches leave (ending in "…"), and a click on a switch must reach it.
+    [AvaloniaTheory]
+    [InlineData(1920, 1080, 1.0, false)]
+    [InlineData(1920, 1080, 1.25, true)]
+    [InlineData(1920, 1080, 1.5, true)]
+    [InlineData(1366, 768, 1.0, true)]
+    public void TheTextOfANarrowBarLeavesTheSwitchesAndTheButtonsClickable(int width, int height, double scaling, bool compact)
+    {
+        var screens = new List<Screen> { ScreenOf(new OverlayRect(0, 0, width, height), scaling, primary: true) };
+        var changes = new List<ShareSwitches>();
+        var revokes = 0;
+        var overlay = new SessionOverlay(() => screens, () => { }, changes.Add, revoke: () => revokes++);
+        overlay.Show("Max Mustermann", DeskModes.Control);
+        QuickDeskWindowTests.Settle();
+        var bar = overlay.Bar!;
+        bar.UpdateLayout();
+        QuickDeskWindowTests.Save(bar, $"overlay-bar-{width}x{height}-{scaling * 100:0}");
+        Assert.Equal(compact, overlay.IsCompact);
+        Assert.True(overlay.RevokeButton!.IsVisible);
+
+        var text = QuickDeskWindowTests.Descendants(bar).OfType<TextBlock>().Single(block => block.Text == "Max Mustermann steuert Ihren PC");
+        var textArea = AreaIn(bar, text);
+        var (clipboard, files, audio) = overlay.Switches;
+        var end = QuickDeskWindowTests.FindButton(bar, "Beenden");
+        foreach (var control in new Control[] { clipboard, files, audio, overlay.RevokeButton, end })
+        {
+            var area = AreaIn(bar, control);
+            Assert.True(textArea.Right <= area.X, $"the text ends at {textArea.Right}, {control.GetType().Name} begins at {area.X} (bar {bar.Bounds.Width})");
+            Assert.True(area.Right <= bar.Bounds.Width + 0.5, $"{control.GetType().Name} ends at {area.Right} of {bar.Bounds.Width}");
+        }
+
+        // There is room for words, not only for "…"; the buttons keep what they say for a screen reader.
+        Assert.True(textArea.Width >= 120, $"the text has {textArea.Width}");
+        Assert.Equal("Nur noch ansehen lassen", Avalonia.Automation.AutomationProperties.GetName(overlay.RevokeButton));
+
+        // A click on the switch "Zwischenablage" reaches it; one on "Nur noch ansehen lassen" too.
+        Click(bar, clipboard);
+        Assert.Equal([new ShareSwitches(false, true, true)], changes);
+        Click(bar, overlay.RevokeButton);
+        Assert.Equal(1, revokes);
+        overlay.Hide();
+    }
+
+    [AvaloniaFact]
+    public void ALongTextOnAHintEndsInAnEllipsisInsideIt()
+    {
+        var (overlay, _, _) = Make();
+        overlay.Show("Max Mustermann", DeskModes.View, controlRequested: true, captured: Right);
+        QuickDeskWindowTests.Settle();
+        var (window, _) = overlay.Pieces.Single(placed => placed.Piece.Part == OverlayPart.Hint);
+        window.UpdateLayout();
+        var label = QuickDeskWindowTests.Descendants(window).OfType<TextBlock>().Single(block => block.Text == "Max Mustermann sieht Ihren Bildschirm – Steuerung angefragt");
+        QuickDeskWindowTests.Save(window, "overlay-hint");
+        var area = AreaIn(window, label);
+        Assert.True(area.X >= 0 && area.Right <= window.Bounds.Width, $"the label is at {area.X}..{area.Right} of {window.Bounds.Width}");
+        Assert.True(label.TextLayout.TextLines[0].HasCollapsed);
+        overlay.Hide();
+    }
+
+    private static Rect AreaIn(Visual root, Control control) =>
+        new(control.TranslatePoint(new Point(0, 0), root)!.Value, control.Bounds.Size);
+
+    private static void Click(Window window, Control control)
+    {
+        var area = AreaIn(window, control);
+        var centre = new Point(area.X + (area.Width / 2), area.Y + (area.Height / 2));
+        window.MouseDown(centre, Avalonia.Input.MouseButton.Left);
+        window.MouseUp(centre, Avalonia.Input.MouseButton.Left);
+        QuickDeskWindowTests.Settle();
     }
 
     [AvaloniaFact]

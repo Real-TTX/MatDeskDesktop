@@ -16,7 +16,7 @@ public sealed partial class DeskTests
 {
     private const string Mark = "tdtestmark0001";
 
-    private sealed class ScreenSession(DeskScreen screen, WebSocket far, string id, List<DeskMonitorState> monitors, List<DeskSelfView> selves, List<DeskPointer> pointers) : IAsyncDisposable
+    private sealed class ScreenSession(DeskScreen screen, WebSocket far, string id, List<DeskMonitorState> monitors, List<DeskSelfView> selves, List<DeskPointer> pointers, RecordingHost host) : IAsyncDisposable
     {
         public DeskScreen Screen { get; } = screen;
 
@@ -29,6 +29,8 @@ public sealed partial class DeskTests
         public List<DeskSelfView> Selves { get; } = selves;
 
         public List<DeskPointer> Pointers { get; } = pointers;
+
+        public RecordingHost Host { get; } = host;
 
         public ValueTask DisposeAsync() => Screen.DisposeAsync();
 
@@ -80,7 +82,8 @@ public sealed partial class DeskTests
         var states = new List<DeskMonitorState>();
         var selves = new List<DeskSelfView>();
         var pointers = new List<DeskPointer>();
-        var screen = DeskScreen.For(TargetOf(account) with { Mode = mode }, 1280, 720, new RecordingHost(), new DeskScreenCallbacks
+        var host = new RecordingHost();
+        var screen = DeskScreen.For(TargetOf(account) with { Mode = mode }, 1280, 720, host, new DeskScreenCallbacks
         {
             AskPassword = callbacks.AskPassword,
             PhaseChanged = callbacks.PhaseChanged,
@@ -96,7 +99,7 @@ public sealed partial class DeskTests
         await FakeDeskScreenServer.Send(far, DeskOps.Accepted, new() { ["session"] = id, ["mode"] = mode });
         await FakeDeskScreenServer.Ready(far, width, height, shown, monitors);
         await connecting.WaitAsync(TimeSpan.FromSeconds(5));
-        return new ScreenSession(screen, far, id, states, selves, pointers);
+        return new ScreenSession(screen, far, id, states, selves, pointers, host);
     }
 
     private static JsonObject MoveAt(int x, int y) => new() { ["t"] = "m", ["x"] = (double)x, ["y"] = (double)y };
@@ -337,6 +340,44 @@ public sealed partial class DeskTests
         await FakeDeskScreenServer.Send(session.Far, "screen.pointer", new() { ["x"] = 101, ["y"] = 51, ["visible"] = false });
         await session.WaitForAsync(() => session.Pointers.Count == 2);
         Assert.Equal(new[] { new DeskPointer(100, 50, true), new DeskPointer(101, 51, false) }, session.Pointers);
+    }
+
+    [Fact]
+    public async Task MatAgentsPngShapeWithoutAFormatReachesTheViewAndDefaultForgetsIt()
+    {
+        using var data = new TestData();
+        using var screenServer = FakeDeskScreenServer.Install();
+        await using var session = await OpenScreensAsync(screenServer, null, TwoMonitors(), mode: DeskModes.View);
+        var pixels = CursorShape.Pattern(12, 20);
+
+        // As Mat.Agent sends it (agent 0.21, "Diesen PC freigeben", QuickDesk): a PNG, the hotspot as x/y - no format, width or height.
+        await FakeDeskScreenServer.Send(session.Far, "screen.cursor", new() { ["x"] = 3, ["y"] = 5 }, CursorShape.Png(pixels, 12, 20));
+        // Matgate's RDP session: RGBA with its size.
+        await FakeDeskScreenServer.Send(session.Far, "screen.cursor", new() { ["format"] = "rgba", ["x"] = 1, ["y"] = 1, ["width"] = 2, ["height"] = 1 }, [1, 2, 3, 4, 5, 6, 7, 8]);
+        // The plain arrow, and a payload that is no PNG: both the arrow.
+        await FakeDeskScreenServer.Send(session.Far, "screen.cursor", new() { ["format"] = "default" });
+        await FakeDeskScreenServer.Send(session.Far, "screen.cursor", new() { ["x"] = 0, ["y"] = 0 }, [1, 2, 3]);
+        await session.WaitForAsync(() => { lock (session.Host.Cursors) { return session.Host.Cursors.Count == 4; } });
+        var cursors = session.Host.Cursors;
+        Assert.Equal((3, 5, 12, 20), (cursors[0].HotX, cursors[0].HotY, cursors[0].Width, cursors[0].Height));
+        Assert.Equal(pixels, cursors[0].Rgba);
+        Assert.Equal((1, 1, 2, 1), (cursors[1].HotX, cursors[1].HotY, cursors[1].Width, cursors[1].Height));
+        Assert.Null(cursors[2].Rgba);
+        Assert.Null(cursors[3].Rgba);
+    }
+
+    [Fact]
+    public void ThePngReaderTakesEveryFilterAndRefusesWhatItCannotRead()
+    {
+        var pixels = CursorShape.Pattern(9, 11);
+        Assert.True(CursorPng.TryDecode(CursorShape.Png(pixels, 9, 11, mixedFilters: true), out var width, out var height, out var rgba));
+        Assert.Equal((9, 11), (width, height));
+        Assert.Equal(pixels, rgba);
+
+        var png = CursorShape.Png(pixels, 9, 11);
+        Assert.False(CursorPng.TryDecode(png.AsSpan(0, png.Length / 2), out _, out _, out _));
+        Assert.False(CursorPng.TryDecode([.. png.Take(8), .. new byte[40]], out _, out _, out _));
+        Assert.False(CursorPng.TryDecode(CursorShape.Png(CursorShape.Pattern(CursorPng.MaxSide + 1, 1), CursorPng.MaxSide + 1, 1), out _, out _, out _));
     }
 
     [Fact]

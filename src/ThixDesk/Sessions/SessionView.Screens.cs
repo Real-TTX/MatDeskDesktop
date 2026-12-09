@@ -302,6 +302,14 @@ public sealed partial class SessionView
         PlacePointer();
     }
 
+    // The plain arrow (or a shape that could not be made): nothing of the old shape is drawn any more, at an old hotspot least of all.
+    private void ForgetPointerShape()
+    {
+        _pointerShape = null;
+        _pointerImage.Source = null;
+        PlacePointer();
+    }
+
     private void MovePointer(DeskPointer pointer)
     {
         _remotePointer = pointer;

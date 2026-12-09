@@ -31,6 +31,9 @@ public sealed class SessionOverlay
 
     public const double BarHeight = 58;
 
+    /// <summary>A bar narrower than this (device-independent pixels) has "Beenden" and "Nur noch ansehen lassen" as icons only, so the text keeps its room.</summary>
+    public const double CompactBelow = 700;
+
     /// <summary>How long a burst of display changes settles before the overlay is laid out again.</summary>
     internal static TimeSpan Settle { get; set; } = TimeSpan.FromMilliseconds(300);
 
@@ -108,6 +111,9 @@ public sealed class SessionOverlay
 
     /// <summary>How often the windows were put up anew (tests: a change of the monitors or of the monitor that is seen does it, a new text does not).</summary>
     public int Layouts { get; private set; }
+
+    /// <summary>True when the bar shown is narrower than <see cref="CompactBelow"/>: its buttons are icons only (tests).</summary>
+    public bool IsCompact { get; private set; }
 
     /// <summary>The button "Nur noch ansehen lassen" (tests); it shows only while the one who watches steers.</summary>
     public Button? RevokeButton => _revokeButton;
@@ -400,14 +406,30 @@ public sealed class SessionOverlay
         label.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
         var icon = new MatIcon { Icon = "eye", Size = 14, VerticalAlignment = VerticalAlignment.Center };
         icon.Use(MatIcon.ForegroundProperty, "Mat.OnDanger");
+        // A DockPanel, not a horizontal StackPanel: the label gets the width that is left (the hint is small), so a long text ends in "…" instead of being cut off at the edge.
+        DockPanel.SetDock(icon, Dock.Left);
+        icon.Margin = new Thickness(0, 0, 6, 0);
         window.Content = new Border
         {
             Padding = new Thickness(8, 0),
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, Children = { icon, label } },
+            ClipToBounds = true,
+            Child = new DockPanel { HorizontalAlignment = HorizontalAlignment.Center, LastChildFill = true, Children = { icon, label } },
         };
         AutomationProperties.SetName(window, text);
         _hintTexts.Add(label);
         ShowPlaced(window, piece.Area);
+    }
+
+    // The words of a button of ShareUi.Button hidden (kept in the tree: the automation name and the tests' search by them stay), its icon alone.
+    private static void IconOnly(Button button)
+    {
+        if (button.Content is StackPanel panel)
+        {
+            foreach (var word in panel.Children.OfType<TextBlock>())
+            {
+                word.IsVisible = false;
+            }
+        }
     }
 
     private void AddBar(OverlayPiece piece, string text)
@@ -424,6 +446,17 @@ public sealed class SessionOverlay
         _revokeButton.Click += (_, _) => _revoke?.Invoke();
         ToolTip.SetTip(_revokeButton, "Nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.");
         AutomationProperties.SetName(end, _endDescription);
+
+        // A narrow bar (40 % of a small or highly scaled monitor) has the two buttons as icons only - their words stay the tip and what a screen reader says - so the text keeps room.
+        IsCompact = piece.Area.Width / (piece.Scaling > 0 ? piece.Scaling : 1) < CompactBelow;
+        if (IsCompact)
+        {
+            IconOnly(end);
+            ToolTip.SetTip(end, _endDescription);
+            IconOnly(_revokeButton);
+            ToolTip.SetTip(_revokeButton, "Nur noch ansehen lassen: nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.");
+        }
+
         var content = new DockPanel { Margin = new Thickness(16, 0, 8, 0), LastChildFill = true };
         DockPanel.SetDock(end, Dock.Right);
         content.Children.Add(end);
@@ -431,6 +464,7 @@ public sealed class SessionOverlay
         _files = Switch("upload", "Dateien empfangen", _share.Files);
         _audio = Switch("volume", "Ton", _share.Audio);
         var switches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center, Children = { _clipboard, _files, _audio } };
+        _revokeButton.Margin = new Thickness(0, 0, 6, 0);
         DockPanel.SetDock(_revokeButton, Dock.Right);
         content.Children.Add(_revokeButton);
         DockPanel.SetDock(switches, Dock.Right);
@@ -438,7 +472,11 @@ public sealed class SessionOverlay
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _text, _notice } };
         _icon = new MatIcon { Icon = "eye", Size = 18, VerticalAlignment = VerticalAlignment.Center };
         _icon.Use(MatIcon.ForegroundProperty, "Mat.OnDanger");
-        content.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _icon, texts } });
+        // The icon and the text take what is left after the buttons and the switches (the last child of the DockPanel): a DockPanel again, so the text ends in "…" there and never runs
+        // over the switches (a horizontal StackPanel would give it unlimited width - drawn over them and catching their clicks).
+        DockPanel.SetDock(_icon, Dock.Left);
+        _icon.Margin = new Thickness(0, 0, 10, 0);
+        content.Children.Add(new DockPanel { ClipToBounds = true, LastChildFill = true, Children = { _icon, texts } });
         ShowMode();
         window.Content = new Border { Child = content };
         ShowPlaced(window, piece.Area);

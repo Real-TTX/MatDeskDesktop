@@ -701,8 +701,14 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
                         _host.Cursor(Number(data, "x"), Number(data, "y"), width, height, payload.Span[..(width * height * 4)]);
                     }
                 }
+                else if (Text(data, "format") is null or "png" && payload.Length > 0 && CursorPng.TryDecode(payload.Span, out var shapeWidth, out var shapeHeight, out var shape))
+                {
+                    // Mat.Agent (the desk host: agent, "Diesen PC freigeben", QuickDesk) sends the shape as a PNG without a format and the hotspot as x/y - as the browser's viewer takes it.
+                    _host.Cursor(Number(data, "x"), Number(data, "y"), shapeWidth, shapeHeight, shape);
+                }
                 else
                 {
+                    // "default", no shape, or one that cannot be read: the plain arrow
                     _host.CursorDefault();
                 }
 
