@@ -20,6 +20,9 @@ public enum OpenSessionIn
     FullScreen = 2,
 }
 
+/// <summary>The monitor chosen for one computer (server and Desk-ID): its index on that computer (0 = its primary).</summary>
+public sealed record DeskMonitorChoice(Guid ServerId, string DeskId, int Monitor);
+
 /// <summary>The settings of this computer (settings.json). Only <see cref="Business.SettingsService"/> writes them.</summary>
 public sealed record AppSettings
 {
@@ -91,6 +94,9 @@ public sealed record AppSettings
 
     /// <summary>After a session with a computer that is not remembered, a bar asks "Diesen Computer merken?" (Einstellungen › Sitzungen: "Nie fragen" switches it off).</summary>
     public bool AskToRemember { get; init; } = true;
+
+    /// <summary>The monitor the person chose per computer in a session (step 12; only this computer, never synced): the next session with it shows that monitor again.</summary>
+    public IReadOnlyList<DeskMonitorChoice> MonitorChoices { get; init; } = [];
 
     // ---- Share this computer ----
 

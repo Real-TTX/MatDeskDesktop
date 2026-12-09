@@ -40,7 +40,7 @@
   -->
   <PropertyGroup>
     <ThixDeskMajor>0</ThixDeskMajor>
-    <ThixDeskMinor>3</ThixDeskMinor>
+    <ThixDeskMinor>4</ThixDeskMinor>
 
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
     <Channel Condition="'$(Channel)' == ''">local</Channel>

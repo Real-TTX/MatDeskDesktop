@@ -18,8 +18,9 @@ public sealed class SessionWindow : Window
     internal SessionWindow(SessionView view)
     {
         View = view;
-        Title = $"{view.DirectionText} – ThixDesk";
-        view.StateChanged += (_, _) => Title = $"{view.DirectionText} – ThixDesk";
+        // The title carries the view's mark (step 12): the other computer finds this window by it when it is this very PC.
+        Title = TitleOf(view);
+        view.StateChanged += (_, _) => Title = TitleOf(view);
         Icon = Ui.AppIcon;
         Width = 1280;
         Height = 800;
@@ -33,6 +34,9 @@ public sealed class SessionWindow : Window
     }
 
     private void Minimize(object? sender, EventArgs e) => WindowState = WindowState.Minimized;
+
+    /// <summary>"Sie steuern MUELLER-PC – ThixDesk · td…": the direction and the mark of the view (<see cref="SessionView.SelfMark"/>).</summary>
+    internal static string TitleOf(SessionView view) => $"{view.DirectionText} – ThixDesk · {view.SelfMark}";
 
     /// <summary>The session in this window.</summary>
     public SessionView View { get; }

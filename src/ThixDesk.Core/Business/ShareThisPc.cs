@@ -65,6 +65,9 @@ public sealed record ShareState(SharePhase Phase, Guid? ServerId, string ServerN
     /// <summary>The PC's fixed ID is held right now (another program, another user of this PC, the installed agent): this start got a random ID that is good for this start only (<see cref="IdIsFixed"/> is false).</summary>
     public bool FixedIdBusy { get; init; }
 
+    /// <summary>The monitor the one who watches sees, in physical pixels (the host's <c>DeskHost.ViewedMonitor</c>; step 12): the red frame and the bar go there. Null while nobody watches.</summary>
+    public Matgate.Agent.Overlay.OverlayRect? ViewedMonitor { get; init; }
+
     /// <summary>"View": somebody is let in and only watches; the person can let them steer again only by a request, and can take the control back with <see cref="ShareThisPc.RevokeControlAsync"/>.</summary>
     public bool IsViewing => ViewerMode == DeskModes.View;
 
@@ -759,6 +762,7 @@ public static class ShareThisPc
                 IdIsFixed = Host.IdIsFixed,
                 IdKeptDays = Host.IdKeptDays,
                 FixedIdBusy = Host.FixedIdBusy,
+                ViewedMonitor = Host.ViewedMonitor is { } viewed ? new Matgate.Agent.Overlay.OverlayRect(viewed.Left, viewed.Top, viewed.Width, viewed.Height) : null,
             };
         }
 

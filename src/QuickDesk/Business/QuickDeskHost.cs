@@ -143,6 +143,7 @@ public sealed class QuickDeskHost : IQuickDeskHost
                 IdIsFixed = _host.IdIsFixed,
                 IdKeptDays = _host.IdKeptDays,
                 FixedIdBusy = _host.FixedIdBusy,
+                ViewedMonitor = _host.ViewedMonitor is { } viewed ? new Matgate.Agent.Overlay.OverlayRect(viewed.Left, viewed.Top, viewed.Width, viewed.Height) : null,
                 Permanent = _host.Permanent is { Step: not DeskPermanentStep.Idle } permanent ? new QuickDeskPermanent(permanent.Step, permanent.Supporter, permanent.Result) : null,
             };
         }

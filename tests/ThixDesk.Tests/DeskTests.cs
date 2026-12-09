@@ -565,8 +565,15 @@ public sealed partial class DeskTests
 
         void Matgate.Display.IScreenHost.Dirty(int x, int y, int width, int height) => Dirty.Add((x, y, width, height));
 
+        // Every shape the screen hands on (null Rgba: the plain arrow).
+        public List<(int HotX, int HotY, int Width, int Height, byte[]? Rgba)> Cursors { get; } = [];
+
         public void Cursor(int hotX, int hotY, int width, int height, ReadOnlySpan<byte> rgba)
         {
+            lock (Cursors)
+            {
+                Cursors.Add((hotX, hotY, width, height, rgba.ToArray()));
+            }
         }
 
         public void CursorHidden(bool hidden)
@@ -575,6 +582,10 @@ public sealed partial class DeskTests
 
         public void CursorDefault()
         {
+            lock (Cursors)
+            {
+                Cursors.Add((0, 0, 0, 0, null));
+            }
         }
 
         public List<(string Op, JsonObject Data, byte[] Payload)> Events { get; } = [];
