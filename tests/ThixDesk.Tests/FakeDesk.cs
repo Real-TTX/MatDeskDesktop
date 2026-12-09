@@ -267,8 +267,75 @@ internal sealed class FakeDeskScreenServer : IDisposable
         return (op, data);
     }
 
-    /// <summary>The next message with its bytes (a piece of a file is bigger than one read).</summary>
+    /// <summary>
+    /// The next message with its bytes (a piece of a file is bigger than one read). The mark a viewer says once more after <c>screen.ready</c> (<c>screen.config { selfMark }</c>, step 12) is taken
+    /// as the relay takes it and recorded in <see cref="MarksSaid"/> - tests that look at what comes after the picture opened are not about it; <see cref="ReceiveAny"/> sees it.
+    /// </summary>
     public static async Task<(string Op, JsonObject Data, byte[] Payload)> ReceiveWithPayload(WebSocket socket)
+    {
+        while (true)
+        {
+            var message = await ReceiveAny(socket);
+            if (message.Op == "screen.config" && message.Data.Count == 1 && message.Data[ScreenFrames.SelfMark] is JsonValue mark)
+            {
+                MarksSaid.Enqueue(mark.GetValue<string>());
+                continue;
+            }
+
+            return message;
+        }
+    }
+
+    /// <summary>The marks viewers said in <c>screen.config</c> (step 12), in order.</summary>
+    public static System.Collections.Concurrent.ConcurrentQueue<string> MarksSaid { get; } = new();
+
+    // ---- step 12: what Mat.Agent 0.7 says about the monitors and a self view -------------------------------------------------------------------------------
+
+    /// <summary>A monitor of the list as the host sends it (index, name, width, height, primary, left, top).</summary>
+    public static JsonObject Monitor(int index, int width, int height, bool primary, int left = 0, int top = 0, string? name = null) => new()
+    {
+        ["index"] = index,
+        ["name"] = name ?? $@"\.DISPLAY{index + 1}",
+        ["width"] = width,
+        ["height"] = height,
+        ["primary"] = primary,
+        ["left"] = left,
+        ["top"] = top,
+    };
+
+    public static JsonArray Monitors(params JsonObject[] monitors) => [.. monitors];
+
+    /// <summary><c>screen.ready</c> with the monitor list and the one shown.</summary>
+    public static Task Ready(WebSocket socket, int width, int height, int monitor = 0, JsonArray? monitors = null) =>
+        Send(socket, "screen.ready", new() { ["width"] = width, ["height"] = height, ["monitor"] = monitor, ["monitors"] = monitors ?? [] });
+
+    /// <summary><c>screen.monitor</c>: the monitor shown now (with the whole list when given), and whether the viewer's window was found on it.</summary>
+    public static Task Shown(WebSocket socket, int monitor, int width, int height, JsonArray? monitors = null, bool selfView = false, string? sessionKind = null)
+    {
+        var data = new JsonObject { ["monitor"] = monitor, ["width"] = width, ["height"] = height, ["monitorWidth"] = width, ["monitorHeight"] = height, [ScreenFrames.SelfView] = selfView, [ScreenFrames.ResolutionHeld] = selfView ? "self" : "" };
+        if (monitors is not null)
+        {
+            data["monitors"] = monitors;
+        }
+
+        if (sessionKind is not null)
+        {
+            data[ScreenFrames.SessionKind] = sessionKind;
+        }
+
+        return Send(socket, "screen.monitor", data);
+    }
+
+    /// <summary><c>screen.monitors</c>: the list changed (a monitor came, went, changed).</summary>
+    public static Task MonitorsChanged(WebSocket socket, int monitor, JsonArray monitors) =>
+        Send(socket, ScreenFrames.MonitorsEvent, new() { ["monitor"] = monitor, ["monitors"] = monitors });
+
+    /// <summary><c>screen.self</c>: the window with the viewer's mark is (or is no longer) on the desktop shown; <paramref name="viewerMonitor"/> = the monitor it is on.</summary>
+    public static Task Self(WebSocket socket, bool selfView, int viewerMonitor, int monitor) =>
+        Send(socket, ScreenFrames.SelfEvent, new() { [ScreenFrames.SelfView] = selfView, [ScreenFrames.ViewerMonitor] = viewerMonitor, ["monitor"] = monitor });
+
+    /// <summary>The next message whatever it is (also the mark's <c>screen.config</c>).</summary>
+    public static async Task<(string Op, JsonObject Data, byte[] Payload)> ReceiveAny(WebSocket socket)
     {
         var buffer = new byte[64 * 1024];
         using var message = new MemoryStream();
@@ -289,5 +356,79 @@ internal sealed class FakeDeskScreenServer : IDisposable
     {
         ServerSocket.ConnectForTests = null;
         _listener.Stop();
+    }
+}
+
+/// <summary>
+/// The pointer's shape as Mat.Agent sends it (<c>screen.cursor</c>: a PNG, the hotspot as x/y, no <c>format</c>; its PngWriter: 8-bit RGBA, filter "none" on every row). <paramref name="mixedFilters"/>
+/// uses the five filters of PNG row after row, as other encoders do - the reader must take them all.
+/// </summary>
+internal static class CursorShape
+{
+    public static byte[] Png(byte[] rgba, int width, int height, bool mixedFilters = false)
+    {
+        var stride = width * 4;
+        var raw = new byte[(stride + 1) * height];
+        for (var y = 0; y < height; y++)
+        {
+            var filter = mixedFilters ? (byte)(y % 5) : (byte)0;
+            raw[y * (stride + 1)] = filter;
+            for (var i = 0; i < stride; i++)
+            {
+                int value = rgba[(y * stride) + i];
+                int left = i >= 4 ? rgba[(y * stride) + i - 4] : 0;
+                int up = y > 0 ? rgba[((y - 1) * stride) + i] : 0;
+                int upLeft = y > 0 && i >= 4 ? rgba[((y - 1) * stride) + i - 4] : 0;
+                var predicted = filter switch
+                {
+                    1 => left,
+                    2 => up,
+                    3 => (left + up) / 2,
+                    4 => Paeth(left, up, upLeft),
+                    _ => 0,
+                };
+                raw[(y * (stride + 1)) + 1 + i] = (byte)(value - predicted);
+            }
+        }
+
+        using var packed = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+        {
+            zlib.Write(raw);
+        }
+
+        using var png = new MemoryStream();
+        png.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        var header = new byte[13];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header, width);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
+        header[8] = 8;
+        header[9] = 6;
+        Chunk(png, "IHDR", header);
+        Chunk(png, "IDAT", packed.ToArray());
+        Chunk(png, "IEND", []);
+        return png.ToArray();
+    }
+
+    // A shape of known pixels: every pixel differs from its neighbours, so a wrong filter shows.
+    public static byte[] Pattern(int width, int height) =>
+        [.. Enumerable.Range(0, width * height * 4).Select(i => (byte)((i * 37) + (i / 7)))];
+
+    private static int Paeth(int left, int up, int upLeft)
+    {
+        var estimate = left + up - upLeft;
+        var (toLeft, toUp, toUpLeft) = (Math.Abs(estimate - left), Math.Abs(estimate - up), Math.Abs(estimate - upLeft));
+        return toLeft <= toUp && toLeft <= toUpLeft ? left : toUp <= toUpLeft ? up : upLeft;
+    }
+
+    // The CRC is not checked by the reader; it is written as zero.
+    private static void Chunk(Stream png, string type, byte[] data)
+    {
+        var number = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(number, data.Length);
+        png.Write(number);
+        png.Write(Encoding.ASCII.GetBytes(type));
+        png.Write(data);
+        png.Write(new byte[4]);
     }
 }

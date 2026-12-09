@@ -10,7 +10,7 @@ namespace ThixDesk.Sharing;
 
 /// <summary>
 /// The windows of "Diesen PC freigeben": the question before an access (<see cref="AccessDialog"/>, always on top, the default is "Ablehnen") and, while somebody watches, the red frame
-/// around every screen with the bar "Name sieht Ihren Bildschirm" / "Name steuert Ihren PC" - Beenden (and "Nur noch ansehen lassen" while he steers) (<see cref="SessionOverlay"/>). <see cref="ShareThisPc"/> is the business; this is its face on the screen,
+/// around the monitor the viewer sees (<see cref="ShareState.ViewedMonitor"/>: DeskHost.Changed comes also when that changes, and <see cref="Update"/> lays the frame out again) with the bar "Name sieht Ihren Bildschirm" / "Name steuert Ihren PC" - Beenden (and "Nur noch ansehen lassen" while he steers) (<see cref="SessionOverlay"/>). <see cref="ShareThisPc"/> is the business; this is its face on the screen,
 /// and it stays whether or not the main window is open - the question must reach a person who has ThixDesk only in the tray. "Beenden" ends the session, not ThixDesk.
 /// </summary>
 internal static class ShareCoordinator
@@ -73,7 +73,7 @@ internal static class ShareCoordinator
         Overlay.ShowShare(new ShareSwitches(state.Allowed.Clipboard, state.Allowed.Files, state.Allowed.Audio));
         if (state.Phase == SharePhase.Watching)
         {
-            Overlay.Show(state.Viewer ?? "Jemand", state.ViewerMode ?? DeskModes.Control, state.ControlRequested);
+            Overlay.Show(state.Viewer ?? "Jemand", state.ViewerMode ?? DeskModes.Control, state.ControlRequested, state.ViewedMonitor);
         }
         else
         {
