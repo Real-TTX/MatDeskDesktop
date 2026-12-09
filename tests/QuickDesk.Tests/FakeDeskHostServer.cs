@@ -115,6 +115,19 @@ internal sealed class FakeDeskHostServer : IAsyncDisposable
     public Task PasswordAsync(string session, string password) =>
         SendAsync(DeskOps.Password, new JsonObject { ["session"] = session, ["password"] = password });
 
+
+    /// <summary>The server passes a supporter's offer of permanent access on to the host (step 11 B): who offers and through which server come from the server.</summary>
+    public Task OfferPermanentAsync(string session, string offer, string supporter = "Anna Schmidt", string server = "Support Schmoldt IT") =>
+        SendAsync(DeskOps.OfferPermanent, new JsonObject { ["session"] = session, ["offer"] = offer, ["supporter"] = supporter, ["server"] = server });
+
+    /// <summary>The server gives the host the one-time permit after the person's yes.</summary>
+    public Task PermitAsync(string session, string offer, string permit, string supporter = "Anna Schmidt", string server = "Support Schmoldt IT") =>
+        SendAsync(DeskOps.Permit, new JsonObject { ["session"] = session, ["offer"] = offer, ["permit"] = permit, ["expiresIn"] = 600, ["supporter"] = supporter, ["server"] = server });
+
+    /// <summary>The question is void (the supporter left, the time ran out).</summary>
+    public Task CancelPermanentAsync(string session, string offer) =>
+        SendAsync(DeskOps.PermanentCancel, new JsonObject { ["session"] = session, ["offer"] = offer });
+
     public Task ByeAsync(string session) => SendAsync(DeskOps.Bye, new JsonObject { ["session"] = session });
 
     /// <summary>The next handshake answer of the host (desk.*); other frames are skipped. Null when the socket closed.</summary>

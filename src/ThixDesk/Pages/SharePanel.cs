@@ -728,7 +728,24 @@ public sealed class SharePanel : UserControl
                     return;
                 }
 
-                await RunBusyAsync(progress => UnattendedAccess.EnableAsync(account.Id, group, progress));
+                try
+                {
+                    await RunBusyAsync(progress => UnattendedAccess.EnableAsync(account.Id, group, progress));
+                }
+                catch (ReplacementNeededException needed)
+                {
+                    // The agent on this PC is somebody else's (a supporter's permanent access, another server): it said so and changed nothing. Only the user's yes repeats the setup with --replace.
+                    var replace = await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Bestehende Fernwartung ersetzen?",
+                        $"Auf diesem PC ist schon {needed.Existing ?? "eine andere Fernwartung"} eingerichtet (Matgate-Agent). Wenn Sie fortfahren, wird sie durch den unbeaufsichtigten Zugriff über „{account.Name}“ ersetzt. Die bisherige Person kann dann nicht mehr auf diesen PC zugreifen; ihr Eintrag bleibt auf deren Server stehen, sie kann ihn dort entfernen.",
+                        "Ersetzen");
+                    if (!replace)
+                    {
+                        _unattendedMessage.Show("Nichts geändert: die bestehende Fernwartung bleibt.", InfoSeverity.Info);
+                        return;
+                    }
+
+                    await RunBusyAsync(progress => UnattendedAccess.EnableAsync(account.Id, group, progress, replace: true));
+                }
             }
             else
             {

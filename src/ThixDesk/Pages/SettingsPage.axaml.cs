@@ -62,6 +62,7 @@ public partial class SettingsPage : UserControl
             H264StateText.Text = H264Codec.StateText;
         });
         FilesSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SessionFiles = FilesSwitch.IsChecked == true }));
+        AskRememberSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { AskToRemember = AskRememberSwitch.IsChecked == true }));
         SyncServersSwitch.IsCheckedChanged += (_, _) => Apply(() => CloudSyncService.SetParts(SyncServersSwitch.IsChecked == true, SyncFavoritesSwitch.IsChecked == true));
         SyncFavoritesSwitch.IsCheckedChanged += (_, _) => Apply(() => CloudSyncService.SetParts(SyncServersSwitch.IsChecked == true, SyncFavoritesSwitch.IsChecked == true));
         CheckUpdatesSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { CheckForUpdates = CheckUpdatesSwitch.IsChecked == true }));
@@ -131,6 +132,7 @@ public partial class SettingsPage : UserControl
             ClipboardSwitch.IsChecked = settings.SessionClipboard;
             SoundSwitch.IsChecked = settings.SessionSound;
             FilesSwitch.IsChecked = settings.SessionFiles;
+            AskRememberSwitch.IsChecked = settings.AskToRemember;
             H264Switch.IsChecked = settings.SessionH264;
             H264Switch.IsEnabled = H264Codec.IsSupported && !locked;
             H264StateText.Text = H264Codec.StateText;
@@ -141,7 +143,7 @@ public partial class SettingsPage : UserControl
             AutoInstallSwitch.IsChecked = settings.InstallUpdatesAutomatically;
             foreach (var control in new Control[]
                      {
-                         ThemeChoice, OpenInChoice, ConfirmCloseSwitch, StatusSwitch, FullBarChoice, ResetButton,
+                         ThemeChoice, OpenInChoice, ConfirmCloseSwitch, StatusSwitch, FullBarChoice, ResetButton, AskRememberSwitch,
                      })
             {
                 control.IsEnabled = !locked;

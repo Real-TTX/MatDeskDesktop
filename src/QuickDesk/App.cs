@@ -61,5 +61,5 @@ public sealed class App : Application
         window.Show();
     }
 
-    private static IQuickDeskHost MakeHost(QuickDeskName target, Func<Matgate.Agent.Desk.DeskRequest, Task<bool>> ask) => new QuickDeskHost(target, ask);
+    private static IQuickDeskHost MakeHost(QuickDeskName target, QuickDeskAsks asks) => new QuickDeskHost(target, asks.Access, confirmPermanent: asks.Permanent);
 }

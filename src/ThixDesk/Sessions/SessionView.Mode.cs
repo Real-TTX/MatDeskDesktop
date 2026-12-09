@@ -139,6 +139,7 @@ public sealed partial class SessionView
         var view = IsViewOnly;
         _requestControl.IsVisible = _fullRequestControl.IsVisible = view && running;
         _secureAttention.IsVisible = _fullSecureAttention.IsVisible = !view && running;
+        UpdatePermanentButton();
     }
 
     private void ShowRequestState()

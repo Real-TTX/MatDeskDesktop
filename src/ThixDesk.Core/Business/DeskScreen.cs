@@ -63,6 +63,9 @@ public sealed class DeskScreenCallbacks
 
     /// <summary>The mode of the session is known or changed (any thread): it started, the person at the other computer gave or took the control, or a request was answered.</summary>
     public Action<DeskModeChange>? ModeChanged { get; init; }
+
+    /// <summary>Where an offer of permanent access is (any thread): the question is at the PC, the person said yes or no, the agent is being installed, it is done or failed (step 11 B).</summary>
+    public Action<DeskPermanentState>? PermanentChanged { get; init; }
 }
 
 /// <summary>
@@ -623,6 +626,9 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
 
                 SetPhase(DeskPhase.Opening);
                 break;
+            case DeskOps.Permanent:
+                ApplyPermanent(data);
+                break;
             case DeskOps.Mode:
                 ApplyMode(Text(data, "mode"), Text(data, "reason") ?? "");
                 break;
@@ -759,6 +765,33 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         return true;
     }
 
+    /// <summary>
+    /// "Dauerhaften Zugriff anbieten" (step 11 B): in the running, accepted session with a QuickDesk host the supporter offers permanent access (<c>desk.offerPermanent</c>). The server checks what it can know and the
+    /// host's person decides in a dialog of their own; how it goes comes back as <see cref="DeskScreenCallbacks.PermanentChanged"/> (<c>desk.permanent</c>). False: the session is not open (nothing was sent).
+    /// </summary>
+    public bool OfferPermanent()
+    {
+        if (Phase != DeskPhase.Open)
+        {
+            return false;
+        }
+
+        Post(DeskOps.OfferPermanent, ToData(new DeskOfferPermanent(_session)));
+        return true;
+    }
+
+    // desk.permanent: where the offer is (asked, granted, registered, done, declined, timeout, failed, refused).
+    private void ApplyPermanent(JsonObject data)
+    {
+        var state = Text(data, "state");
+        if (string.IsNullOrEmpty(state))
+        {
+            return;
+        }
+
+        _callbacks.PermanentChanged?.Invoke(new DeskPermanentState(_session, state, Text(data, "reason"), Text(data, "deskId")));
+    }
+
     // desk.mode: the session's mode changed or a request was answered. An answer that is not a change ("declined": still view) is reported all the same, so the page can say it.
     private void ApplyMode(string? mode, string reason)
     {
@@ -810,6 +843,9 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
     }
 
     private bool ServerCarries(string feature) => _serverFeatures is null || _serverFeatures.Contains(feature);
+
+    /// <summary>The server LISTS this feature in its info (unlike <see cref="ServerCarries"/>, an unknown answer is no): for what only a server that says so can do (<c>quickdesk-unattended</c>).</summary>
+    public bool ServerLists(string feature) => _serverFeatures?.Contains(feature) == true;
 
     // The other computer says what it allows (when the picture opens, and whenever its person switches something).
     private void ApplyFeatures(JsonObject data)

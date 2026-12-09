@@ -18,4 +18,7 @@ public sealed record DeskTarget(Guid ServerId, string ServerName, string DeskId,
     public string Mode { get; init; } = DeskModes.Control;
 
     public bool WantsView => Mode == DeskModes.View;
+
+    /// <summary>What the host is, when the list said so: <c>"quick"</c> (a QuickDesk program) or <c>"device"</c> (an installed agent); null for an ID that was typed (the server answers "not_a_quickdesk" to an offer for a device).</summary>
+    public string? HostKind { get; init; }
 }

@@ -1,5 +1,6 @@
 using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Desk;
+using Matgate.Agent.Install;
 using ThixDesk.Core.Business;
 
 namespace QuickDesk.Business;
@@ -49,12 +50,15 @@ public sealed class QuickDeskHost : IQuickDeskHost
     private bool _accepted;
     private bool _started;
     private (string Mode, DeskRequestKind Kind)? _asked;
+    private readonly string _machineName;
+    private readonly string _version;
 
     /// <param name="target">the server, the invitation and the support's name, from the file name or typed</param>
     /// <param name="ask">asks the person at the screen; true = Zulassen</param>
     /// <param name="retryDelay">tests: how soon a failed try is made again</param>
     /// <param name="newPassword">tests: the password to give</param>
-    public QuickDeskHost(QuickDeskName target, Func<DeskRequest, Task<bool>> ask, string? machineName = null, string? version = null, TimeSpan? retryDelay = null, Func<string>? newPassword = null)
+    public QuickDeskHost(QuickDeskName target, Func<DeskRequest, Task<bool>> ask, string? machineName = null, string? version = null, TimeSpan? retryDelay = null, Func<string>? newPassword = null,
+        Func<DeskPermanentRequest, Task<bool>>? confirmPermanent = null, Func<DeskPermanentGrant, CancellationToken, Task<DeskPermanentResult>>? installPermanent = null)
     {
         _target = target;
         _ask = ask;
@@ -69,7 +73,12 @@ public sealed class QuickDeskHost : IQuickDeskHost
             Log = text => System.Diagnostics.Debug.WriteLine("QuickDesk: " + text),
             RetryDelay = retryDelay ?? TimeSpan.FromSeconds(1),
             NewPassword = newPassword,
+            // "Dauerhafter Zugriff": offered only with a dialog of its own (a program without one does not say "permanent" in its hello, and no supporter can offer it)
+            ConfirmPermanent = confirmPermanent,
+            InstallPermanent = confirmPermanent is null ? null : installPermanent ?? InstallAsync,
         };
+        _machineName = hostOptions.Name;
+        _version = hostOptions.Version;
         _host = new DeskHost(hostOptions);
         _host.Changed += OnHostChanged;
         _host.Policy.Changed += () => Changed?.Invoke();
@@ -134,6 +143,7 @@ public sealed class QuickDeskHost : IQuickDeskHost
                 IdIsFixed = _host.IdIsFixed,
                 IdKeptDays = _host.IdKeptDays,
                 FixedIdBusy = _host.FixedIdBusy,
+                Permanent = _host.Permanent is { Step: not DeskPermanentStep.Idle } permanent ? new QuickDeskPermanent(permanent.Step, permanent.Supporter, permanent.Result) : null,
             };
         }
     }
@@ -235,6 +245,38 @@ public sealed class QuickDeskHost : IQuickDeskHost
         }
 
         Changed?.Invoke();
+    }
+
+
+    /// <summary>
+    /// The installer after the person's yes and the server's permit: the shared way of Mat.Agent (<see cref="PermanentInstaller"/> - loads the agent from <c>agent-latest</c>, checked, and starts its setup with administrator rights: Windows' user
+    /// account control, macOS' password window; the permit is in a file only this user reads, never on a command line). QuickDesk keeps nothing: the loaded agent and the file are in a folder of the temp directory that goes
+    /// when the installation is over. A declined question for rights is "cancelled" and nothing was set up.
+    /// </summary>
+    private async Task<DeskPermanentResult> InstallAsync(DeskPermanentGrant grant, CancellationToken cancellationToken)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "QuickDesk-agent-" + Guid.NewGuid().ToString("N")[..12]);
+        try
+        {
+            return await PermanentInstaller.InstallAsync(_target.Server, grant, folder, "QuickDesk/" + UserAgentToken(_version), text => System.Diagnostics.Debug.WriteLine("QuickDesk: " + text), cancellationToken, _machineName);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // the folder of a program that is still held goes with the temp directory
+            }
+        }
+    }
+
+    private static string UserAgentToken(string version)
+    {
+        var token = new string(version.Select(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_' ? character : '-').ToArray()).Trim('-');
+        return token.Length > 0 ? token : "unknown";
     }
 
     private async Task LookUpNameAsync()

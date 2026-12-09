@@ -1,3 +1,4 @@
+using Matgate.Agent.Install;
 using System.Text.Json.Nodes;
 using Avalonia.Headless.XUnit;
 using ThixDesk.Core.Business;

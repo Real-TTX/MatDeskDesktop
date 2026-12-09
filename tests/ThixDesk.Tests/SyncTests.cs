@@ -9,7 +9,7 @@ namespace ThixDesk.Tests;
 /// The sync with ThixCloud's general sync (app "desk") against <see cref="FakeCloud"/>: two computers (two data folders and computer names)
 /// that keep the desk servers and the favourites the same - new, changed, deleted - while a sign-in at a server never leaves its computer.
 /// </summary>
-public sealed class SyncTests : IDisposable
+public sealed partial class SyncTests : IDisposable
 {
     private const string Cloud = "https://cloud.example.test";
 

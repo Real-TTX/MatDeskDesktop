@@ -37,8 +37,13 @@ public sealed class StartPage : UserControl
     private readonly Button _connect = Ui.Button("play", "Verbinden", "MatButton.Primary");
     private readonly Button _remember = Ui.Button("star", "Merken");
     private readonly InfoBar _message = new();
-    private readonly ListBox _favorites = new();
-    private readonly StackPanel _favoritesBox = new() { Margin = new Thickness(0, 18, 0, 0), IsVisible = false };
+    private readonly MyComputersPanel _computers = new();
+    private readonly Border _rememberBar = new() { IsVisible = false, Padding = new Thickness(16, 12), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 0, 16) };
+    private readonly TextBlock _rememberText = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
+    private readonly TextBox _rememberName = new() { MinWidth = 220, MaxLength = 80, Watermark = "Name" };
+    private readonly Button _rememberYes = Ui.Button("star", "Merken", "MatButton.Primary");
+    private readonly Button _rememberLater = Ui.Button("clock", "Nicht jetzt");
+    private readonly Button _rememberNever = Ui.Button("x", "Nie fragen");
     private readonly InfoBar _sessionsMessage = new();
     private readonly ListBox _sessions = new();
     private readonly TextBlock _sessionsHint = new() { TextWrapping = TextWrapping.Wrap };
@@ -61,7 +66,7 @@ public sealed class StartPage : UserControl
         _server.SelectionChanged += (_, _) =>
         {
             ShowServerState();
-            ShowFavorites();
+            _computers.Render();
             _ = ShowModeAvailabilityAsync();
             _ = LoadSessionsAsync();
         };
@@ -76,7 +81,7 @@ public sealed class StartPage : UserControl
         _mode.ModeChanged += (_, _) =>
         {
             LoadSessionsRows();
-            ShowFavorites();
+            _computers.Render();
             _connect.Content = new IconLabel { Icon = _mode.Mode == DeskModes.View ? "eye" : "play", Text = _mode.Mode == DeskModes.View ? "Ansehen" : "Verbinden" };
         };
         AutomationProperties.SetName(_id, "Desk-ID");
@@ -94,27 +99,9 @@ public sealed class StartPage : UserControl
         _remember.Click += async (_, _) => await RememberAsync();
         ToolTip.SetTip(_remember, "Diesen Computer als Favorit merken – er steht dann auch auf deinen anderen Computern in der Liste.");
         _refresh.Click += (_, _) => _ = LoadSessionsAsync();
-        _favorites.Themed("MatList");
-        _favorites.ItemContainerTheme = Ui.Theme("MatCardRow");
-        _favorites.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<DeskFavorite>((item, _) => item is null ? new Panel() : FavoriteRow(item), supportsRecycling: false);
-        AutomationProperties.SetName(_favorites, "Favoriten");
-        _favorites.DoubleTapped += async (_, _) =>
-        {
-            if (_favorites.SelectedItem is DeskFavorite favorite)
-            {
-                await ConnectAsync(favorite.DeskId, favorite.Name);
-            }
-        };
-        _favorites.KeyDown += async (_, e) =>
-        {
-            if (e.Key == Key.Enter && _favorites.SelectedItem is DeskFavorite favorite)
-            {
-                e.Handled = true;
-                await ConnectAsync(favorite.DeskId, favorite.Name);
-            }
-        };
-        _favoritesBox.Children.Add(new TextBlock { Text = "Favoriten", FontWeight = FontWeight.SemiBold, FontSize = MatTokens.Type.FsLg, Margin = new Thickness(0, 0, 0, 6) });
-        _favoritesBox.Children.Add(_favorites);
+        _computers.PageMode = () => _mode.Mode;
+        _computers.ConnectRequested += (computer, mode) => _ = ConnectComputerAsync(computer, mode);
+        _computers.Told += (text, severity) => _message.Show(text, severity);
         _quickDesk.Click += async (_, _) => await CreateInviteAsync();
 
         _sessions.Themed("MatList");
@@ -167,17 +154,27 @@ public sealed class StartPage : UserControl
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 0, 0, 18),
         }.Themed("MatText.Muted"));
+        page.Children.Add(_rememberBar);
         page.Children.Add(columns);
         Content = new ScrollViewer { Content = page, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
 
-        _timer.Tick += (_, _) => _ = LoadSessionsAsync();
+        _timer.Tick += (_, _) =>
+        {
+            _ = LoadSessionsAsync();
+            _ = _computers.LoadAsync();
+        };
+        BuildRememberBar();
         Ui.WhileShown(this, () =>
         {
             SettingsService.Changed += OnChanged;
+            MyComputers.Changed += OnComputersChanged;
+            RememberPrompt.Changed += OnRememberChanged;
             _timer.Start();
         }, () =>
         {
             SettingsService.Changed -= OnChanged;
+            MyComputers.Changed -= OnComputersChanged;
+            RememberPrompt.Changed -= OnRememberChanged;
             _timer.Stop();
         }, Refresh);
     }
@@ -201,7 +198,21 @@ public sealed class StartPage : UserControl
 
     public Button RememberButton => _remember;
 
-    public ListBox Favorites => _favorites;
+    /// <summary>"Meine Computer" (the devices and the remembered computers).</summary>
+    public MyComputersPanel Computers => _computers;
+
+    /// <summary>The bar "Diesen Computer merken?" (tests); visible while the question is open.</summary>
+    public Border RememberBar => _rememberBar;
+
+    public Button RememberYesButton => _rememberYes;
+
+    public Button RememberLaterButton => _rememberLater;
+
+    public Button RememberNeverButton => _rememberNever;
+
+    public TextBox RememberNameBox => _rememberName;
+
+    public string RememberText => _rememberText.Text ?? "";
 
     public ListBox Sessions => _sessions;
 
@@ -240,7 +251,7 @@ public sealed class StartPage : UserControl
                 idRow,
                 modeRow,
                 new Border { Margin = new Thickness(0, 6, 0, 0), Child = _message },
-                _favoritesBox,
+                new Border { Margin = new Thickness(0, 18, 0, 0), Child = _computers },
                 sessionsHead,
                 _sessionsMessage,
                 list,
@@ -252,6 +263,91 @@ public sealed class StartPage : UserControl
     // ---- state ----
 
     private void OnChanged(object? sender, AppSettings settings) => Ui.Post(Refresh);
+
+    private void OnComputersChanged() => Ui.Post(() => _ = _computers.LoadAsync());
+
+    private void OnRememberChanged() => Ui.Post(ShowRememberBar);
+
+    // ---- "Diesen Computer merken?" ----
+
+    private void BuildRememberBar()
+    {
+        _rememberBar.Use(Border.BackgroundProperty, "Mat.AccentSoft").Use(Border.BorderBrushProperty, "Mat.Border");
+        _rememberText.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        AutomationProperties.SetName(_rememberName, "Name des Computers");
+        AutomationProperties.SetName(_rememberBar, "Diesen Computer merken?");
+        _rememberYes.Click += (_, _) => RememberAnswer(accept: true);
+        _rememberLater.Click += (_, _) => RememberAnswer(accept: false);
+        _rememberNever.Click += (_, _) => RememberNever();
+        ToolTip.SetTip(_rememberNever, "Nach einer Sitzung nicht mehr fragen (wieder einschalten: Einstellungen › Sitzungen).");
+        _rememberName.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                RememberAnswer(accept: true);
+            }
+        };
+        _rememberBar.Child = new StackPanel
+        {
+            Spacing = 8,
+            Children =
+            {
+                _rememberText,
+                new WrapPanel { Children = { new Border { Margin = new Thickness(0, 0, 10, 4), Child = _rememberName }, new Border { Margin = new Thickness(0, 0, 8, 4), Child = _rememberYes }, new Border { Margin = new Thickness(0, 0, 8, 4), Child = _rememberLater }, new Border { Margin = new Thickness(0, 0, 0, 4), Child = _rememberNever } } },
+            },
+        };
+        ShowRememberBar();
+    }
+
+    private void ShowRememberBar()
+    {
+        if (RememberPrompt.Pending is not { } question)
+        {
+            _rememberBar.IsVisible = false;
+            return;
+        }
+
+        _rememberText.Text = $"Diesen Computer merken? {DeskApi.FormatId(question.DeskId)} über „{question.ServerName}“ – dann steht er in „Meine Computer“, auch auf deinen anderen Computern.";
+        _rememberName.Text = question.SuggestedName;
+        _rememberBar.IsVisible = true;
+    }
+
+    private void RememberAnswer(bool accept)
+    {
+        try
+        {
+            if (accept)
+            {
+                RememberPrompt.Accept(_rememberName.Text);
+                _message.Show("Gemerkt. Der Computer steht jetzt in „Meine Computer“.", InfoSeverity.Success);
+            }
+            else
+            {
+                RememberPrompt.Dismiss();
+            }
+        }
+        catch (BusinessException exception)
+        {
+            _message.Show(exception.Message, InfoSeverity.Error);
+        }
+
+        ShowRememberBar();
+    }
+
+    private void RememberNever()
+    {
+        try
+        {
+            RememberPrompt.Never();
+        }
+        catch (BusinessException exception)
+        {
+            _message.Show(exception.Message, InfoSeverity.Error);
+        }
+
+        ShowRememberBar();
+    }
 
     /// <summary>Shows the servers (again after every change of the settings) and loads the waiting sessions of the chosen one.</summary>
     public void Refresh()
@@ -265,7 +361,7 @@ public sealed class StartPage : UserControl
         _idField.IsEnabled = _connect.IsEnabled = _remember.IsEnabled = any;
         _quickDesk.IsEnabled = false;
         ShowServerState();
-        ShowFavorites();
+        _computers.Render();
         _ = ShowModeAvailabilityAsync();
         if (!any)
         {
@@ -335,11 +431,13 @@ public sealed class StartPage : UserControl
             }
 
             var selected = (_sessions.SelectedItem as DeskSessionEntry)?.DeskId;
-            Ui.ShowItems(_sessions, entries, entries.FirstOrDefault(entry => entry.DeskId == selected));
-            _sessionsHint.Text = entries.Count == 0
+            // devices are in "Meine Computer"; the waiting sessions are the QuickDesk hosts
+            IReadOnlyList<DeskSessionEntry> waiting = [.. entries.Where(entry => entry.Kind != "device")];
+            Ui.ShowItems(_sessions, waiting, waiting.FirstOrDefault(entry => entry.DeskId == selected));
+            _sessionsHint.Text = waiting.Count == 0
                 ? "Im Moment wartet kein PC auf dich. Erstelle ein QuickDesk-Programm und schick es dem, den du unterstützen willst – oder gib oben eine ID ein."
                 : "";
-            _sessionsHint.IsVisible = entries.Count == 0;
+            _sessionsHint.IsVisible = waiting.Count == 0;
         }
         catch (OperationCanceledException)
         {
@@ -398,15 +496,8 @@ public sealed class StartPage : UserControl
         }
     }
 
-    // ---- favourites ----
+    // ---- remembering ----
 
-    /// <summary>The favourites of the chosen server (they come with ThixCloud from the other computers too).</summary>
-    private void ShowFavorites()
-    {
-        var favorites = Server is { } account ? DeskFavorites.Of(account.Id) : [];
-        _favorites.ItemsSource = favorites;
-        _favoritesBox.IsVisible = favorites.Count > 0;
-    }
 
     /// <summary>Keeps the Desk-ID in the box as a favourite; the name is asked (the one the server knows is the suggestion).</summary>
     private async Task RememberAsync()
@@ -435,51 +526,13 @@ public sealed class StartPage : UserControl
         try
         {
             DeskFavorites.Save(account.Id, deskId, name);
+            RememberPrompt.Withdraw(account.Id, deskId);
             _message.Show("Gemerkt. Der Favorit steht jetzt in der Liste – auf allen Computern, die mit derselben ThixCloud verbunden sind.", InfoSeverity.Success);
         }
         catch (BusinessException exception)
         {
             _message.Show(exception.Message, InfoSeverity.Error);
         }
-    }
-
-    private Control FavoriteRow(DeskFavorite favorite)
-    {
-        var text = new StackPanel
-        {
-            Margin = new Thickness(14, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Spacing = 2,
-            Children =
-            {
-                new TextBlock { Text = favorite.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
-                new TextBlock { Text = DeskApi.FormatId(favorite.DeskId), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 }.Themed("MatText.Muted"),
-            },
-        };
-        var viewing = _mode.Mode == DeskModes.View;
-        var connect = Ui.Button(viewing ? "eye" : "play", viewing ? "Ansehen" : "Verbinden", "MatButton.Primary");
-        AutomationProperties.SetName(connect, viewing ? $"{favorite.Name} ansehen" : $"Mit {favorite.Name} verbinden");
-        connect.Click += async (_, _) => await ConnectAsync(favorite.DeskId, favorite.Name);
-        var remove = Ui.Button("trash", "Entfernen");
-        AutomationProperties.SetName(remove, $"{favorite.Name} aus den Favoriten entfernen");
-        remove.IsEnabled = !AccessPolicy.IsConfigurationLocked;
-        remove.Click += (_, _) =>
-        {
-            try
-            {
-                DeskFavorites.Delete(favorite.Id);
-            }
-            catch (BusinessException exception)
-            {
-                _message.Show(exception.Message, InfoSeverity.Error);
-            }
-        };
-        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Children = { connect, remove } };
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), MinHeight = 56 };
-        row.Children.Add(Ui.IconTile("star", 38, 19));
-        row.Children.Add(Ui.Cell(text, 0, 1));
-        row.Children.Add(Ui.Cell(right, 0, 2));
-        return row;
     }
 
     // ---- connecting ----
@@ -506,30 +559,53 @@ public sealed class StartPage : UserControl
             return;
         }
 
+        // Where the server named the computer (the list), its name leads; typed by hand it is its ID.
+        var known = (_sessions.ItemsSource as IEnumerable<DeskSessionEntry>)?.FirstOrDefault(entry => entry.DeskId == deskId);
+        await OpenAsync(account, deskId, name ?? known?.Name, _mode.Mode, known is null ? null : known.ViewMode, known?.Kind);
+    }
+
+    /// <summary>A computer of "Meine Computer": <paramref name="mode"/> null = its standard mode, else the choice of the page. The server of the entry counts, not the one chosen above.</summary>
+    private async Task ConnectComputerAsync(MyComputer computer, string? mode)
+    {
+        _message.Hide();
+        if (DeskServers.Find(computer.ServerId) is not { } account)
+        {
+            _message.Show("Der Server dieses Computers ist nicht mehr eingerichtet.", InfoSeverity.Warning);
+            return;
+        }
+
+        var kind = computer.Source switch
+        {
+            ComputerSource.OwnDevice or ComputerSource.SharedDevice => "device",
+            ComputerSource.QuickHost => "quick",
+            _ => null,
+        };
+        // a device is known to carry the modes; a favourite that nobody listed is asked (view_unsupported says no)
+        await OpenAsync(account, computer.DeskId, computer.Name, mode ?? computer.Mode ?? _mode.Mode, computer.Source == ComputerSource.Favorite ? null : computer.ViewMode, kind);
+    }
+
+    private async Task OpenAsync(DeskServerAccount account, string deskId, string? name, string mode, bool? hostCanView, string? hostKind)
+    {
         if (!account.IsSignedIn)
         {
             _message.Show($"Dieser Computer ist bei „{account.Name}“ nicht angemeldet. Melde dich an, dann kannst du verbinden.", InfoSeverity.Warning);
             return;
         }
 
-        // Where the server named the computer (the list), its name leads; typed by hand it is its ID.
-        var known = (_sessions.ItemsSource as IEnumerable<DeskSessionEntry>)?.FirstOrDefault(entry => entry.DeskId == deskId);
-        name ??= known?.Name;
-
         // The list says whether a host can be watched without steering (an older program cannot): said now, instead of after a round trip. An ID without a list entry just asks (view_unsupported says no).
-        if (_mode.Mode == DeskModes.View && known is { ViewMode: false } && DeskServers.Carries(await DeskServers.InfoAsync(account), DeskApi.FeatureViewMode))
+        if (mode == DeskModes.View && hostCanView == false && DeskServers.Carries(await DeskServers.InfoAsync(account), DeskApi.FeatureViewMode))
         {
             _message.Show(DeskModeWords.HostCannotView, InfoSeverity.Warning);
             return;
         }
 
         // One session per computer: an open one is shown - in the mode it has, which is said when it is not the one chosen now.
-        if (SessionHub.OpenSessions.FirstOrDefault(open => open.Target.ServerId == account.Id && open.Target.DeskId == deskId) is { } running && running.IsViewOnly != (_mode.Mode == DeskModes.View))
+        if (SessionHub.OpenSessions.FirstOrDefault(open => open.Target.ServerId == account.Id && open.Target.DeskId == deskId) is { } running && running.IsViewOnly != (mode == DeskModes.View))
         {
             _message.Show($"Mit {running.Target.Title} besteht schon eine Sitzung ({running.DirectionText}) – sie wird gezeigt. Wenn Sie anders verbinden wollen, beenden Sie sie zuerst.", InfoSeverity.Info);
         }
 
-        SessionHub.Open(new DeskTarget(account.Id, account.Name, deskId, name ?? "") { Mode = _mode.Mode });
+        SessionHub.Open(new DeskTarget(account.Id, account.Name, deskId, name ?? "") { Mode = mode, HostKind = hostKind });
     }
 
     private Control Row(DeskSessionEntry entry)

@@ -68,6 +68,9 @@
                   <controls:IconLabel Icon="external" Text="Lizenz" />
                 </Button>
               </StackPanel>
+              <mat:MatSettingRow Title="Nach einer Sitzung fragen, ob der Computer gemerkt werden soll" Description="Nach einer Sitzung mit einer ID, die noch nicht in „Meine Computer“ steht, fragt die Startseite „Diesen Computer merken?“. Aus: es wird nicht mehr gefragt (merken geht weiter mit „Merken“).">
+                <ToggleSwitch x:Name="AskRememberSwitch" OnContent="" OffContent="" AutomationProperties.Name="Nach einer Sitzung fragen, ob der Computer gemerkt werden soll" />
+              </mat:MatSettingRow>
               <mat:MatSettingRow Title="Dateien senden" Description="Neue Sitzungen dürfen Dateien an den anderen PC schicken (dort landen sie im Ordner Downloads, und die Person am PC sieht es), solange der andere PC es erlaubt.">
                 <ToggleSwitch x:Name="FilesSwitch" OnContent="" OffContent="" AutomationProperties.Name="Dateien in neuen Sitzungen senden dürfen" />
               </mat:MatSettingRow>
@@ -189,7 +192,7 @@
                   <ToggleSwitch x:Name="SyncServersSwitch" OnContent="" OffContent="" AutomationProperties.Name="Server abgleichen" />
                 </mat:MatSettingRow>
                 <mat:MatSettingRow Title="Favoriten" BorderThickness="0"
-                                   Description="Name und Desk-ID der Computer, die du oft steuerst – nie ein Kennwort. Aus: die Favoriten bleiben auf diesem Computer.">
+                                   Description="Die Computer, die du dir merkst, mit Gruppen, Notizen, Standardmodus und zuletzt verbunden – nie ein Kennwort oder ein Token. Aus: sie bleiben auf diesem Computer.">
                   <ToggleSwitch x:Name="SyncFavoritesSwitch" OnContent="" OffContent="" AutomationProperties.Name="Favoriten abgleichen" />
                 </mat:MatSettingRow>
                 <TextBlock Theme="{StaticResource MatText.Muted}" TextWrapping="Wrap" Margin="0,10,0,0" x:Name="SyncNeverText"

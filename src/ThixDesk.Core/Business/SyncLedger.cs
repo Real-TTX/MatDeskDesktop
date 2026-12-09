@@ -26,13 +26,15 @@ internal static class SyncLedger
         return settings with { Sync = settings.Sync with { Tombstones = tombstones } };
     }
 
-    /// <summary>The rows the cloud does not have yet, servers before favourites, at most <paramref name="limit"/>.</summary>
+    /// <summary>The rows the cloud does not have yet, servers before favourites, groups and the extensions of the favourites, at most <paramref name="limit"/>.</summary>
     public static IReadOnlyList<PendingRow> Pending(int limit, Func<string, bool>? include = null)
     {
         var settings = SettingsService.Get();
         var rows = new List<PendingRow>();
         AddPending(rows, settings, SyncCollections.Servers, settings.Servers.Select(server => (server.Id, server.UpdateDate)));
         AddPending(rows, settings, SyncCollections.Favorites, settings.Favorites.Select(favorite => (favorite.Id, favorite.UpdateDate)));
+        AddPending(rows, settings, SyncCollections.Groups, settings.Groups.Select(group => (group.Id, group.UpdateDate)));
+        AddPending(rows, settings, SyncCollections.Computers, settings.Computers.Select(computer => (computer.Id, computer.UpdateDate)));
         foreach (var tombstone in settings.Sync.Tombstones)
         {
             var mark = settings.Sync.Marks.GetValueOrDefault(KeyOf(tombstone.Collection, tombstone.Id));
