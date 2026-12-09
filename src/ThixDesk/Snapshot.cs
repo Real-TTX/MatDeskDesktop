@@ -16,7 +16,7 @@ namespace ThixDesk;
 /// "ThixDesk --snapshot &lt;folder&gt;": draws the windows of ThixDesk into PNG files without a screen (Avalonia headless with Skia, the
 /// real windows, themes and fonts of the machine), in light and dark, at 1x and their natural size – the pictures of docs/images and of
 /// ThixLauncher's store, in MatDesktop's look. It works in a temporary data folder (Program sets it) filled with <see cref="SampleData"/>
-/// (two servers and the computers that wait on one of them), with a pinned clock, version 1.0.0 on the release channel and a fixed
+/// (two servers, the built-in master and the computers that wait on one of them), with a pinned clock, version 1.0.0 on the release channel and a fixed
 /// computer name. No real session, tray icon, registry value, network or update check is touched.
 /// </summary>
 internal static class Snapshot
@@ -43,7 +43,7 @@ internal static class Snapshot
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
-        "main-start", "main-start-computers", "main-start-options", "main-start-incoming", "main-start-invite", "main-server-form",
+        "main-start", "main-start-computers", "main-start-options", "main-start-incoming", "main-start-invite", "main-server-form", "main-server-form-master",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
         "main-about", "main-folded", "toast",
     ];
@@ -266,6 +266,12 @@ internal static class Snapshot
         Save(window, folder, $"main-server-form-{theme}.png", report);
         window.GoBack();
 
+        // the form of the built-in master: the address fixed, no "Entfernen"
+        window.ShowServerForm(DeskServers.Master()!.Id);
+        Settle(window);
+        Save(window, folder, $"main-server-form-master-{theme}.png", report);
+        window.GoBack();
+
         // The about page tells this machine's system and folder: the pictures show a typical installation instead.
         window.ShowAbout();
         var about = (AboutPage)window.CurrentPage!;
@@ -341,6 +347,9 @@ internal static class Snapshot
     private static IDisposable Isolate()
     {
         IsDrawing = true;
+        // the pictures show the built-in master as every ThixDesk has it (SampleData.Server answers for it: no network)
+        var master = DeskServers.MasterAddress;
+        DeskServers.MasterAddress = DeskServers.MasterUrl;
         AppClock.Pin(Moment);
         AppInfo.Pin(Version, Channel, buildNumber: 0, MachineName);
         AutostartService.UseInMemoryEntry(true);
@@ -356,6 +365,7 @@ internal static class Snapshot
             AutostartService.UseInMemoryEntry(null);
             AppInfo.Pin(null);
             AppClock.Pin(null);
+            DeskServers.MasterAddress = master;
             IsDrawing = false;
         });
     }

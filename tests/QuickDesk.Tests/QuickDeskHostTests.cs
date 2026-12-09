@@ -210,7 +210,7 @@ public sealed class QuickDeskHostTests
 
     [Theory]
     [InlineData("quickdesk_off", "keine QuickDesk-Programme")]
-    [InlineData("invite_required", "verlangt eine Einladung")]
+    [InlineData("invite_required", "nur mit Einladung zu")]
     [InlineData("invite_unknown", "unbekannt oder abgelaufen")]
     public async Task ARefusalOfTheServerIsToldInThePersonsWords(string word, string expected)
     {

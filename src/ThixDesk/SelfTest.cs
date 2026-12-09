@@ -102,7 +102,8 @@ internal static class SelfTest
             SampleData.Create();
             SettingsStore.Reset();
             var accounts = DeskServers.Accounts();
-            Ensure(accounts.Count == 2 && DeskServers.Default()?.Id == SampleData.OfficeServerId, "servers not read back");
+            Ensure(accounts.Count == 3 && DeskServers.Default()?.Id == SampleData.OfficeServerId, "servers not read back");
+            Ensure(DeskServers.Master() is { Name: "desk.thixapps.de", ServerUrl: DeskServers.MasterUrl } master && master.Id == DeskServers.MasterId, "the master server is not there");
             Ensure(DeskServers.ReadToken(DeskServers.Find(SampleData.OfficeServerId)!) == "mgd_sample", "the token is not in the vault");
             var check = await DeskServers.CheckAsync(SampleData.OfficeUrl);
             Ensure(check.IsDeskServer, check.Message);
@@ -216,9 +217,12 @@ internal static class SelfTest
             Ensure(window.StartPage.Sessions.ItemCount == 2, $"the start page shows {window.StartPage.Sessions.ItemCount} waiting sessions");
             window.ShowSettings(Pages.SettingsPage.ServersTab);
             await Settle();
-            Ensure(window.SettingsPage.Servers.List.ItemCount == 2, "the servers are not listed");
+            Ensure(window.SettingsPage.Servers.List.ItemCount == 3, "the servers are not listed");
             window.ShowServerForm(SampleData.OfficeServerId);
             await Settle();
+            window.ShowServerForm(DeskServers.Master()!.Id);
+            await Settle();
+            Ensure(window.ServerForm.UrlBox.IsReadOnly && !window.ServerForm.Layout.Delete.IsVisible, "the master's form lets its address be changed or offers to remove it");
             window.ShowServerForm(null);
             await Settle();
             window.ShowSettings();

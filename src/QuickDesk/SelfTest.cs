@@ -53,6 +53,11 @@ internal static class SelfTest
             var read = QuickDeskInfo.FromOwnName();
             Ensure(!(own?.StartsWith(QuickDeskName.Prefix, StringComparison.OrdinalIgnoreCase) == true && read is null), $"the name {own} carries a code that is not read");
             report.AppendLine(read is null ? "own name: none" : $"own name: {read.Server} {read.Invite}");
+
+            // without a name the window connects to the master (the own NAME is still none)
+            var master = QuickDeskName.Create(new Uri(QuickDeskName.MasterUrl), null, null);
+            Ensure(QuickDeskInfo.AddressOf(master.Server) == "desk.thixapps.de" && master.Invite is null, "the master server is not read");
+            report.AppendLine(read is null ? $"target: master {QuickDeskInfo.AddressOf(master.Server)}" : $"target: {QuickDeskInfo.AddressOf(read.Server)}");
             return Task.FromResult(own ?? "");
         });
 

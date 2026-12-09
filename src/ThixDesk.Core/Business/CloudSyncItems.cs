@@ -120,6 +120,17 @@ internal static class CloudSyncItems
                 return;
             }
 
+            if (DeskServers.IsMaster(local))
+            {
+                // Only an older ThixDesk can remove the built-in master: it stays, as a change newer than that removal, so it goes up again and ThixCloud has it back.
+                Log.Info("Sync: the master server was removed on another computer (an older ThixDesk) - it stays and goes up again.");
+                SettingsService.UpdateServers(current => current with
+                {
+                    Servers = [.. current.Servers.Select(server => server.Id == id ? server with { UpdateDate = SyncLedger.NextStamp(item.UpdatedAt) } : server)],
+                });
+                return;
+            }
+
             if (local is { IsSignedIn: true })
             {
                 TokenStore.Delete(id.ToString("D"), SecretKind.Server);
@@ -158,6 +169,15 @@ internal static class CloudSyncItems
             return;
         }
 
+        // The master keeps its address (only an older ThixDesk can have changed it): the rest is taken, and the corrected item goes up again as a newer change.
+        var updateDate = item.UpdatedAt;
+        if (DeskServers.IsMaster(local) && !string.Equals(local!.ServerUrl, server.ServerUrl, StringComparison.OrdinalIgnoreCase))
+        {
+            Log.Info("Sync: another computer changed the address of the master server - it stays here and goes up again.");
+            server = server with { ServerUrl = local.ServerUrl };
+            updateDate = SyncLedger.NextStamp(item.UpdatedAt);
+        }
+
         // the sign-in of this computer stays with the account - unless the address changed: then the token belongs to the old server
         var addressChanged = local is not null && !string.Equals(local.ServerUrl, server.ServerUrl, StringComparison.OrdinalIgnoreCase);
         if (addressChanged && local!.IsSignedIn)
@@ -169,7 +189,7 @@ internal static class CloudSyncItems
         var merged = server with
         {
             Id = id,
-            UpdateDate = item.UpdatedAt,
+            UpdateDate = updateDate,
             UserName = keep?.UserName ?? "",
             DisplayName = keep?.DisplayName ?? "",
             DeviceId = keep?.DeviceId,
