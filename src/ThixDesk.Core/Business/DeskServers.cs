@@ -109,8 +109,10 @@ public static class DeskServers
     /// <summary>
     /// Makes sure the master is there - at every start, after a pull of ThixCloud. Adds it when no account has its address (kind MatDesk, no network: kind and
     /// version are filled in later by <see cref="RefreshMasterAsync"/>), with <see cref="MasterId"/> and the early <see cref="MasterAddedStamp"/>; an account
-    /// with that address under another id IS the master (no second one). A default that is missing or points nowhere becomes the master; a chosen default
-    /// stays. Under every policy: the master is part of the program, not something the user sets up (DisableServers = no NEW servers; LockConfiguration
+    /// with that address under another id IS the master (no second one). A chosen default stays. A default that is missing or points nowhere becomes what
+    /// <see cref="Default"/> showed: the master once it is there - but when the master is added now to settings that already have servers (a ThixDesk before
+    /// the master, whose default was removed), the first account, the one that version showed as "Standard". One rule with <see cref="Default"/> and
+    /// <see cref="Delete"/>: what a session shows is what the next start shows. Under every policy: the master is part of the program, not something the user sets up (DisableServers = no NEW servers; LockConfiguration
     /// keeps it from being changed like every account). Never throws: a settings file that cannot be written leaves it for the next start.
     /// </summary>
     public static DeskServerAccount? EnsureMaster()
@@ -133,6 +135,7 @@ public static class DeskServers
             {
                 var next = current;
                 var known = current.Servers.FirstOrDefault(IsMaster);
+                var shown = known ?? current.Servers.FirstOrDefault(); // what Default() shows for a default that points nowhere
                 if (known is null)
                 {
                     // MasterId taken by another address (only an older ThixDesk can have changed the master's address): the master gets an id of its own here.
@@ -159,7 +162,7 @@ public static class DeskServers
                     Log.Info($"The master server {url} was added.");
                 }
 
-                return next.Servers.Any(server => server.Id == next.DefaultServerId) ? next : next with { DefaultServerId = known.Id };
+                return next.Servers.Any(server => server.Id == next.DefaultServerId) ? next : next with { DefaultServerId = (shown ?? known).Id };
             });
             CloudSyncService.Kick();
             return saved.Servers.FirstOrDefault(IsMaster);
@@ -209,12 +212,19 @@ public static class DeskServers
 
     public static DeskServerAccount? Find(Guid id) => Accounts().FirstOrDefault(account => account.Id == id);
 
-    /// <summary>The server used when none is chosen: the one marked as default, else the first.</summary>
+    /// <summary>
+    /// The server used when none is chosen: the one marked as default, else the master, else the first (the rule <see cref="EnsureMaster"/> pins at the next start,
+    /// so the "Standard" mark does not move after a restart).
+    /// </summary>
     public static DeskServerAccount? Default()
     {
         var settings = SettingsService.Get();
-        return settings.Servers.FirstOrDefault(account => account.Id == settings.DefaultServerId) ?? settings.Servers.FirstOrDefault();
+        return settings.Servers.FirstOrDefault(account => account.Id == settings.DefaultServerId) ?? settings.Servers.FirstOrDefault(IsMaster) ?? settings.Servers.FirstOrDefault();
     }
+
+    /// <summary>The default once the default account <paramref name="id"/> is removed: the master (null only without one - then <see cref="Default"/> shows the first).</summary>
+    internal static Guid? DefaultAfterRemoving(AppSettings settings, Guid id) =>
+        settings.Servers.FirstOrDefault(server => server.Id != id && IsMaster(server))?.Id;
 
     public static void SetDefault(Guid id)
     {
@@ -313,7 +323,7 @@ public static class DeskServers
             {
                 Servers = [.. settings.Servers.Where(item => item.Id != id)],
                 Favorites = [.. settings.Favorites.Where(item => item.ServerId != id)],
-                DefaultServerId = settings.DefaultServerId == id ? null : settings.DefaultServerId,
+                DefaultServerId = settings.DefaultServerId == id ? DefaultAfterRemoving(settings, id) : settings.DefaultServerId,
             };
         });
         CloudSyncService.Kick();

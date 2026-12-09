@@ -111,12 +111,33 @@ public sealed partial class SyncTests
         Newer();
         _anna.Use();
         await _anna.SyncAsync();
-        var master = Assert.Single(DeskServers.Accounts());
-        Assert.Equal((DeskServers.MasterId, MasterServerTests.StandIn, "Umgezogen"), (master.Id, master.ServerUrl, master.Name));
 
-        // the corrected one goes up again
+        // the master stays as it was here - address, kind, name; nothing of the other server mixed in
+        var master = DeskServers.Master()!;
+        Assert.Equal((DeskServers.MasterId, MasterServerTests.StandIn, "desk.example.net", Mat.Remote.Contracts.Desk.DeskApi.KindMatDesk), (master.Id, master.ServerUrl, master.Name, master.Kind));
+
+        // the server the user moved it to is not lost: an account of its own, with the name given to it
+        var moved = Assert.Single(DeskServers.Accounts(), account => !DeskServers.IsMaster(account));
+        Assert.Equal(("Umgezogen", "https://matgate.example.test", Mat.Remote.Contracts.Desk.DeskApi.KindMatgate), (moved.Name, moved.ServerUrl, moved.Kind));
+        Assert.False(moved.IsSignedIn);
+
+        // both go up: the corrected master and the moved server
         await _anna.SyncAsync();
-        Assert.Contains(MasterServerTests.StandIn, Assert.Single(_cloud.Live(SyncCollections.Servers)).Data, StringComparison.Ordinal);
+        var live = _cloud.Live(SyncCollections.Servers);
+        Assert.Equal(2, live.Count);
+        Assert.Contains(live, item => item.Key == DeskServers.MasterId.ToString("D") && item.Data!.Contains(MasterServerTests.StandIn, StringComparison.Ordinal));
+        Assert.Contains(live, item => item.Key == moved.Id.ToString("D") && item.Data!.Contains("matgate.example.test", StringComparison.Ordinal));
+        Assert.Empty(SyncLedger.Pending(100));
+
+        // the laptop (updated now) gets the master back and keeps the server it moved to
+        _laptop.Use();
+        await _laptop.SyncAsync();
+        Assert.Equal(MasterServerTests.StandIn, DeskServers.Find(DeskServers.MasterId)!.ServerUrl);
+        Assert.Equal("Umgezogen", DeskServers.Find(moved.Id)!.Name);
+        Assert.Equal(2, DeskServers.Accounts().Count);
+
+        // a third computer correcting the same change makes the same account (the id comes from the address): still two in ThixCloud
+        Assert.Equal(moved.Id, CloudSyncItems.MovedMasterId("https://matgate.example.test/"));
     }
 
     [Fact]

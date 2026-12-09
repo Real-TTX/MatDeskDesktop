@@ -100,6 +100,47 @@ public sealed class MasterServerTests : IDisposable
     }
 
     [Fact]
+    public async Task RemovingTheDefaultMakesTheMasterTheDefaultAtOnceAndAfterTheNextStart()
+    {
+        DeskServers.EnsureMaster();
+        var office = await DeskServers.SaveAsync(new DeskServerAccount { Name = "Büro", ServerUrl = "https://matgate.example.test" });
+        await DeskServers.SaveAsync(new DeskServerAccount { Name = "Labor", ServerUrl = "https://desk.example.test" });
+        DeskServers.SetDefault(office.Id);
+
+        DeskServers.Delete(office.Id);
+
+        // this session shows what the next start shows: the master, not the first account left
+        Assert.Equal(DeskServers.MasterId, SettingsService.Get().DefaultServerId);
+        Assert.Equal(DeskServers.MasterId, DeskServers.Default()!.Id);
+        DeskServers.EnsureMaster();
+        Assert.Equal(DeskServers.MasterId, DeskServers.Default()!.Id);
+
+        // a default that points nowhere while the master is there: Default() shows the master too, and the next start pins it
+        SettingsService.UpdateServers(settings => settings with { DefaultServerId = null });
+        Assert.Equal(DeskServers.MasterId, DeskServers.Default()!.Id);
+        DeskServers.EnsureMaster();
+        Assert.Equal(DeskServers.MasterId, SettingsService.Get().DefaultServerId);
+    }
+
+    [Fact]
+    public async Task SettingsOfAThixDeskBeforeTheMasterKeepTheServerItShowedAsStandard()
+    {
+        // 0.3.45: two servers, the default removed once (null) - it showed the first as "Standard"
+        DeskServers.MasterAddress = null;
+        var office = await DeskServers.SaveAsync(new DeskServerAccount { Name = "Büro", ServerUrl = "https://matgate.example.test" });
+        await DeskServers.SaveAsync(new DeskServerAccount { Name = "Labor", ServerUrl = "https://desk.example.test" });
+        SettingsService.UpdateServers(settings => settings with { DefaultServerId = null });
+        Assert.Equal(office.Id, DeskServers.Default()!.Id);
+        DeskServers.MasterAddress = StandIn;
+
+        DeskServers.EnsureMaster();
+
+        Assert.Equal(3, DeskServers.Accounts().Count);
+        Assert.Equal(office.Id, SettingsService.Get().DefaultServerId);
+        Assert.Equal(office.Id, DeskServers.Default()!.Id);
+    }
+
+    [Fact]
     public async Task TheMasterCannotBeRemovedButEveryOtherServerCan()
     {
         DeskServers.EnsureMaster();

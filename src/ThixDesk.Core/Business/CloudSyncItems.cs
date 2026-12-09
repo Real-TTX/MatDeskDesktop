@@ -141,7 +141,7 @@ internal static class CloudSyncItems
                 Servers = [.. current.Servers.Where(server => server.Id != id)],
                 Favorites = [.. current.Favorites.Where(favorite => favorite.ServerId != id)],
                 Computers = [.. current.Computers.Where(computer => current.Favorites.All(favorite => favorite.Id != computer.Id || favorite.ServerId != id))],
-                DefaultServerId = current.DefaultServerId == id ? null : current.DefaultServerId,
+                DefaultServerId = current.DefaultServerId == id ? DeskServers.DefaultAfterRemoving(current, id) : current.DefaultServerId,
             });
             return;
         }
@@ -150,6 +150,12 @@ internal static class CloudSyncItems
         if (!IsUsableUrl(server.ServerUrl))
         {
             Log.Warning($"Sync: server {item.Key} has an address this computer does not accept");
+            return;
+        }
+
+        if (DeskServers.IsMaster(local) && !string.Equals(local!.ServerUrl, server.ServerUrl, StringComparison.OrdinalIgnoreCase))
+        {
+            KeepMasterAndAddMovedServer(local, server, item);
             return;
         }
 
@@ -169,15 +175,6 @@ internal static class CloudSyncItems
             return;
         }
 
-        // The master keeps its address (only an older ThixDesk can have changed it): the rest is taken, and the corrected item goes up again as a newer change.
-        var updateDate = item.UpdatedAt;
-        if (DeskServers.IsMaster(local) && !string.Equals(local!.ServerUrl, server.ServerUrl, StringComparison.OrdinalIgnoreCase))
-        {
-            Log.Info("Sync: another computer changed the address of the master server - it stays here and goes up again.");
-            server = server with { ServerUrl = local.ServerUrl };
-            updateDate = SyncLedger.NextStamp(item.UpdatedAt);
-        }
-
         // the sign-in of this computer stays with the account - unless the address changed: then the token belongs to the old server
         var addressChanged = local is not null && !string.Equals(local.ServerUrl, server.ServerUrl, StringComparison.OrdinalIgnoreCase);
         if (addressChanged && local!.IsSignedIn)
@@ -189,7 +186,7 @@ internal static class CloudSyncItems
         var merged = server with
         {
             Id = id,
-            UpdateDate = updateDate,
+            UpdateDate = item.UpdatedAt,
             UserName = keep?.UserName ?? "",
             DisplayName = keep?.DisplayName ?? "",
             DeviceId = keep?.DeviceId,
@@ -201,6 +198,59 @@ internal static class CloudSyncItems
             Servers = [.. current.Servers.Where(existing => existing.Id != id), merged],
             DefaultServerId = current.DefaultServerId ?? id,
         });
+    }
+
+    /// <summary>
+    /// An older ThixDesk (one without the built-in master) moved the master's account to another server: the master stays here as it is - its address, kind,
+    /// version, name and sign-in - and goes up again as a newer change; the server the user moved it to is kept as an account of its own (the user's intent, not
+    /// lost), under an id made from its address, so every computer that corrects the same change adds the same account (one in ThixCloud, not one per computer).
+    /// </summary>
+    private static void KeepMasterAndAddMovedServer(DeskServerAccount master, DeskServerAccount moved, SyncItemDto item)
+    {
+        Log.Info("Sync: another computer changed the address of the master server - it stays here and goes up again; that server is kept as an account of its own.");
+        var movedId = MovedMasterId(moved.ServerUrl);
+        var stamp = SyncLedger.NextStamp(item.UpdatedAt);
+        Store(SyncCollections.Servers, item, current =>
+        {
+            var next = current with
+            {
+                Servers = [.. current.Servers.Select(server => server.Id == master.Id ? server with { UpdateDate = stamp } : server)],
+            };
+
+            var known = current.Servers.Any(server => server.Id == movedId || string.Equals(server.ServerUrl, moved.ServerUrl, StringComparison.OrdinalIgnoreCase));
+            var removedHere = current.Sync.Tombstones.Any(entry => entry.Collection == SyncCollections.Servers && entry.Id == movedId);
+            if (known || removedHere)
+            {
+                return next;
+            }
+
+            // the name the older computer gave it - unless it is just the master's name, which would show two accounts called the same
+            var name = string.Equals(moved.Name.Trim(), master.Name.Trim(), StringComparison.OrdinalIgnoreCase) || moved.Name.Trim().Length == 0
+                ? new Uri(moved.ServerUrl).IdnHost
+                : moved.Name;
+            var added = moved with
+            {
+                Id = movedId,
+                Name = name,
+                UpdateDate = stamp,
+                UserName = "",
+                DisplayName = "",
+                DeviceId = null,
+                ProtectedToken = "",
+                LastChecked = null,
+            };
+            return next with { Servers = [.. next.Servers, added] };
+        });
+    }
+
+    /// <summary>The id of the account a moved master becomes: the same on every computer for the same address (a name-based GUID of it).</summary>
+    internal static Guid MovedMasterId(string serverUrl)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("thixdesk/moved-master/" + serverUrl.TrimEnd('/').ToLowerInvariant()));
+        var bytes = hash[..16];
+        bytes[7] = (byte)((bytes[7] & 0x0F) | 0x50);
+        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
+        return new Guid(bytes);
     }
 
     private static bool ApplyFavorite(Guid id, SyncItemDto item)

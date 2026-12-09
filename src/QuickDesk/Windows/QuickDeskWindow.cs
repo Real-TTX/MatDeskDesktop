@@ -233,6 +233,9 @@ public sealed class QuickDeskWindow : MatWindow
 
     public QuickDeskPhase Phase => _shown;
 
+    /// <summary>The small line over the address ("Sie sind verbunden mit" / "Nicht verbunden mit"); empty while it is hidden.</summary>
+    public string ServerLabelText => _serverLabel.IsVisible ? _serverLabel.Text ?? "" : "";
+
     /// <summary>The server's address, the large line.</summary>
     public string ServerHostText => _serverHost.Text ?? "";
 
@@ -422,6 +425,8 @@ public sealed class QuickDeskWindow : MatWindow
         _connectionPanel.IsVisible = !needAddress;
         _serverHost.Text = needAddress ? "Wo ist Ihr Support?" : state.ServerAddress;
         _serverLabel.IsVisible = !needAddress;
+        // refused or ended: not "verbunden" (the status under it says why)
+        _serverLabel.Text = state.Phase is QuickDeskPhase.Failed or QuickDeskPhase.Stopped ? "Nicht verbunden mit" : "Sie sind verbunden mit";
         var claim = needAddress || state.ServerName.Length == 0 || state.ServerName.Equals(state.ServerAddress, StringComparison.OrdinalIgnoreCase) ? "" : $"nennt sich „{state.ServerName}“";
         _serverClaim.Text = claim;
         _serverClaim.IsVisible = claim.Length > 0;
@@ -435,7 +440,8 @@ public sealed class QuickDeskWindow : MatWindow
         _copyId.IsEnabled = _copyPassword.IsEnabled = _newPassword.IsEnabled = online && state.Phase != QuickDeskPhase.Reconnecting;
         _status.Text = state.Phase switch
         {
-            QuickDeskPhase.Connecting => "Verbinde mit Ihrem Support …",
+            // the master is nobody's support (no invitation, no name)
+            QuickDeskPhase.Connecting => _onMaster ? "Verbinde mit dem Server …" : "Verbinde mit Ihrem Support …",
             QuickDeskPhase.Online => "Bereit. Nennen Sie Ihrem Support die ID und das Kennwort.",
             QuickDeskPhase.Asking => AskingText(state),
             QuickDeskPhase.Watching => state.ViewerMode == DeskModes.View ? $"{state.Viewer} sieht gerade Ihren Bildschirm." : $"{state.Viewer} steuert gerade Ihren PC." + (state.ControlRequested ? " Steuerung angefragt." : ""),
@@ -447,7 +453,7 @@ public sealed class QuickDeskWindow : MatWindow
         _fixedNote.Text = state.FixedIdBusy && online ? QuickDeskInfo.FixedIdBusyText : state.IdIsFixed && online ? $"Das ist die ID dieses Computers: bei jedem Start dieselbe, solange {state.IdKeptDays ?? 90} Tage nicht ohne Nutzung vergehen. Das Kennwort ist bei jedem Start neu." : "";
         _fixedNote.IsVisible = _fixedNote.Text.Length > 0;
         _revoke.IsVisible = state.Phase == QuickDeskPhase.Watching && state.ViewerMode != DeskModes.View;
-        _problem.Text = state.Problem ?? "";
+        _problem.Text = QuickDeskInfo.ProblemForWindow(state.Problem, _otherAddress.IsVisible) ?? "";
         _problem.IsVisible = !string.IsNullOrEmpty(state.Problem);
         _problem.Margin = new Thickness(0, 6, 0, 0);
 

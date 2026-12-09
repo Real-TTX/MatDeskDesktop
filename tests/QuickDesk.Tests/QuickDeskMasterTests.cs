@@ -53,6 +53,8 @@ public sealed class QuickDeskMasterTests
         Assert.Equal(QuickDeskPhase.Connecting, window.Phase);
         Assert.Equal("desk.example.net", window.ServerHostText);
         Assert.True(window.OtherAddressButton.IsVisible);
+        // the master is nobody's support
+        Assert.Equal("Verbinde mit dem Server …", window.StatusText);
 
         // online at the master: another address can still be chosen
         window.Render(master.State = master.State with { Phase = QuickDeskPhase.Online, ServerName = "MatDesk", DeskId = "482915307", Password = "x7k2pq" });
@@ -133,7 +135,8 @@ public sealed class QuickDeskMasterTests
 
         await WaitFor(() => window.Phase == QuickDeskPhase.Failed);
 
-        Assert.Equal("Der Server nimmt dieses Programm nicht an.", window.StatusText);
+        // refused: the head does not say "verbunden"
+        Assert.Equal(("Nicht verbunden mit", "Der Server nimmt dieses Programm nicht an."), (window.ServerLabelText, window.StatusText));
         Assert.Equal("Dieser Server lässt QuickDesk nur mit Einladung zu. Bitten Sie Ihren Support um einen Einladungslink oder geben Sie eine andere Adresse ein.", window.ProblemText);
         Assert.True(window.OtherAddressButton.IsVisible);
         Assert.Single(server.Registrations);
