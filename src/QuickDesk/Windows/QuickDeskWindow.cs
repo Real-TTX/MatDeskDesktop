@@ -561,7 +561,7 @@ public sealed class QuickDeskWindow : MatWindow
             hints.Add(Ui.Colored("Ihr Support hat Ihnen diese Datei geschickt und sieht Sie bereits in seiner Liste – Sie müssen nichts nennen, Ihr Support meldet sich bei Ihnen.", "Mat.Text"));
         }
 
-        hints.Add(Ui.Colored("Bevor jemand Ihren Bildschirm sieht, werden Sie immer gefragt – die Frage nennt, ob er nur ansehen oder auch steuern möchte. Wer nur ansieht, kann später fragen, ob er steuern darf; Sie entscheiden jedes Mal und können die Steuerung jederzeit zurücknehmen. Wenn Sie dieses Fenster schließen, ist alles beendet: nichts wird installiert, nichts bleibt zurück.", "Mat.TextMuted", 12.5));
+        hints.Add(Ui.Colored("Bevor jemand Ihren Bildschirm sieht, werden Sie immer gefragt – die Frage nennt, ob er nur ansehen oder auch steuern möchte. Wer nur ansieht, kann später fragen, ob er steuern darf; Sie entscheiden jedes Mal und können die Steuerung jederzeit zurücknehmen. Wenn Sie dieses Fenster schließen, ist alles beendet. QuickDesk installiert von sich aus nichts: nur wenn Ihr Support „Dauerhaften Zugriff“ anbietet und Sie in einem eigenen Fenster ausdrücklich zustimmen, wird ein Programm eingerichtet – sonst bleibt nichts zurück.", "Mat.TextMuted", 12.5));
         hints.Add(Ui.Colored(
             OperatingSystem.IsMacOS()
                 ? "Beim ersten Zugriff fragt macOS nach „Bildschirmaufnahme“ und „Bedienungshilfen“: Erlauben Sie beides unter Systemeinstellungen › Datenschutz & Sicherheit, sonst sieht Ihr Support nur einen leeren Bildschirm und kann nichts bedienen."

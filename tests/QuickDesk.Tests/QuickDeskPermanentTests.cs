@@ -21,7 +21,7 @@ namespace QuickDesk.Tests;
 /// </summary>
 public sealed class QuickDeskPermanentTests
 {
-    private static readonly string Platform = OperatingSystem.IsWindows() ? "windows" : "macos";
+    private static string ThemeName() => Avalonia.Application.Current!.RequestedThemeVariant == Avalonia.Styling.ThemeVariant.Dark ? "dark" : "light";
 
     private static async Task Until(Func<bool> condition, string what)
     {
@@ -215,37 +215,42 @@ public sealed class QuickDeskPermanentTests
     [AvaloniaFact]
     public async Task TheQuestionSaysWhoWhatAndHowToRemoveItAndTheDefaultIsNo()
     {
-        var (window, host) = QuickDeskWindowTests.Open(QuickDeskWindowTests.Target);
-        window.Render(QuickDeskWindowTests.Online(host, QuickDeskPhase.Watching, "Anna Schmidt"));
-        using var cancel = new CancellationTokenSource();
-
-        var answer = window.AskPermanentAsync(new DeskPermanentRequest("Anna Schmidt", "Support Schmoldt IT", cancel.Token));
-        QuickDeskWindowTests.Settle();
-
-        var dialog = window.PermanentQuestion!;
-        Assert.NotNull(dialog);
-        Assert.True(dialog.Topmost);
-        Assert.Equal("Dauerhaften Zugriff erlauben?", dialog.Question);
-        var text = QuickDeskWindowTests.FindText(dialog);
-        Assert.Contains("Anna Schmidt", text, StringComparison.Ordinal);
-        Assert.Contains("über desk.rltx.de (nennt sich „Support Schmoldt IT“)", text, StringComparison.Ordinal);
-        Assert.Contains("künftig ohne Nachfrage", dialog.Body, StringComparison.Ordinal);
-        Assert.Contains("auch wenn QuickDesk nicht läuft", dialog.Body, StringComparison.Ordinal);
-        Assert.Contains("Matgate Agent", dialog.Body, StringComparison.Ordinal);
-        Assert.Contains("roter Rahmen", dialog.Body, StringComparison.Ordinal);
-        Assert.Contains("Einstellungen › Apps › „Matgate Agent – Fernwartung durch Anna Schmidt (Support Schmoldt IT)“ deinstallieren", dialog.Body, StringComparison.Ordinal);
-        Assert.Contains("„Fernwartung entfernen (Matgate Agent)“ im Ordner Programme", dialog.Body, StringComparison.Ordinal);
-        // "Ablehnen" is what Enter and Escape do; "Erlauben" is never the default
-        Assert.True(dialog.DeclineButton.IsDefault && dialog.DeclineButton.IsCancel);
-        Assert.False(dialog.AllowButton.IsDefault);
-        Assert.False(answer.IsCompleted);
-        QuickDeskWindowTests.Save(dialog, "permanent-question");
-
-        dialog.AllowButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        QuickDeskWindowTests.Settle();
-        Assert.True(await answer.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.Null(window.PermanentQuestion);
-        window.Close();
+        foreach (var theme in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark })
+        {
+            Avalonia.Application.Current!.RequestedThemeVariant = theme;
+            var (window, host) = QuickDeskWindowTests.Open(QuickDeskWindowTests.Target);
+            window.Render(QuickDeskWindowTests.Online(host, QuickDeskPhase.Watching, "Anna Schmidt"));
+            using var cancel = new CancellationTokenSource();
+    
+            var answer = window.AskPermanentAsync(new DeskPermanentRequest("Anna Schmidt", "Support Schmoldt IT", cancel.Token));
+            QuickDeskWindowTests.Settle();
+    
+            var dialog = window.PermanentQuestion!;
+            Assert.NotNull(dialog);
+            Assert.True(dialog.Topmost);
+            Assert.Equal("Dauerhaften Zugriff erlauben?", dialog.Question);
+            var text = QuickDeskWindowTests.FindText(dialog);
+            Assert.Contains("Anna Schmidt", text, StringComparison.Ordinal);
+            Assert.Contains("über desk.rltx.de (nennt sich „Support Schmoldt IT“)", text, StringComparison.Ordinal);
+            Assert.Contains("künftig ohne Nachfrage", dialog.Body, StringComparison.Ordinal);
+            Assert.Contains("auch wenn QuickDesk nicht läuft", dialog.Body, StringComparison.Ordinal);
+            Assert.Contains("Matgate Agent", dialog.Body, StringComparison.Ordinal);
+            Assert.Contains("roter Rahmen", dialog.Body, StringComparison.Ordinal);
+            Assert.Contains("Einstellungen › Apps › „Matgate Agent – Fernwartung durch Anna Schmidt (Support Schmoldt IT)“ deinstallieren", dialog.Body, StringComparison.Ordinal);
+            Assert.Contains("„Fernwartung entfernen (Matgate Agent)“ im Ordner Programme", dialog.Body, StringComparison.Ordinal);
+            // "Ablehnen" is what Enter and Escape do; "Erlauben" is never the default
+            Assert.True(dialog.DeclineButton.IsDefault && dialog.DeclineButton.IsCancel);
+            Assert.False(dialog.AllowButton.IsDefault);
+            Assert.False(answer.IsCompleted);
+            QuickDeskWindowTests.Save(dialog, "permanent-question-" + ThemeName());
+    
+            dialog.AllowButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            QuickDeskWindowTests.Settle();
+            Assert.True(await answer.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Null(window.PermanentQuestion);
+            window.Close();
+        }
+        Avalonia.Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
     }
 
     [AvaloniaFact]
@@ -280,38 +285,43 @@ public sealed class QuickDeskPermanentTests
     [AvaloniaFact]
     public void TheNamesInTheQuestionAreCleanedAndTheWindowStaysWhileTheInstallerRuns()
     {
-        var (window, host) = QuickDeskWindowTests.Open(QuickDeskWindowTests.Target);
-        window.Render(QuickDeskWindowTests.Online(host));
-        Assert.False(window.PermanentCard.IsVisible);
-
-        host.State = host.State with { Permanent = new QuickDeskPermanent(DeskPermanentStep.Installing, "Anna Schmidt", null) };
-        window.Render(host.State);
-        Assert.True(window.PermanentCard.IsVisible);
-        Assert.Contains("wird eingerichtet", window.PermanentTitle, StringComparison.Ordinal);
-        Assert.Contains("Rückfrage nach Administratorrechten", window.PermanentText, StringComparison.Ordinal);
-        Assert.False(window.QuitButton.IsEnabled);
-        QuickDeskWindowTests.Save(window, "permanent-installing");
-
-        // closing the window does not leave a setup nobody can see: it stays while the installer runs
-        window.Close();
-        QuickDeskWindowTests.Settle();
-        Assert.Equal(0, host.Stops);
-
-        host.State = host.State with { Permanent = new QuickDeskPermanent(DeskPermanentStep.Done, "Anna Schmidt", new DeskPermanentResult(true)) };
-        window.Render(host.State);
-        Assert.Contains("ist eingerichtet", window.PermanentTitle, StringComparison.Ordinal);
-        Assert.Contains("Anna Schmidt kann diesen PC künftig ohne Nachfrage erreichen", window.PermanentText, StringComparison.Ordinal);
-        Assert.Contains("Entfernen:", window.PermanentText, StringComparison.Ordinal);
-        Assert.True(window.QuitButton.IsEnabled);
-        QuickDeskWindowTests.Save(window, "permanent-done");
-
-        host.State = host.State with { Permanent = new QuickDeskPermanent(DeskPermanentStep.Failed, null, new DeskPermanentResult(false, DeskPermanentResult.Cancelled, ElevatedAgent.DeclinedText)) };
-        window.Render(host.State);
-        Assert.Contains("nicht eingerichtet", window.PermanentTitle, StringComparison.Ordinal);
-        Assert.Contains("Es ist nichts zurückgeblieben.", window.PermanentText, StringComparison.Ordinal);
-        window.Close();
-        QuickDeskWindowTests.Settle();
-        Assert.Equal(1, host.Stops);
+        foreach (var theme in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark })
+        {
+            Avalonia.Application.Current!.RequestedThemeVariant = theme;
+            var (window, host) = QuickDeskWindowTests.Open(QuickDeskWindowTests.Target);
+            window.Render(QuickDeskWindowTests.Online(host));
+            Assert.False(window.PermanentCard.IsVisible);
+    
+            host.State = host.State with { Permanent = new QuickDeskPermanent(DeskPermanentStep.Installing, "Anna Schmidt", null) };
+            window.Render(host.State);
+            Assert.True(window.PermanentCard.IsVisible);
+            Assert.Contains("wird eingerichtet", window.PermanentTitle, StringComparison.Ordinal);
+            Assert.Contains("Rückfrage nach Administratorrechten", window.PermanentText, StringComparison.Ordinal);
+            Assert.False(window.QuitButton.IsEnabled);
+            QuickDeskWindowTests.Save(window, "permanent-installing-" + ThemeName());
+    
+            // closing the window does not leave a setup nobody can see: it stays while the installer runs
+            window.Close();
+            QuickDeskWindowTests.Settle();
+            Assert.Equal(0, host.Stops);
+    
+            host.State = host.State with { Permanent = new QuickDeskPermanent(DeskPermanentStep.Done, "Anna Schmidt", new DeskPermanentResult(true)) };
+            window.Render(host.State);
+            Assert.Contains("ist eingerichtet", window.PermanentTitle, StringComparison.Ordinal);
+            Assert.Contains("Anna Schmidt kann diesen PC künftig ohne Nachfrage erreichen", window.PermanentText, StringComparison.Ordinal);
+            Assert.Contains("Entfernen:", window.PermanentText, StringComparison.Ordinal);
+            Assert.True(window.QuitButton.IsEnabled);
+            QuickDeskWindowTests.Save(window, "permanent-done-" + ThemeName());
+    
+            host.State = host.State with { Permanent = new QuickDeskPermanent(DeskPermanentStep.Failed, null, new DeskPermanentResult(false, DeskPermanentResult.Cancelled, ElevatedAgent.DeclinedText)) };
+            window.Render(host.State);
+            Assert.Contains("nicht eingerichtet", window.PermanentTitle, StringComparison.Ordinal);
+            Assert.Contains("Es ist nichts zurückgeblieben.", window.PermanentText, StringComparison.Ordinal);
+            window.Close();
+            QuickDeskWindowTests.Settle();
+            Assert.Equal(1, host.Stops);
+        }
+        Avalonia.Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
     }
 
     [Fact]

@@ -182,6 +182,20 @@ public sealed partial class UnattendedAccessTests
     }
 
     [Fact]
+    public async Task ADeviceASupporterMadeThroughQuickDeskIsNotThisSwitchesAndIsNotRenewedByIt()
+    {
+        using var data = new TestData();
+        var rig = await SetUpAsync(data);
+        var mine = MachineIdentity.InstallId;
+        // same machine id (a supporter tried it on their own PC), but it came from QuickDesk: it belongs to that offer, not to this switch
+        rig.Server.Devices.Add(new DeviceEntry("111222333", "alter-name", Os, false, DeviceAssignment.User, null, mine) { Origin = DeviceOrigins.QuickDesk, Supporter = "Anna Schmidt" });
+
+        await UnattendedAccess.EnableAsync(rig.Account.Id, null);
+
+        Assert.Null(Assert.Single(rig.Server.DeviceRequests).ReplaceDeskId);
+    }
+
+    [Fact]
     public async Task AnotherComputerOfTheSameNameIsNotTakenOver()
     {
         using var data = new TestData();

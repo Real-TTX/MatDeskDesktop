@@ -178,7 +178,7 @@ public static class UnattendedAccess
         var installId = MachineIdentity.InstallId;
         var before = installId is null
             ? null
-            : (await DeskClient.DevicesAsync(serverId, cancellationToken)).FirstOrDefault(entry => string.Equals(entry.InstallId, installId, StringComparison.Ordinal) && entry.Os == os);
+            : (await DeskClient.DevicesAsync(serverId, cancellationToken)).FirstOrDefault(entry => string.Equals(entry.InstallId, installId, StringComparison.Ordinal) && entry.Os == os && entry.Origin != DeviceOrigins.QuickDesk); // a device a supporter made through QuickDesk is not this switch's
         var device = await DeskClient.RegisterDeviceAsync(serverId, name, os, groupId, before?.DeskId, installId, cancellationToken);
         var registered = true;
         try

@@ -121,6 +121,20 @@ internal static class SelfTest
             return Task.FromResult($"{SyncLedger.Pending(100).Count} changes for the cloud");
         });
 
+        await Check("groups and computers (sync items keep the fields they do not know)", () =>
+        {
+            var id = Guid.NewGuid();
+            var item = new SyncItemDto { Collection = SyncCollections.Groups, Key = id.ToString("D"), Data = """{"v":2,"name":"Kunden","order":1024,"icon":"star","updateDate":"2026-12-09T10:00:00Z"}""", UpdatedAt = DateTimeOffset.UtcNow };
+            Ensure(CloudSyncItems.Apply(item), "the group was not taken over");
+            SettingsStore.Reset();
+            var group = DeskComputers.FindGroup(id);
+            Ensure(group is { Name: "Kunden", Version: 2 } && group.Extra?.ContainsKey("icon") == true, "the group or its extra field did not survive a save");
+            var back = CloudSyncItems.ToItem(new PendingRow(SyncCollections.Groups, id, false, group!.UpdateDate));
+            Ensure(back?.Data is { } data && data.Contains("\"icon\":\"star\"", StringComparison.Ordinal) && data.Contains("\"v\":2", StringComparison.Ordinal), "the extra field did not go back");
+            DeskComputers.DeleteGroup(id);
+            return Task.FromResult("");
+        });
+
         await Check("install options (installer.json, arguments)", () =>
         {
             Ensure(InstallerOptions.Config is { Autostart: not null, DesktopShortcut: not null, AutomaticUpdates: not null }, "installer.json not read");
@@ -197,7 +211,9 @@ internal static class SelfTest
             window.ShowFromTray();
             await Settle();
             await window.StartPage.LoadSessionsAsync();
-            Ensure(window.StartPage.Sessions.ItemCount == 3, $"the start page shows {window.StartPage.Sessions.ItemCount} waiting sessions");
+            await window.StartPage.Computers.LoadAsync();
+            Ensure(window.StartPage.Computers.Computers.Count == 4 && window.StartPage.Computers.ShownSections.Count == 3, $"Meine Computer shows {window.StartPage.Computers.Computers.Count} computers in {window.StartPage.Computers.ShownSections.Count} sections");
+            Ensure(window.StartPage.Sessions.ItemCount == 2, $"the start page shows {window.StartPage.Sessions.ItemCount} waiting sessions");
             window.ShowSettings(Pages.SettingsPage.ServersTab);
             await Settle();
             Ensure(window.SettingsPage.Servers.List.ItemCount == 2, "the servers are not listed");
