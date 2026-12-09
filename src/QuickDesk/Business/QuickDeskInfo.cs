@@ -64,6 +64,19 @@ public static class QuickDeskInfo
     /// <summary>What to say under the ID when the fixed ID of this computer is held by another connection and this start took a random one (<see cref="QuickDeskState.FixedIdBusy"/>).</summary>
     public const string FixedIdBusyText = "Die feste ID dieses Computers ist gerade belegt (anderes Programm, anderer Benutzer oder der installierte Agent) – diese ID gilt nur für diesen Start.";
 
+    /// <summary>The server's word when it takes QuickDesk only with an invitation (<c>403 invite_required</c> of <c>POST /api/desk/quick</c>; Mat.Desk.Server / Matgate).</summary>
+    public const string InviteRequired = "invite_required";
+
+    /// <summary>What the window says then where "Andere Adresse" is offered (the master, a typed address): in plain words, with the way out.</summary>
+    public const string InviteRequiredText = "Dieser Server lässt QuickDesk nur mit Einladung zu. Bitten Sie Ihren Support um einen Einladungslink oder geben Sie eine andere Adresse ein.";
+
+    /// <summary>The same where no other address can be chosen (a server from the file name or <c>--server</c>): no way out that is not there.</summary>
+    public const string InviteRequiredAskSupportText = "Dieser Server lässt QuickDesk nur mit Einladung zu. Bitten Sie Ihren Support um einen Einladungslink.";
+
+    /// <summary>The problem as the window shows it: the invite-only refusal names "eine andere Adresse" only when the window offers "Andere Adresse".</summary>
+    public static string? ProblemForWindow(string? problem, bool otherAddressOffered) =>
+        !otherAddressOffered && problem == InviteRequiredText ? InviteRequiredAskSupportText : problem;
+
     /// <summary>The server's word for a problem, in the person's words; null when there is none to say.</summary>
     public static string? ProblemText(string? problem, QuickDeskPhase phase)
     {
@@ -75,7 +88,9 @@ public static class QuickDeskInfo
         return problem switch
         {
             "quickdesk_off" => "Dieser Server nimmt keine QuickDesk-Programme an. Bitten Sie Ihren Support um eine andere Möglichkeit.",
-            "invite_required" => "Dieser Server verlangt eine Einladung. Bitten Sie Ihren Support, Ihnen den Link noch einmal zu schicken.",
+            // the server takes QuickDesk only with an invitation (QuickDesk mode "invite") and this one has none - the master without an address in the file name, or a typed address: 403, no retry
+            // (where the window offers no other address it says InviteRequiredAskSupportText instead, ProblemForWindow)
+            InviteRequired => InviteRequiredText,
             "invite_unknown" => "Die Einladung ist unbekannt oder abgelaufen. Bitten Sie Ihren Support um einen neuen Link.",
             "unreachable" => "Der Server ist nicht erreichbar. QuickDesk versucht es weiter – prüfen Sie Ihre Internetverbindung.",
             "too_many_requests" => "Der Server ist gerade beschäftigt. QuickDesk versucht es gleich noch einmal.",

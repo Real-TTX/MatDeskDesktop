@@ -258,6 +258,12 @@ public sealed class QuickDeskWindowTests
         Assert.False(window.OtherAddressButton.IsVisible);
         window.Render(host.State with { Phase = QuickDeskPhase.Failed, Problem = "Der Server nimmt kein QuickDesk an." });
         Assert.False(window.OtherAddressButton.IsVisible);
+
+        // an invite-only server without an invitation (a hand-made code, --server): the words name no other address, because there is no way to type one
+        window.Render(host.State with { Phase = QuickDeskPhase.Failed, Problem = QuickDeskInfo.ProblemText(QuickDeskInfo.InviteRequired, QuickDeskPhase.Failed) });
+        Assert.False(window.OtherAddressButton.IsVisible);
+        Assert.Equal("Dieser Server lässt QuickDesk nur mit Einladung zu. Bitten Sie Ihren Support um einen Einladungslink.", window.ProblemText);
+        Assert.Equal("Nicht verbunden mit", window.ServerLabelText);
         window.Close();
     }
 

@@ -101,6 +101,9 @@ public partial class App : Application
             SettingsService.Remember(settings => settings with { FirstStartDone = true });
         }
 
+        // The master server is always there (no network: what it is, is asked in the background below).
+        DeskServers.EnsureMaster();
+
         ApplyTheme(SettingsService.Get().Theme);
         SettingsService.Changed += (_, settings) => Ui.Post(() => ApplyTheme(settings.Theme));
 
@@ -112,6 +115,7 @@ public partial class App : Application
         // "Diesen PC freigeben" was on when ThixDesk ended: it shares again; a device that is still to be taken away on the server is taken away now.
         _ = Task.Run(() => ShareThisPc.ResumeAsync());
         _ = Task.Run(() => UnattendedAccess.ResumeAsync());
+        _ = Task.Run(() => DeskServers.RefreshMasterAsync());
         _ = ConnectFromLauncherAsync();
 
         var startHidden = args.Contains(TrayArgument) || args.Contains(AutostartService.StartupArgument);

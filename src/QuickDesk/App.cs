@@ -56,7 +56,8 @@ public sealed class App : Application
             e.Handled = true;
         };
 
-        var window = new QuickDeskWindow(_target, MakeHost);
+        // without a server in the file name (and without --server) QuickDesk connects to the master at once
+        var window = new QuickDeskWindow(_target, MakeHost, master: new Uri(QuickDeskName.MasterUrl));
         desktop.MainWindow = window;
         window.Show();
     }

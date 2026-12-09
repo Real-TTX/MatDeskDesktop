@@ -570,6 +570,9 @@ public static class CloudSyncService
             if (!changes.HasMore || changes.Items.Count == 0)
             {
                 CloudSyncItems.ReconcileDuplicates();
+
+                // whatever came, the built-in master is there afterwards (and a default that pointed to a removed server points to it)
+                DeskServers.EnsureMaster();
                 foreach (var item in waiting)
                 {
                     Log.Info($"Sync: favourite {item.Key} is for a server that is not here; not taken over");

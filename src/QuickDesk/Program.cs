@@ -8,7 +8,7 @@ namespace QuickDesk;
 internal static class Program
 {
     /// <summary>
-    /// QuickDesk: the server comes from the program's own file name (QuickDesk_&lt;code&gt;.exe, QuickDesk_&lt;code&gt;.app). Without a code the person types the address.
+    /// QuickDesk: the server comes from the program's own file name (QuickDesk_&lt;code&gt;.exe, QuickDesk_&lt;code&gt;.app). Without a code it is the master server (desk.thixapps.de); "Andere Adresse" lets the person type another.
     /// For tries: <c>--server https://desk.example.com [--invite K7Q2] [--name "Support"]</c> says the same as a file name would (the same rules: https, http only for this
     /// computer). <c>--self-test &lt;report&gt;</c> checks the published program (CI).
     /// </summary>
@@ -36,7 +36,7 @@ internal static class Program
         return result;
     }
 
-    /// <summary>The server, the invitation and the support's name: the arguments of a try, else the name of the file; null = ask.</summary>
+    /// <summary>The server, the invitation and the support's name: the arguments of a try, else the name of the file; null = none (the window takes the master).</summary>
     internal static QuickDeskName? ReadTarget(string[] args)
     {
         string? Option(string name)
