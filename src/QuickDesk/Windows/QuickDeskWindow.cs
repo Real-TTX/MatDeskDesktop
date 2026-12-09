@@ -16,7 +16,7 @@ namespace QuickDesk.Windows;
 
 /// <summary>
 /// The one window of QuickDesk: whom the person is connected to (the server's ADDRESS large - the one thing nobody can choose freely - and what the server or the file name calls itself small under it), the ID and the session password to tell the
-/// supporter, what is going on, and "Beenden". Without a server in the file name it first asks for "Adresse Ihres Supports" (not remembered).
+/// supporter, what is going on, and "Beenden". Without a server in the file name it connects to the master server (desk.thixapps.de) at once; "Andere Adresse" asks for "Adresse Ihres Supports" (not remembered).
 /// It also asks the question before an access (<see cref="ThixDesk.Share.AccessDialog"/>) and puts up the red frame and the bar while somebody watches
 /// (<see cref="ThixDesk.Share.SessionOverlay"/>). Closing the window ends QuickDesk entirely - the host is stopped, the frame is taken down, nothing stays behind.
 /// </summary>
@@ -60,12 +60,14 @@ public sealed class QuickDeskWindow : MatWindow
     private QuickDeskPhase _shown = QuickDeskPhase.NeedAddress;
     private bool _ended;
     private bool _typed;
+    private bool _onMaster;
     private CancellationTokenSource? _checking;
 
     /// <param name="target">what the file name said; null = ask for the address</param>
     /// <param name="makeHost">makes the host for a server (tests give a fake)</param>
     /// <param name="lookUp">asks a typed address what it is (<c>/app/api/desk/info</c>); tests give a fake</param>
-    public QuickDeskWindow(QuickDeskName? target, Func<QuickDeskName, QuickDeskAsks, IQuickDeskHost> makeHost, Func<Uri, CancellationToken, Task<DeskInfo?>>? lookUp = null)
+    /// <param name="master">where to connect at once when the file name names no server (the program gives <see cref="QuickDeskName.MasterUrl"/>, tests a fake); null = ask for the address</param>
+    public QuickDeskWindow(QuickDeskName? target, Func<QuickDeskName, QuickDeskAsks, IQuickDeskHost> makeHost, Func<Uri, CancellationToken, Task<DeskInfo?>>? lookUp = null, Uri? master = null)
     {
         _makeHost = makeHost;
         _lookUp = lookUp ?? ((server, token) => QuickDeskInfo.LookUpAsync(server, token));
@@ -212,6 +214,12 @@ public sealed class QuickDeskWindow : MatWindow
         {
             Connect(target);
         }
+        else if (master is not null)
+        {
+            // No server in the file name: the master at once (no invitation, no name of a support); "Andere Adresse" lets the person type another one.
+            _onMaster = true;
+            Connect(QuickDeskName.Create(master, null, null));
+        }
         else
         {
             Opened += (_, _) => _address.Focus();
@@ -224,6 +232,9 @@ public sealed class QuickDeskWindow : MatWindow
     public IQuickDeskHost? Host => _host;
 
     public QuickDeskPhase Phase => _shown;
+
+    /// <summary>The small line over the address ("Sie sind verbunden mit" / "Nicht verbunden mit"); empty while it is hidden.</summary>
+    public string ServerLabelText => _serverLabel.IsVisible ? _serverLabel.Text ?? "" : "";
 
     /// <summary>The server's address, the large line.</summary>
     public string ServerHostText => _serverHost.Text ?? "";
@@ -371,6 +382,7 @@ public sealed class QuickDeskWindow : MatWindow
         Dialog?.Close();
         PermanentQuestion?.Close();
         _typed = false;
+        _onMaster = false;
         Render(new QuickDeskState(QuickDeskPhase.NeedAddress, "", "", null, "", null, null, false));
         _address.Focus();
     }
@@ -413,10 +425,14 @@ public sealed class QuickDeskWindow : MatWindow
         _connectionPanel.IsVisible = !needAddress;
         _serverHost.Text = needAddress ? "Wo ist Ihr Support?" : state.ServerAddress;
         _serverLabel.IsVisible = !needAddress;
+        // refused or ended: not "verbunden" (the status under it says why)
+        _serverLabel.Text = state.Phase is QuickDeskPhase.Failed or QuickDeskPhase.Stopped ? "Nicht verbunden mit" : "Sie sind verbunden mit";
         var claim = needAddress || state.ServerName.Length == 0 || state.ServerName.Equals(state.ServerAddress, StringComparison.OrdinalIgnoreCase) ? "" : $"nennt sich „{state.ServerName}“";
         _serverClaim.Text = claim;
         _serverClaim.IsVisible = claim.Length > 0;
-        _otherAddress.IsVisible = _typed && state.Phase is QuickDeskPhase.Connecting or QuickDeskPhase.Reconnecting or QuickDeskPhase.Failed;
+        // a typed address can be left while it does not work; the master (no address in the file name) also while it does: the person may have been told another address
+        _otherAddress.IsVisible = (_typed && state.Phase is QuickDeskPhase.Connecting or QuickDeskPhase.Reconnecting or QuickDeskPhase.Failed)
+            || (_onMaster && state.Phase is QuickDeskPhase.Connecting or QuickDeskPhase.Online or QuickDeskPhase.Reconnecting or QuickDeskPhase.Failed);
 
         var online = state.Phase is QuickDeskPhase.Online or QuickDeskPhase.Asking or QuickDeskPhase.Watching or QuickDeskPhase.Reconnecting && state.DeskId is not null;
         _id.Text = online && state.DeskId is { } id ? DeskApi.FormatId(id) : "––– ––– –––";
@@ -424,7 +440,8 @@ public sealed class QuickDeskWindow : MatWindow
         _copyId.IsEnabled = _copyPassword.IsEnabled = _newPassword.IsEnabled = online && state.Phase != QuickDeskPhase.Reconnecting;
         _status.Text = state.Phase switch
         {
-            QuickDeskPhase.Connecting => "Verbinde mit Ihrem Support …",
+            // the master is nobody's support (no invitation, no name)
+            QuickDeskPhase.Connecting => _onMaster ? "Verbinde mit dem Server …" : "Verbinde mit Ihrem Support …",
             QuickDeskPhase.Online => "Bereit. Nennen Sie Ihrem Support die ID und das Kennwort.",
             QuickDeskPhase.Asking => AskingText(state),
             QuickDeskPhase.Watching => state.ViewerMode == DeskModes.View ? $"{state.Viewer} sieht gerade Ihren Bildschirm." : $"{state.Viewer} steuert gerade Ihren PC." + (state.ControlRequested ? " Steuerung angefragt." : ""),
@@ -436,7 +453,7 @@ public sealed class QuickDeskWindow : MatWindow
         _fixedNote.Text = state.FixedIdBusy && online ? QuickDeskInfo.FixedIdBusyText : state.IdIsFixed && online ? $"Das ist die ID dieses Computers: bei jedem Start dieselbe, solange {state.IdKeptDays ?? 90} Tage nicht ohne Nutzung vergehen. Das Kennwort ist bei jedem Start neu." : "";
         _fixedNote.IsVisible = _fixedNote.Text.Length > 0;
         _revoke.IsVisible = state.Phase == QuickDeskPhase.Watching && state.ViewerMode != DeskModes.View;
-        _problem.Text = state.Problem ?? "";
+        _problem.Text = QuickDeskInfo.ProblemForWindow(state.Problem, _otherAddress.IsVisible) ?? "";
         _problem.IsVisible = !string.IsNullOrEmpty(state.Problem);
         _problem.Margin = new Thickness(0, 6, 0, 0);
 

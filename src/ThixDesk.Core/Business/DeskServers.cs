@@ -74,16 +74,157 @@ public static class DeskServers
         }
     }
 
+    // ---- The built-in master server ----
+
+    /// <summary>The master server (desk.thixapps.de, a MatDesk) that every ThixDesk has as an account; the same constant QuickDesk connects to.</summary>
+    public const string MasterUrl = QuickDeskName.MasterUrl;
+
+    /// <summary>The id the master gets when ThixDesk adds it: the same on every computer, so ThixCloud sees one account and not one per computer.</summary>
+    public static readonly Guid MasterId = Guid.Parse("4d3a7c51-6e2b-4f0d-9a1c-de5c0de5a001");
+
+    /// <summary>
+    /// The change stamp of a master that ThixDesk added by itself: an early, fixed one, so that a rename made on another computer is always newer than
+    /// the master a fresh computer adds (a fresh start must not overwrite it in ThixCloud).
+    /// </summary>
+    internal static readonly DateTimeOffset MasterAddedStamp = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// The address of the master in use: <see cref="MasterUrl"/>. Tests point it at a fake address (served by their handler) or set it to null - then there is no
+    /// master at all, as it would be when it could not be added (the "kein Server" states).
+    /// </summary>
+    public static string? MasterAddress { get; internal set; } = MasterUrl;
+
+    /// <summary>"desk.thixapps.de": the host of the master, its first name and the name in its messages.</summary>
+    public static string MasterHost => MasterAddress is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.IdnHost : "desk.thixapps.de";
+
+    /// <summary>Whether an account is the built-in master: the one with the master's address (whatever its id - one typed in by hand before is the master too).</summary>
+    public static bool IsMaster(DeskServerAccount? account) =>
+        account is not null && MasterAddress is { } url && string.Equals(account.ServerUrl.TrimEnd('/'), url, StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsMaster(Guid id) => IsMaster(Find(id));
+
+    /// <summary>The master account; null only when it could not be added (or a test left it out).</summary>
+    public static DeskServerAccount? Master() => Accounts().FirstOrDefault(IsMaster);
+
+    /// <summary>
+    /// Makes sure the master is there - at every start, after a pull of ThixCloud. Adds it when no account has its address (kind MatDesk, no network: kind and
+    /// version are filled in later by <see cref="RefreshMasterAsync"/>), with <see cref="MasterId"/> and the early <see cref="MasterAddedStamp"/>; an account
+    /// with that address under another id IS the master (no second one). A chosen default stays. A default that is missing or points nowhere becomes what
+    /// <see cref="Default"/> showed: the master once it is there - but when the master is added now to settings that already have servers (a ThixDesk before
+    /// the master, whose default was removed), the first account, the one that version showed as "Standard". One rule with <see cref="Default"/> and
+    /// <see cref="Delete"/>: what a session shows is what the next start shows. Under every policy: the master is part of the program, not something the user sets up (DisableServers = no NEW servers; LockConfiguration
+    /// keeps it from being changed like every account). Never throws: a settings file that cannot be written leaves it for the next start.
+    /// </summary>
+    public static DeskServerAccount? EnsureMaster()
+    {
+        if (MasterAddress is not { } url)
+        {
+            return null;
+        }
+
+        try
+        {
+            var settings = SettingsService.Get();
+            var master = settings.Servers.FirstOrDefault(IsMaster);
+            if (master is not null && settings.Servers.Any(server => server.Id == settings.DefaultServerId))
+            {
+                return master;
+            }
+
+            var saved = SettingsService.UpdateServers(current =>
+            {
+                var next = current;
+                var known = current.Servers.FirstOrDefault(IsMaster);
+                var shown = known ?? current.Servers.FirstOrDefault(); // what Default() shows for a default that points nowhere
+                if (known is null)
+                {
+                    // MasterId taken by another address (only an older ThixDesk can have changed the master's address): the master gets an id of its own here.
+                    var id = current.Servers.Any(server => server.Id == MasterId) ? Guid.NewGuid() : MasterId;
+                    var stamp = MasterAddedStamp;
+                    var tombstone = current.Sync.Tombstones.FirstOrDefault(entry => entry.Collection == SyncCollections.Servers && entry.Id == id);
+                    if (tombstone is not null)
+                    {
+                        // removed here once (by an older ThixDesk): it comes back as a change newer than that removal, so ThixCloud has it again too
+                        stamp = SyncLedger.NextStamp(tombstone.DeletedAt);
+                        next = next with { Sync = next.Sync with { Tombstones = [.. next.Sync.Tombstones.Where(entry => entry != tombstone)] } };
+                    }
+
+                    known = new DeskServerAccount
+                    {
+                        Id = id,
+                        Name = MasterHost,
+                        ServerUrl = url,
+                        Kind = DeskApi.KindMatDesk,
+                        QuickDeskMode = DeskApi.QuickInvite,
+                        UpdateDate = stamp,
+                    };
+                    next = next with { Servers = [.. next.Servers, known] };
+                    Log.Info($"The master server {url} was added.");
+                }
+
+                return next.Servers.Any(server => server.Id == next.DefaultServerId) ? next : next with { DefaultServerId = (shown ?? known).Id };
+            });
+            CloudSyncService.Kick();
+            return saved.Servers.FirstOrDefault(IsMaster);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"The master server could not be added: {exception.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Asks the master what it is (<c>/app/api/desk/info</c>) and keeps kind, version and QuickDesk mode - in the background after the start, never in its way. Only
+    /// this computer's knowledge (no change stamp: nothing goes to ThixCloud for it). Nothing happens when the server does not answer.
+    /// </summary>
+    public static async Task RefreshMasterAsync(CancellationToken cancellationToken = default)
+    {
+        if (Master() is not { } master)
+        {
+            return;
+        }
+
+        try
+        {
+            var check = await CheckAsync(master.ServerUrl, cancellationToken);
+            if (check.Info is not { } info)
+            {
+                return;
+            }
+
+            SettingsService.UpdateServers(settings => settings with
+            {
+                Servers = [.. settings.Servers.Select(item => item.Id == master.Id
+                    ? item with { Kind = info.Kind, Version = info.Version, QuickDeskMode = info.QuickDesk ? info.QuickDeskMode : DeskApi.QuickOff, LastChecked = AppClock.UtcNow }
+                    : item)],
+            });
+        }
+        catch (Exception exception) when (exception is BusinessException or IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"The master server was not asked: {exception.Message}");
+        }
+    }
+
+    private static string MasterFixedText => $"Der Hauptserver {MasterHost} ist fest eingebaut und kann nicht entfernt werden.";
+
     public static IReadOnlyList<DeskServerAccount> Accounts() => SettingsService.Get().Servers;
 
     public static DeskServerAccount? Find(Guid id) => Accounts().FirstOrDefault(account => account.Id == id);
 
-    /// <summary>The server used when none is chosen: the one marked as default, else the first.</summary>
+    /// <summary>
+    /// The server used when none is chosen: the one marked as default, else the master, else the first (the rule <see cref="EnsureMaster"/> pins at the next start,
+    /// so the "Standard" mark does not move after a restart).
+    /// </summary>
     public static DeskServerAccount? Default()
     {
         var settings = SettingsService.Get();
-        return settings.Servers.FirstOrDefault(account => account.Id == settings.DefaultServerId) ?? settings.Servers.FirstOrDefault();
+        return settings.Servers.FirstOrDefault(account => account.Id == settings.DefaultServerId) ?? settings.Servers.FirstOrDefault(IsMaster) ?? settings.Servers.FirstOrDefault();
     }
+
+    /// <summary>The default once the default account <paramref name="id"/> is removed: the master (null only without one - then <see cref="Default"/> shows the first).</summary>
+    internal static Guid? DefaultAfterRemoving(AppSettings settings, Guid id) =>
+        settings.Servers.FirstOrDefault(server => server.Id != id && IsMaster(server))?.Id;
 
     public static void SetDefault(Guid id)
     {
@@ -105,6 +246,11 @@ public static class DeskServers
         if (existing.Any(item => item.Id != account.Id && string.Equals(item.ServerUrl, url, StringComparison.OrdinalIgnoreCase)))
         {
             throw new BusinessException("Dieser Server ist schon eingerichtet.", nameof(DeskServerAccount.ServerUrl));
+        }
+
+        if (Find(account.Id) is { } master && IsMaster(master) && !string.Equals(master.ServerUrl, url, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException($"Die Adresse des Hauptservers {MasterHost} ist fest eingebaut und lässt sich nicht ändern.", nameof(DeskServerAccount.ServerUrl));
         }
 
         var check = await CheckAsync(url, cancellationToken);
@@ -150,6 +296,11 @@ public static class DeskServers
     {
         AccessPolicy.EnsureConfigurationEditable();
         var account = Require(id);
+        if (IsMaster(account))
+        {
+            throw new BusinessException(MasterFixedText);
+        }
+
         EnsureNotUnattendedThrough(account, "entfernen");
         if (ShareThisPc.State.ServerId == id || SettingsService.Get().ShareServerId == id)
         {
@@ -172,7 +323,7 @@ public static class DeskServers
             {
                 Servers = [.. settings.Servers.Where(item => item.Id != id)],
                 Favorites = [.. settings.Favorites.Where(item => item.ServerId != id)],
-                DefaultServerId = settings.DefaultServerId == id ? null : settings.DefaultServerId,
+                DefaultServerId = settings.DefaultServerId == id ? DefaultAfterRemoving(settings, id) : settings.DefaultServerId,
             };
         });
         CloudSyncService.Kick();

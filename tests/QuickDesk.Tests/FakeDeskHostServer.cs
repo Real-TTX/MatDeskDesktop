@@ -43,6 +43,9 @@ internal sealed class FakeDeskHostServer : IAsyncDisposable
     /// <summary>The answer says the ID is this PC's fixed one (the host sent a key and the server keeps it).</summary>
     public bool PcId { get; set; }
 
+    /// <summary>QuickDesk mode "invite" (as desk.thixapps.de): a registration without an invitation is refused with 403 invite_required, as Mat.Desk.Server does.</summary>
+    public bool InviteOnly { get; set; }
+
     public static async Task<FakeDeskHostServer> StartAsync()
     {
         var builder = WebApplication.CreateBuilder();
@@ -60,6 +63,11 @@ internal sealed class FakeDeskHostServer : IAsyncDisposable
             {
                 self.IdInUseFor--;
                 return Results.Json(new { error = QuickErrors.IdInUse }, statusCode: StatusCodes.Status409Conflict);
+            }
+
+            if (self.InviteOnly && request!.Invite is null)
+            {
+                return Results.Json(new { error = "invite_required" }, statusCode: StatusCodes.Status403Forbidden);
             }
 
             return self.Refuse is { } word

@@ -22,6 +22,8 @@ internal sealed class TestData : IDisposable
         AccessPolicy.UsePolicyReaderForTests(_ => false);
         AutostartService.UseInMemoryEntry(false);
         DeskServers.HandlerForTests = null;
+        // no built-in master (it would be the real desk.thixapps.de): a test that wants it points it at a fake address (DeskServers.MasterAddress)
+        DeskServers.MasterAddress = null;
         DeskClient.DownloadsFolderForTests = Path.Combine(Folder, "Downloads");
         ServerSocket.ConnectForTests = null;
         Ui.OpenExternalForTests = Opened.Add;
@@ -41,7 +43,8 @@ internal sealed class TestData : IDisposable
         ShareThisPc.PasswordForTests = null;
         AgentPackage.HandlerForTests = null;
         ElevatedAgent.RunnerForTests = null;
-        ElevatedAgent.InstalledProgramForTests = null;
+        // no agent installed, whatever this computer has (a real one would show "Agent entfernen" in every test)
+        ElevatedAgent.InstalledProgramForTests = () => Path.Combine(Path.GetTempPath(), "thixdesk-uitests", "no-agent", "matgate-agent");
         UnattendedAccess.OnlineWaitForTests = null;
         UnattendedAccess.PollForTests = TimeSpan.FromSeconds(1);
         MachineIdentity.ForTests = "test-machine-1";
@@ -59,6 +62,7 @@ internal sealed class TestData : IDisposable
         Ui.OpenExternalForTests = null;
         H264Codec.ResetForTests();
         DeskServers.HandlerForTests = null;
+        DeskServers.MasterAddress = null; // never the real one in a test process
         DeskClient.DownloadsFolderForTests = null;
         ServerSocket.ConnectForTests = null;
         AccessPolicy.UsePolicyReaderForTests(null);

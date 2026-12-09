@@ -15,6 +15,12 @@ namespace ThixDesk.Core.Business;
 /// </summary>
 public sealed record QuickDeskName(Uri Server, string? Invite, string? Name)
 {
+    /// <summary>
+    /// The master server (a MatDesk): ThixDesk always has it as an account (<c>DeskServers</c>), and a QuickDesk whose file name names no server connects to it at once.
+    /// Here because this file is the one QuickDesk and ThixDesk.Core share.
+    /// </summary>
+    public const string MasterUrl = "https://desk.thixapps.de";
+
     /// <summary>The start of the name; what follows is the code.</summary>
     public const string Prefix = "QuickDesk_";
 

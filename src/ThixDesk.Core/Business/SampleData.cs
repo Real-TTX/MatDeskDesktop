@@ -6,7 +6,8 @@ using ThixDesk.Core.Models;
 namespace ThixDesk.Core.Business;
 
 /// <summary>
-/// The sample data of the snapshots and UI tests: two servers (a Matgate this computer is signed in to, a MatDesk it is not) and the hosts
+/// The sample data of the snapshots and UI tests: two servers (a Matgate this computer is signed in to, a MatDesk it is not) - and the built-in master as the third
+/// (<see cref="DeskServers.EnsureMaster"/>; tests leave the master out, so they have two) - and the hosts
 /// that wait on the first. <see cref="Server"/> is the stand-in for those servers' addresses - it answers info, sessions and invitations -
 /// so every page shows real rows without a network. Only ever written into a data folder of its own (snapshot, tests).
 /// </summary>
@@ -64,6 +65,9 @@ public static class SampleData
             ],
             DefaultServerId = OfficeServerId,
         });
+
+        // the built-in master as the third server, as every ThixDesk has it (not when a test left it out); its info comes from the stand-in too
+        DeskServers.EnsureMaster();
     }
 
     /// <summary>The hosts that wait on the first sample server.</summary>
@@ -100,6 +104,14 @@ public static class SampleData
             var path = uri.AbsolutePath;
             if (path == DeskApi.InfoPath)
             {
+                if (DeskServers.MasterAddress is { } master && uri.Host == new Uri(master).Host)
+                {
+                    return Task.FromResult(Json(new DeskInfo(1, DeskApi.KindMatDesk, "MatDesk", "0.1.12", true, [.. DeskApi.Features, DeskApi.FeatureUnattended, DeskApi.FeatureQuickDeskUnattended])
+                    {
+                        QuickDeskMode = DeskApi.QuickInvite,
+                    }));
+                }
+
                 var office = uri.Host == new Uri(OfficeUrl).Host;
                 return Task.FromResult(Json(new DeskInfo(1, office ? DeskApi.KindMatgate : DeskApi.KindMatDesk, office ? "Matgate Büro" : "MatDesk Labor", office ? "0.72.0" : "0.2.0", true, [.. DeskApi.Features, DeskApi.FeatureUnattended, DeskApi.FeatureQuickDeskUnattended])
                 {

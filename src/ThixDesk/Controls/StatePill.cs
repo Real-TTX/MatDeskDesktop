@@ -51,11 +51,11 @@ public static class Tones
     };
 }
 
-/// <summary>A state as a pill: an icon and a word on the tint of its tone ("✓ Aktuell", "Läuft …", "Fehler").</summary>
+/// <summary>A state as a pill: an icon and a word on the tint of its tone ("✓ Aktuell", "Läuft …", "Fehler"); with less room than its words need they end in "…".</summary>
 public sealed class StatePill : Border
 {
     private readonly MatIcon _icon = new() { Size = 15 };
-    private readonly TextBlock _text = new() { FontWeight = FontWeight.SemiBold, FontSize = MatTokens.Type.FsSm, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _text = new() { FontWeight = FontWeight.SemiBold, FontSize = MatTokens.Type.FsSm, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
 
     public StatePill()
     {
@@ -63,7 +63,10 @@ public sealed class StatePill : Border
         Padding = new Thickness(12, 5, 14, 5);
         VerticalAlignment = VerticalAlignment.Center;
         HorizontalAlignment = HorizontalAlignment.Left;
-        Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { _icon, _text } };
+        // given less room than its words need (the head of a narrow tile), the words end in "…"
+        _icon.Margin = new Thickness(0, 0, 7, 0);
+        _icon.VerticalAlignment = VerticalAlignment.Center;
+        Child = new DockPanel { Children = { Ui.Docked(_icon, Dock.Left), _text } };
     }
 
     public StatePill(string text, string icon, Tone tone, bool isLarge = false)

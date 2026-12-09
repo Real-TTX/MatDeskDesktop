@@ -16,7 +16,7 @@ namespace ThixDesk;
 /// "ThixDesk --snapshot &lt;folder&gt;": draws the windows of ThixDesk into PNG files without a screen (Avalonia headless with Skia, the
 /// real windows, themes and fonts of the machine), in light and dark, at 1x and their natural size – the pictures of docs/images and of
 /// ThixLauncher's store, in MatDesktop's look. It works in a temporary data folder (Program sets it) filled with <see cref="SampleData"/>
-/// (two servers and the computers that wait on one of them), with a pinned clock, version 1.0.0 on the release channel and a fixed
+/// (two servers, the built-in master and the computers that wait on one of them), with a pinned clock, version 1.0.0 on the release channel and a fixed
 /// computer name. No real session, tray icon, registry value, network or update check is touched.
 /// </summary>
 internal static class Snapshot
@@ -43,7 +43,7 @@ internal static class Snapshot
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
-        "main-start", "main-start-computers", "main-start-incoming", "main-start-invite", "main-server-form",
+        "main-start", "main-start-computers", "main-start-options", "main-start-incoming", "main-start-invite", "main-server-form", "main-server-form-master",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
         "main-about", "main-folded", "toast",
     ];
@@ -203,7 +203,7 @@ internal static class Snapshot
         window.Width = settings.WindowWidth;
         window.Height = settings.WindowHeight;
 
-        // The start page is shown wide, as it is on a desktop: both directions side by side (below 1000 pixels of page they stand one under the other).
+        // The start page is shown wide, as it is on a desktop: both directions side by side (below 720 pixels of page they stand one under the other).
         window.Width = 1560;
         window.Height = 1080;
 
@@ -215,11 +215,19 @@ internal static class Snapshot
         Settle(window, waitLonger: true);
         Save(window, folder, $"main-start-{theme}.png", report);
 
-        // "Meine Computer" whole: a tall window, so the list of the right side shows with its groups, notes and states - the devices of the account and the computers it remembered.
-        window.Height = 1500;
+        // A narrower window: the two tiles one under the other, "Meine Computer" below over the whole width with its groups, notes and states - the waiting PCs, the devices of the account and the computers it remembered.
+        window.Width = 1000;
+        window.Height = 1000;
         Settle(window, waitLonger: true);
         Save(window, folder, $"main-start-computers-{theme}.png", report);
+        window.Width = 1560;
         window.Height = 1080;
+
+        // "Optionen" of the left tile open under both tiles: the server of the share, what the one who watches may do besides, the unattended access.
+        window.StartPage.Share.OptionsOpen = true;
+        Settle(window, waitLonger: true);
+        Save(window, folder, $"main-start-options-{theme}.png", report);
+        window.StartPage.Share.OptionsOpen = false;
 
         // ... somebody steers this computer and the user only watches another one: both directions at work, each in its own card.
         ShareThisPc.UseSampleState(new ShareState(SharePhase.Watching, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "482195307", "x7k2pq", "Max Mustermann", null) { IdIsFixed = true, IdKeptDays = 90, ViewerMode = DeskModes.Control });
@@ -256,6 +264,12 @@ internal static class Snapshot
         window.ShowServerForm(SampleData.OfficeServerId);
         Settle(window);
         Save(window, folder, $"main-server-form-{theme}.png", report);
+        window.GoBack();
+
+        // the form of the built-in master: the address fixed, no "Entfernen"
+        window.ShowServerForm(DeskServers.Master()!.Id);
+        Settle(window);
+        Save(window, folder, $"main-server-form-master-{theme}.png", report);
         window.GoBack();
 
         // The about page tells this machine's system and folder: the pictures show a typical installation instead.
@@ -333,6 +347,9 @@ internal static class Snapshot
     private static IDisposable Isolate()
     {
         IsDrawing = true;
+        // the pictures show the built-in master as every ThixDesk has it (SampleData.Server answers for it: no network)
+        var master = DeskServers.MasterAddress;
+        DeskServers.MasterAddress = DeskServers.MasterUrl;
         AppClock.Pin(Moment);
         AppInfo.Pin(Version, Channel, buildNumber: 0, MachineName);
         AutostartService.UseInMemoryEntry(true);
@@ -348,6 +365,7 @@ internal static class Snapshot
             AutostartService.UseInMemoryEntry(null);
             AppInfo.Pin(null);
             AppClock.Pin(null);
+            DeskServers.MasterAddress = master;
             IsDrawing = false;
         });
     }

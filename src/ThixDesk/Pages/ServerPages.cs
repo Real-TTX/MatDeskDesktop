@@ -143,6 +143,8 @@ public sealed class ServersPanel : UserControl
         _signIn.IsEnabled = account is not null && !AccessPolicy.AreServersDisabled;
         _signIn.Content = new IconLabel { Icon = account?.IsSignedIn == true ? "logout" : "login", Text = account?.IsSignedIn == true ? "Abmelden" : "Anmelden" };
         _default.IsEnabled = account is not null && !AccessPolicy.IsConfigurationLocked && DeskServers.Default()?.Id != account.Id;
+        // the built-in master cannot be removed: no "Entfernen" for it (hide what does not apply)
+        _delete.IsVisible = !DeskServers.IsMaster(account);
         _delete.IsEnabled = account is not null && !AccessPolicy.IsConfigurationLocked;
     }
 
@@ -166,6 +168,13 @@ public sealed class ServersPanel : UserControl
             Spacing = 10,
             Children = { new TextBlock { Text = account.Name, FontWeight = FontWeight.SemiBold, FontSize = MatTokens.Type.FsLg, TextTrimming = TextTrimming.CharacterEllipsis } },
         };
+        if (DeskServers.IsMaster(account))
+        {
+            var fixedPill = new StatePill("Hauptserver", "pin", Tone.Info);
+            ToolTip.SetTip(fixedPill, "Fest eingebaut: ThixDesk und QuickDesk kennen diesen Server immer. Er lässt sich umbenennen, aber nicht entfernen.");
+            title.Children.Add(fixedPill);
+        }
+
         if (isDefault)
         {
             title.Children.Add(new StatePill("Standard", "star", Tone.Accent));
@@ -202,6 +211,8 @@ public sealed class ServerForm : UserControl
     private readonly TextBlock _signInState = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button _signIn = Ui.Button("login", "Anmelden");
     private readonly Button _check = Ui.Button("plug", "Prüfen");
+    private const string UrlHint = "Die Adresse des Servers (Matgate oder MatDesk), zum Beispiel https://desk.example.com.";
+    private readonly MatFormField _urlField;
     private DeskServerAccount? _existing;
 
     public ServerForm()
@@ -212,7 +223,7 @@ public sealed class ServerForm : UserControl
         EditLayout.ColumnOf(general).Children.AddRange(
         [
             _layout.Fields.Add(nameof(DeskServerAccount.Name), "Name", _name, "Leer: der Name, den der Server selbst meldet.", general),
-            _layout.Fields.Add(nameof(DeskServerAccount.ServerUrl), "Adresse", _url, "Die Adresse des Servers (Matgate oder MatDesk), zum Beispiel https://desk.example.com.", general),
+            _urlField = _layout.Fields.Add(nameof(DeskServerAccount.ServerUrl), "Adresse", _url, UrlHint, general),
             FormFields.Row("Anmeldung", "Anmelden öffnet den Server im Browser: dort meldest du dich wie gewohnt an und lässt ThixDesk auf diesem Computer zu. Abmelden geht auch auf dem Server unter Einstellungen › Sicherheit › Geräte.", _signInState, isLast: true),
         ]);
 
@@ -272,7 +283,11 @@ public sealed class ServerForm : UserControl
         _name.Text = _existing?.Name ?? "";
         _url.Text = _existing?.ServerUrl ?? "";
         _layout.SetHead("server", _existing?.Name ?? "Server hinzufügen", _existing?.ServerUrl ?? "Matgate oder MatDesk");
-        _layout.Delete.IsVisible = _existing is not null;
+        // the built-in master: its address is fixed and it cannot be removed (hide what does not apply); name, sign-in and default work as for every account
+        var master = DeskServers.IsMaster(_existing);
+        _url.IsReadOnly = master;
+        _urlField.Hint = master ? "Fest eingebaut: der Hauptserver von ThixDesk und QuickDesk. Die Adresse lässt sich nicht ändern und der Server nicht entfernen – umbenennen geht." : UrlHint;
+        _layout.Delete.IsVisible = _existing is not null && !master;
         var allowed = !AccessPolicy.IsConfigurationLocked && !AccessPolicy.AreServersDisabled;
         _layout.Save.IsEnabled = _check.IsEnabled = allowed;
         _signIn.IsEnabled = !AccessPolicy.AreServersDisabled && (allowed || _existing is not null);

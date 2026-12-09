@@ -25,6 +25,7 @@ public sealed partial class UiTests
             ShareCoordinator.Install();
             var window = Open();
             var panel = window.StartPage.Share;
+            panel.OptionsOpen = true; // the three switches are in the options of the left tile
             Assert.False(panel.AllowSwitches.Files.IsEffectivelyVisible, "nothing to switch while it is off");
 
             panel.ShareSwitch.IsChecked = true;
@@ -91,6 +92,8 @@ public sealed partial class UiTests
 
             WaitFor(() => panel.ShareState.Text == "Wartet auf den Server", window);
             Assert.True(panel.ShareSwitch.IsChecked);
+            // a problem stays visible in the tile (short; the whole sentence is its tip)
+            Assert.Contains(panel.ProblemLines, line => line.Contains("versucht es weiter", StringComparison.Ordinal));
             Save(window, "share-waiting");
 
             ShareThisPc.Stop();
@@ -120,9 +123,12 @@ public sealed partial class UiTests
         ElevatedAgent.InstalledProgramForTests = () => installed;
         var window = Open();
         var panel = window.StartPage.Share;
+        panel.OptionsOpen = true; // "Agent entfernen" is in the options of the left tile
 
         Assert.True(panel.RemoveAgentButton.IsVisible);
         Assert.Contains("von dem ThixDesk nichts mehr weiß", panel.AgentMessage.Text, StringComparison.Ordinal);
+        // a problem: the tile says it too, with the options closed
+        Assert.Contains(panel.ProblemLines, line => line.Contains("nichts mehr weiß", StringComparison.Ordinal));
         Save(window, "unattended-unknown-agent");
 
         Click(panel.RemoveAgentButton);
