@@ -1,4 +1,5 @@
 using Mat.Remote.Contracts.Desk;
+using Matgate.Agent.Desk;
 using Matgate.Agent.Install;
 using ThixDesk.Core.Infrastructure;
 using ThixDesk.Core.Models;
@@ -30,6 +31,24 @@ public static class UnattendedAccess
     internal static TimeSpan? OnlineWaitForTests { get; set; }
 
     internal static TimeSpan PollForTests { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>Tests: what the status pipe of the installed agent says (<see cref="DeskReplacement.ExistingDescription"/>); null = it does not say it is a desk device.</summary>
+    internal static Func<string?>? ExistingDescriptionForTests { get; set; }
+
+    private static string? ExistingDescription() => ExistingDescriptionForTests is { } fake ? fake() : DeskReplacement.ExistingDescription();
+
+    /// <summary>What a device that ThixDesk set up before the agent knew <c>--supporter</c> says about itself: neither a supporter nor a server (<see cref="DeskReplacement.Describe"/> of nothing).</summary>
+    internal static readonly string LegacyOwnDescription = DeskReplacement.Describe(null, null);
+
+    /// <summary>
+    /// The words that name this account's own access in the agent's Programs list and in QuickDesk's dialog (core step 11, agent 0.20): the shown name of the signed-in user as the supporter, and the
+    /// server's name (empty: none). Both cleaned like the agent cleans them. Null when the account has no name to give (then nothing is passed and the agent keeps its general sentence).
+    /// </summary>
+    internal static (string Supporter, string Server)? WhoOf(DeskServerAccount account)
+    {
+        var supporter = DeskPermanentHost.Clean(account.DisplayName.Trim().Length > 0 ? account.DisplayName : account.UserName, "");
+        return supporter.Length == 0 ? null : (supporter, DeskPermanentHost.Clean(account.Name, ""));
+    }
 
     /// <summary>Windows and macOS only.</summary>
     public static bool IsAvailableHere => AgentPackage.Platform is not null;
@@ -188,6 +207,28 @@ public static class UnattendedAccess
             progress?.Invoke("Den Matgate-Agent laden und prüfen …");
             using var program = await AgentInstall.EnsureAsync(cancellationToken);
 
+            // Agent 0.20 and later can say who the device is for: the dialog of a supporter who later offers permanent access then names this access instead of a general sentence. An older agent does not
+            // know the arguments (and must stay usable: the manifest minimum is 0.18), so they are left out there.
+            var who = AgentPackage.IsNewEnough(program.Version, AgentPackage.PermitMinimumVersion) ? WhoOf(account) : null;
+            string[] whoArguments = who is { } named
+                ? ["--supporter", named.Supporter, .. named.Server.Length > 0 ? new[] { "--server-name", named.Server } : [], "--origin", DeviceOrigins.ThixDesk]
+                : [];
+            // The agent calls a device with another supporter "somebody else's" (exit 9) - and an access ThixDesk set up before it named anybody has none. That is this switch's own earlier access, not a
+            // replacement: this computer already has a device of this account on this server (found by InstallId, see above), and the installed agent is a desk device that says neither supporter nor
+            // server (agents before 0.20 do not even answer as a desk device on the status pipe: null; a hand-installed agent is refused by the agent itself, exit 4, with or without --replace).
+            // Then the setup is run again with the name of the account and --replace, without the question. What the agent names (another supporter, a stopped agent) stays a question.
+            var ownAgain = false;
+            if (who is not null && before is not null && ElevatedAgent.IsInstalled)
+            {
+                var existing = ExistingDescription();
+                ownAgain = existing is null || existing == LegacyOwnDescription;
+            }
+
+            if (ownAgain)
+            {
+                Log.Info("Unattended access: the installed agent is this computer's own earlier access (it names nobody); it is set up again with the name of the account.");
+            }
+
             progress?.Invoke("Als Dienst einrichten (die Rückfrage nach Administratorrechten beantworten) …");
             var tokenFile = ElevatedAgent.WriteSecretFile(AgentInstall.SecretFolder, device.AgentToken);
             int exit;
@@ -195,7 +236,7 @@ public static class UnattendedAccess
             {
                 exit = await AgentInstall.RunAsync(
                     program.Path,
-                    ["setup", "--desk", "--matgate-url", account.ServerUrl, "--name", name, "--token-file", tokenFile, .. replace ? new[] { "--replace" } : []],
+                    ["setup", "--desk", "--matgate-url", account.ServerUrl, "--name", name, "--token-file", tokenFile, .. whoArguments, .. replace || ownAgain ? new[] { "--replace" } : []],
                     cancellationToken,
                     program.Sha256);
             }
@@ -209,7 +250,7 @@ public static class UnattendedAccess
             {
                 if (exit == ElevatedAgent.SetupWouldReplace)
                 {
-                    var existing = DeskReplacement.ExistingDescription();
+                    var existing = ExistingDescription();
                     throw new ReplacementNeededException(
                         $"Auf diesem PC ist schon {existing ?? "eine andere Fernwartung"} eingerichtet (Code {exit}). Sie wird nicht ersetzt, ohne dass Sie es wissen – es wurde nichts geändert.", existing);
                 }
