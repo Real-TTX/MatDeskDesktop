@@ -106,7 +106,13 @@ public sealed class QuickDeskMasterTests
         var host = new QuickDeskHost(QuickDeskName.Create(server.Address, null, null), _ => Task.FromResult(false), "ANNA-PC", "1", TimeSpan.FromMilliseconds(20), () => "Abc234");
 
         host.Start();
-        await WaitFor(() => host.State.Phase == QuickDeskPhase.Failed);
+        // no UI here: wait without pumping the dispatcher (only the UI thread may)
+        for (var until = DateTime.UtcNow.AddSeconds(15); host.State.Phase != QuickDeskPhase.Failed && DateTime.UtcNow < until;)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Equal(QuickDeskPhase.Failed, host.State.Phase);
 
         Assert.Equal(QuickDeskInfo.InviteRequiredText, host.State.Problem);
         Assert.Null(host.State.DeskId);
