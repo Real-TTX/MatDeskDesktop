@@ -17,8 +17,8 @@ public sealed partial class UnattendedAccessTests
     private static string After(string[] arguments, string name) => arguments[Array.IndexOf(arguments, name) + 1];
 
     /// <summary>A device of this computer that ThixDesk made before (found by the machine id), so that the installed agent can be taken for the user's own.</summary>
-    private static void OwnEarlierDevice(Rig rig) =>
-        rig.Server.Devices.Add(new DeviceEntry("111222333", AppInfo.MachineName, Os, true, DeviceAssignment.User, null, MachineIdentity.InstallId));
+    private static void OwnEarlierDevice(Rig rig, bool online = true) =>
+        rig.Server.Devices.Add(new DeviceEntry("111222333", AppInfo.MachineName, Os, online, DeviceAssignment.User, null, MachineIdentity.InstallId));
 
     [Fact]
     public async Task AnAgentFrom020OnIsToldWhoTheDeviceIsForAndWhichServerAndThatThixDeskMadeIt()
@@ -126,7 +126,15 @@ public sealed partial class UnattendedAccessTests
         await Assert.ThrowsAsync<ReplacementNeededException>(() => UnattendedAccess.EnableAsync(rig.Account.Id, groupId: null));
         Assert.DoesNotContain("--replace", SetupArguments(rig));
 
-        // 3: nameless, but this computer has no device of this account on the server (the access may be another user's on this PC)
+        // 3: nameless, with an earlier device of this computer on the server that is NOT connected: the installed agent is not shown to be that device's (it may point to another server or be another
+        // Windows user's access; the old device of an access that moved stays in the list of its server)
+        rig.Server.Devices.Clear();
+        OwnEarlierDevice(rig, online: false);
+        UnattendedAccess.ExistingDescriptionForTests = () => null;
+        await Assert.ThrowsAsync<ReplacementNeededException>(() => UnattendedAccess.EnableAsync(rig.Account.Id, groupId: null));
+        Assert.DoesNotContain("--replace", SetupArguments(rig));
+
+        // 4: nameless, but this computer has no device of this account on the server (the access may be another user's on this PC)
         rig.Server.Devices.Clear();
         UnattendedAccess.ExistingDescriptionForTests = () => null;
         await Assert.ThrowsAsync<ReplacementNeededException>(() => UnattendedAccess.EnableAsync(rig.Account.Id, groupId: null));

@@ -214,11 +214,14 @@ public static class UnattendedAccess
                 ? ["--supporter", named.Supporter, .. named.Server.Length > 0 ? new[] { "--server-name", named.Server } : [], "--origin", DeviceOrigins.ThixDesk]
                 : [];
             // The agent calls a device with another supporter "somebody else's" (exit 9) - and an access ThixDesk set up before it named anybody has none. That is this switch's own earlier access, not a
-            // replacement: this computer already has a device of this account on this server (found by InstallId, see above), and the installed agent is a desk device that says neither supporter nor
-            // server (agents before 0.20 do not even answer as a desk device on the status pipe: null; a hand-installed agent is refused by the agent itself, exit 4, with or without --replace).
-            // Then the setup is run again with the name of the account and --replace, without the question. What the agent names (another supporter, a stopped agent) stays a question.
+            // replacement: this computer already has a device of this account on this server (found by InstallId, see above), the installed agent is a desk device that says neither supporter nor
+            // server (agents before 0.20 do not even answer as a desk device on the status pipe: null; a hand-installed agent is refused by the agent itself, exit 4, with or without --replace) - and the
+            // server sees that device connected right now (read before it was registered again). The status pipe does not tell which server the agent belongs to, so this is the proof that the installed
+            // agent is the one of that device: an agent that points to another server (or is another Windows user's access on this PC) leaves the device here offline, and the old device of an access that
+            // moved stays in the list of its server. Then the setup is run again with the name of the account and --replace, without the question. What the agent names (another supporter, a stopped
+            // agent) stays a question.
             var ownAgain = false;
-            if (who is not null && before is not null && ElevatedAgent.IsInstalled)
+            if (who is not null && before is { Online: true } && ElevatedAgent.IsInstalled)
             {
                 var existing = ExistingDescription();
                 ownAgain = existing is null || existing == LegacyOwnDescription;
