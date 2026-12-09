@@ -32,36 +32,47 @@ public static class DirectionCard
     public static (string From, string To) Ends(Direction direction) => direction == Direction.Incoming ? ("Anderer PC", "Dieser PC") : ("Dieser PC", "Anderer PC");
 
     /// <summary>
-    /// The tile: a tinted head (the arrow, the heading, <paramref name="beside"/> right after the heading - it wraps under it where the tile is narrow - and <paramref name="right"/> at the right end), then the
-    /// rows of <paramref name="content"/>.
+    /// The tile: a tinted head in ONE line (the arrow, the heading, <paramref name="beside"/> right after the heading - it gets the room that is left and its words end in "…" where that is too little - and
+    /// <paramref name="right"/> at the right end), then the rows of <paramref name="content"/>. <paramref name="title"/> is the heading (a narrow tile sets it smaller, <see cref="SetNarrow"/>).
     /// </summary>
-    public static Border Build(Direction direction, IEnumerable<Control> content, out Border head, Control? beside = null, Control? right = null)
+    public static Border Build(Direction direction, IEnumerable<Control> content, out Border head, out TextBlock title, Control? beside = null, Control? right = null)
     {
         var tone = Directions.ToneOf(direction);
         var (from, to) = Ends(direction);
         var arrow = Ui.IconTile(direction == Direction.Incoming ? "arrow-down" : "arrow-up", 28, 16, "Mat.Surface", Tones.Text(tone));
         arrow.VerticalAlignment = VerticalAlignment.Center;
+        arrow.Margin = new Thickness(0, 0, 10, 0);
         AutomationProperties.SetName(arrow, $"{from} nach {to}");
         ToolTip.SetTip(arrow, $"{from} → {to}");
-        var title = new TextBlock { Text = Heading(direction), FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        title = new TextBlock { Text = Heading(direction), FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), TextTrimming = TextTrimming.CharacterEllipsis };
         title.Use(TextBlock.ForegroundProperty, Tones.Text(tone));
+        ToolTip.SetTip(title, Heading(direction));
 
-        var middle = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-        middle.Children.Add(new Border { Child = title, MinHeight = 30 });
+        // the heading at the left, what belongs to it at the right: one line, whatever the width (what is beside the heading gives way first)
+        var line = new DockPanel { MinHeight = 32 };
+        if (right is not null)
+        {
+            right.VerticalAlignment = VerticalAlignment.Center;
+            line.Children.Add(Ui.Docked(new Border { Margin = new Thickness(10, 0, 0, 0), Child = right }, Dock.Right));
+        }
+
+        line.Children.Add(Ui.Docked(arrow, Dock.Left));
         if (beside is not null)
         {
             beside.VerticalAlignment = VerticalAlignment.Center;
-            middle.Children.Add(new Border { Child = beside, MinHeight = 30 });
+            line.Children.Add(Ui.Docked(title, Dock.Left));
+            line.Children.Add(beside);
+        }
+        else
+        {
+            line.Children.Add(title);
         }
 
-        // the heading at the left, what belongs to it at the right - under it where the tile is narrow
-        var left = new DockPanel { Children = { Ui.Docked(arrow, Dock.Left), middle } };
-        Control heading = right is null ? left : new SplitRow(left, right) { Gap = 10 };
-        head = new Border { Padding = new Thickness(12, 4, 10, 4), MinHeight = 40, Child = heading };
+        head = new Border { Padding = new Thickness(12, 4, 10, 4), MinHeight = 40, Child = line };
         head.Use(Border.BackgroundProperty, Tones.Background(tone));
         AutomationProperties.SetName(head, Heading(direction));
 
-        var body = new StackPanel { Margin = new Thickness(14, 8, 14, 10), Spacing = 6 };
+        var body = new StackPanel { Margin = new Thickness(12, 8, 12, 10), Spacing = 6 };
         foreach (var control in content)
         {
             body.Children.Add(control);
@@ -72,6 +83,13 @@ public static class DirectionCard
         card.Use(Border.BorderBrushProperty, Tones.Strong(tone));
         card.BorderThickness = new Thickness(1.5);
         return card;
+    }
+
+    /// <summary>A narrow tile (its rows show their short forms) takes a smaller heading, so that the head stays in one line.</summary>
+    public static void SetNarrow(TextBlock title, bool narrow)
+    {
+        title.FontSize = narrow ? MatTokens.Type.FsMd : MatTokens.Type.FsLg;
+        title.Margin = new Thickness(0, 0, narrow ? 6 : 10, 0);
     }
 }
 

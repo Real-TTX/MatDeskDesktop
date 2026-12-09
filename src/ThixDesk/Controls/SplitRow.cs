@@ -1,15 +1,19 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
 
 namespace ThixDesk.Controls;
 
 /// <summary>
 /// Two parts in one line - the first at the left (it gets the room that is left), the second at the right end - as long as both fit side by side at their natural width; where the line is too narrow the
 /// second goes under the first, at the left. The rows of the start page's tiles and the bar "Diesen Computer merken?" use it, so that a narrow window wraps instead of cutting something off.
+/// With <see cref="Shorten"/> the second part has a short form (icons without their words): it is asked for where the long form does not fit, and the line wraps only when even the short one does not.
 /// </summary>
 public sealed class SplitRow : Panel
 {
     private bool _oneLine = true;
+    private bool _short;
+    private double _longWidth;
 
     public SplitRow(Control left, Control right)
     {
@@ -23,8 +27,17 @@ public sealed class SplitRow : Panel
     /// <summary>The space between the lines when the second part goes under the first.</summary>
     public double LineGap { get; set; } = 6;
 
+    /// <summary>
+    /// Called with true when the second part in its long form does not fit beside the first, with false when it fits again (the width of the long form is the one it had when it was last shown). The
+    /// owner switches the form; the call comes after the layout pass, never inside it.
+    /// </summary>
+    public Action<bool>? Shorten { get; set; }
+
     /// <summary>Whether both parts stand in one line now (tests).</summary>
     public bool IsOneLine => _oneLine;
+
+    /// <summary>Whether the second part is asked to be short now (tests).</summary>
+    public bool IsShort => _short;
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -34,6 +47,7 @@ public sealed class SplitRow : Panel
         left.Measure(Size.Infinity);
         var rightWidth = right.IsVisible ? right.DesiredSize.Width : 0;
         var gap = right.IsVisible && left.IsVisible ? Gap : 0;
+        ChooseForm(availableSize.Width, left.DesiredSize.Width + gap, rightWidth);
         _oneLine = left.DesiredSize.Width + gap + rightWidth <= availableSize.Width;
         if (_oneLine)
         {
@@ -50,6 +64,30 @@ public sealed class SplitRow : Panel
         right.Measure(new Size(availableSize.Width, double.PositiveInfinity));
         var lineGap = right.IsVisible && left.IsVisible ? LineGap : 0;
         return new Size(availableSize.Width, left.DesiredSize.Height + lineGap + right.DesiredSize.Height);
+    }
+
+    // The long form is measured while it is shown; the short one is asked for where that width does not fit, the long one again where it does.
+    private void ChooseForm(double available, double before, double rightWidth)
+    {
+        if (Shorten is null || double.IsInfinity(available) || rightWidth <= 0)
+        {
+            return;
+        }
+
+        if (!_short)
+        {
+            _longWidth = rightWidth;
+        }
+
+        var wantShort = before + _longWidth > available;
+        if (wantShort == _short)
+        {
+            return;
+        }
+
+        _short = wantShort;
+        var shorten = Shorten;
+        Dispatcher.UIThread.Post(() => shorten(wantShort), DispatcherPriority.Render);
     }
 
     protected override Size ArrangeOverride(Size finalSize)

@@ -100,7 +100,8 @@ public sealed partial class UiTests
             foreach (var theme in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark })
             {
                 Application.Current!.RequestedThemeVariant = theme;
-                foreach (var width in new[] { 1400, 900, 700 })
+                // 1400: wide tiles; 1100 (the window's first size, with the open menu): narrow tiles side by side; 900 and 700: one under the other
+                foreach (var width in new[] { 1400, 1100, 900, 700 })
                 {
                     var window = OpenAt(width, 1000);
                     var page = window.StartPage;
@@ -108,10 +109,10 @@ public sealed partial class UiTests
                     Settle(window);
                     Save(window, $"start-compact-{width}-{theme}");
 
-                    // Side by side only where the page has room (from 720 px); flat either way: no tile is much higher than its three rows.
+                    // Side by side where the page has room (StartPage.TwoColumnsFrom); flat either way: in every width a tile has its head and two rows, nothing wraps.
                     var share = BoundsIn(page.Share, window);
                     var control = BoundsIn(page.ControlTile, window);
-                    Assert.Equal(width >= 1400, page.TilesSideBySide);
+                    Assert.Equal(width >= 1100, page.TilesSideBySide);
                     if (page.TilesSideBySide)
                     {
                         Assert.Equal(share.Y, control.Y, 1);
@@ -122,8 +123,12 @@ public sealed partial class UiTests
                         Assert.True(share.Y >= control.Bottom, "stacked: the outgoing tile first");
                     }
 
-                    Assert.True(share.Height <= (width >= 900 ? 150 : 230), $"the incoming tile is {share.Height} px high at {width}");
-                    Assert.True(control.Height <= (width >= 900 ? 150 : 230), $"the outgoing tile is {control.Height} px high at {width}");
+                    Assert.True(share.Height <= 140, $"the incoming tile is {share.Height} px high at {width}");
+                    Assert.True(control.Height <= 140, $"the outgoing tile is {control.Height} px high at {width}");
+                    Assert.True(page.Share.CodesInOneLine, $"ID, password and the tools of the incoming tile stand in one line at {width}");
+                    Assert.True(page.ControlRowsInOneLine, $"the rows of the outgoing tile stand in one line each at {width}");
+                    Assert.Equal(width is 1100 or 700, page.Share.IsNarrow);
+                    Assert.Equal(width is 1100 or 700, page.ControlTileNarrow);
 
                     // Everything of the tiles is there and inside them: ID, password, the tools, "Optionen"; the ID field, "Verbinden", the mode, "Merken", "QuickDesk".
                     foreach (var (part, tile) in new (Control, Rect)[]
@@ -153,6 +158,36 @@ public sealed partial class UiTests
         finally
         {
             Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+            ShareThisPc.UseSampleState(null);
+        }
+    }
+
+    [AvaloniaFact]
+    public void The_tiles_stand_side_by_side_from_the_threshold_on_and_stay_flat_right_there()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        ShareThisPc.UseSampleState(new ShareState(SharePhase.Online, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "482195307", "x7k2pq", null, null) { IdIsFixed = true, IdKeptDays = 90 });
+        try
+        {
+            // The page is the window without the open menu (248 px from 900 px of window on) and its margins (2 × 32): just under the threshold one under the other, just over it side by side - and flat.
+            foreach (var (pageWidth, sideBySide) in new[] { (ThixDesk.Pages.StartPage.TwoColumnsFrom - 8, false), (ThixDesk.Pages.StartPage.TwoColumnsFrom + 8, true) })
+            {
+                var window = OpenAt(pageWidth + MatDesktop.MatNav.OpenWidth + 64, 1000);
+                var page = window.StartPage;
+                WaitFor(() => page.Sessions.ItemCount == 2, window);
+                Settle(window);
+                Save(window, $"start-threshold-{(sideBySide ? "above" : "below")}");
+                Assert.Equal(sideBySide, page.TilesSideBySide);
+                var share = BoundsIn(page.Share, window);
+                var control = BoundsIn(page.ControlTile, window);
+                Assert.True(share.Height <= 140 && control.Height <= 140, $"the tiles are {share.Height} and {control.Height} px high at a page of {pageWidth} px");
+                Assert.True(page.Share.CodesInOneLine && page.ControlRowsInOneLine, $"the rows stand in one line at a page of {pageWidth} px");
+                window.Close();
+            }
+        }
+        finally
+        {
             ShareThisPc.UseSampleState(null);
         }
     }
@@ -475,7 +510,8 @@ public sealed partial class UiTests
             Assert.Equal("Darf jemand Ihren Bildschirm ansehen?", dialog.Question);
             Assert.Contains("möchte Ihren Bildschirm ansehen", dialog.Body);
             Assert.True(dialog.DeclineButton.IsDefault);
-            Assert.Contains("Max Mustermann möchte ansehen", panel.ShareState.Text);
+            Assert.Equal("Anfrage", panel.ShareState.Text);
+            Assert.Equal("Max Mustermann möchte Ihren Bildschirm ansehen", ToolTip.GetTip(panel.ShareState));
             Assert.Equal("Max Mustermann möchte Ihren Bildschirm ansehen", panel.IncomingText);
             Assert.Equal("Nur ansehen", panel.IncomingModeText);
             Save(window, "share-asking-view");
@@ -490,7 +526,8 @@ public sealed partial class UiTests
             Assert.False(panel.RevokeButton.IsVisible);
             Assert.True(panel.EndSessionButton.IsVisible);
             Assert.False(ShareCoordinator.Overlay.RevokeButton!.IsVisible);
-            Assert.Contains("sieht deinen Bildschirm", panel.ShareState.Text);
+            Assert.Equal("Wird angesehen", panel.ShareState.Text);
+            Assert.Equal("Max Mustermann sieht Ihren Bildschirm", ToolTip.GetTip(panel.ShareState));
             Assert.Equal("Jemand sieht deinen Bildschirm", ThixDesk.Tray.TrayIcon.State.Word);
 
             // He asks to steer: a question of its own, the default is no, the left side says so too.
@@ -513,8 +550,16 @@ public sealed partial class UiTests
             Assert.Equal("Max Mustermann steuert Ihren PC", ShareCoordinator.Overlay.BarText);
             Assert.True(ShareCoordinator.Overlay.RevokeButton!.IsVisible);
             Assert.Equal("Jemand steuert deinen PC", ThixDesk.Tray.TrayIcon.State.Word);
-            Assert.Contains("steuert deinen PC", panel.ShareState.Text);
+            Assert.Equal("Wird gesteuert", panel.ShareState.Text);
+            Assert.Equal("Max Mustermann steuert Ihren PC", ToolTip.GetTip(panel.ShareState));
             Save(window, "share-steering");
+            // the box has the width of the page under the tiles: the words in one line, the tiles stay flat and equally high
+            Settle(window);
+            var box = BoundsIn(panel.IncomingBox, window);
+            Assert.True(box.Y >= BoundsIn(panel, window).Bottom, "the box of the session stands under the tiles");
+            Assert.True(box.Height <= 60, $"the box of the session is {box.Height} px high");
+            Assert.True(panel.Bounds.Height <= 140, $"the incoming tile is {panel.Bounds.Height} px high during a session");
+            Assert.Equal(panel.Bounds.Height, window.StartPage.ControlTile.Bounds.Height, 1);
 
             // "Nur noch ansehen lassen" on the page: he watches again, the session is the same.
             Click(panel.RevokeButton);
@@ -559,7 +604,7 @@ public sealed partial class UiTests
         WaitFor(() => panel.IdText.Text == "482 195 307", window);
         Assert.Contains("bei jedem Start dieselbe", panel.FixedIdNote);
         Assert.Contains("Kennwort ist bei jedem Start neu", panel.FixedIdNote);
-        Assert.Equal("x 7 k 2 p q", panel.PasswordText.Text);
+        Assert.Equal("x7k2pq", panel.PasswordText.Text);
 
         // The installed agent holds the ID: it is shown with its state - no second host, no password. The unattended access is set up with that ID, as it is in the real program.
         SettingsService.UpdateShare(settings => settings with

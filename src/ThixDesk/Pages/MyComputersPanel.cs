@@ -44,7 +44,8 @@ public sealed class MyComputersPanel : UserControl
     private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _setUpServer = Menus.Small("server", "Server einrichten");
     private readonly InfoBar _problems = new() { Margin = new Thickness(0, 0, 0, 8) };
-    private readonly ContentControl _waitingMessage = new();
+    private IReadOnlyDictionary<Guid, string> _serverProblems = new Dictionary<Guid, string>();
+    private (Guid ServerId, string Text)? _waitingProblem;
     private readonly TextBlock _count = new() { VerticalAlignment = VerticalAlignment.Center };
     private IReadOnlyList<ServerComputers> _answers = [];
     private IReadOnlyList<MyComputer> _computers = [];
@@ -121,7 +122,7 @@ public sealed class MyComputersPanel : UserControl
         // every row has its line below; the last one is hidden under the frame
         var frame = new Border { ClipToBounds = true, Child = new StackPanel { Margin = new Thickness(0, 0, 0, -1), Children = { _waiting, _sections, _empty } } }.Themed("MatCard");
         frame.Padding = new Thickness(0);
-        Content = new StackPanel { Children = { _head, _problems, _waitingMessage, frame } };
+        Content = new StackPanel { Children = { _head, _problems, frame } };
     }
 
     /// <summary>The page connects: the computer and the mode wanted ("control", "view"), null = the entry's standard mode, else the page's choice.</summary>
@@ -218,12 +219,11 @@ public sealed class MyComputersPanel : UserControl
 
     // ---- "Wartet jetzt" ----
 
-    /// <summary>The waiting sessions of the page (a list it fills and connects from) and the line of its problem: they stand on top as the group "Wartet jetzt".</summary>
-    public void AttachWaiting(ListBox list, Control message)
+    /// <summary>The waiting sessions of the page (a list it fills and connects from): they stand on top as the group "Wartet jetzt". What went wrong reading them is <see cref="SetWaitingProblem"/>.</summary>
+    public void AttachWaiting(ListBox list)
     {
         _waitingList = list;
         list.Margin = new Thickness(0);
-        _waitingMessage.Content = message;
         _waitingToggle = GroupToggle("Wartet jetzt", 0, false, "waiting-toggle");
         _waitingToggle.Click += (_, _) =>
         {
@@ -243,6 +243,36 @@ public sealed class MyComputersPanel : UserControl
         ShowWaitingGroup();
         ShowEmpty();
     }
+
+    /// <summary>What went wrong reading the waiting sessions of a server (null: nothing). It joins the bar of the servers that did not answer - once per server.</summary>
+    public void SetWaitingProblem(Guid? serverId, string? text)
+    {
+        _waitingProblem = serverId is { } id && text is { Length: > 0 } ? (id, text) : null;
+        ShowProblems();
+    }
+
+    // One bar over the list for every server that did not answer: what the list asked and what the waiting sessions asked (a server both said something about is named once).
+    private void ShowProblems()
+    {
+        var lines = _serverProblems.Select(problem => Named(problem.Key, problem.Value)).ToList();
+        if (_waitingProblem is { } waiting && !_serverProblems.ContainsKey(waiting.ServerId))
+        {
+            lines.Add(Named(waiting.ServerId, waiting.Text));
+        }
+
+        if (lines.Count == 0)
+        {
+            _problems.Hide();
+            return;
+        }
+
+        var lead = _serverProblems.Count > 0 ? "Nicht alle Server haben geantwortet – deren Computer zeigen den Stand, den ThixDesk kennt (online/offline unbekannt). " : "";
+        _problems.Show(lead + string.Join(" ", lines), InfoSeverity.Warning);
+    }
+
+    // "„Büro“: <what went wrong>" - unless the words name the server already.
+    private static string Named(Guid serverId, string text) =>
+        DeskServers.Find(serverId) is { } account && !text.Contains($"„{account.Name}“", StringComparison.Ordinal) ? $"„{account.Name}“: {text}" : text;
 
     // The list stays where it is (the keyboard may be on one of its rows): only the head and what is shown change.
     private void ShowWaitingGroup()
@@ -307,15 +337,8 @@ public sealed class MyComputersPanel : UserControl
         _newGroup.IsEnabled = !AccessPolicy.IsConfigurationLocked && settings.Servers.Count > 0;
         _search.IsEnabled = _order.IsEnabled = _refresh.IsEnabled = settings.Servers.Count > 0;
 
-        if (view.Problems.Count > 0)
-        {
-            var lines = view.Problems.Select(problem => DeskServers.Find(problem.Key) is { } account ? $"„{account.Name}“: {problem.Value}" : problem.Value);
-            _problems.Show("Nicht alle Server haben geantwortet – deren Computer zeigen den Stand, den ThixDesk kennt (online/offline unbekannt). " + string.Join(" ", lines), InfoSeverity.Warning);
-        }
-        else
-        {
-            _problems.Hide();
-        }
+        _serverProblems = view.Problems;
+        ShowProblems();
 
         var query = _search.Text ?? "";
         ShownSections = MyComputers.Sections(settings, _computers, query);

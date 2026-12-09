@@ -103,6 +103,7 @@ public sealed partial class UiTests
         Assert.Contains("Noch kein Server eingerichtet", page.Computers.HintText);
         Assert.True(page.Computers.SetUpServerButton.IsEffectivelyVisible);
         Assert.Contains(page.Share.ProblemLines, line => line.Contains("Server", StringComparison.Ordinal));
+        Assert.False(page.Share.ServerLabelShown, "no \"Über welchen Server\" without a server to choose");
         Assert.False(page.Computers.WaitingGroup.IsVisible);
         Save(window, "start-no-server");
         page.Computers.SetUpServerButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -125,6 +126,10 @@ public sealed partial class UiTests
         Assert.Empty(SessionHub.OpenSessions);
         Assert.False(page.QuickDeskButton.IsEnabled);
         Assert.True(page.SignInButton.IsEffectivelyVisible, "the sign-in stands next to the server in the head of the tile");
+        Assert.Equal("Anmelden", Avalonia.Automation.AutomationProperties.GetName(page.SignInButton));
+        // the round mark is the sign-in: the head stays one line, the tile as flat as when signed in
+        Assert.True(page.ControlTile.Bounds.Height <= 140, $"the outgoing tile is {page.ControlTile.Bounds.Height} px high without a sign-in");
+        Assert.True(page.SignInButton.TranslatePoint(default, page.ControlHead)!.Value.Y < page.ControlHead.Bounds.Height, "the sign-in stands in the head");
         Assert.False(page.Computers.WaitingGroup.IsVisible, "nobody waits for a server this computer is not signed in to");
         Save(window, "start-not-signed-in");
         window.Close();

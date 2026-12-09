@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Desk;
 using MatDesktop;
@@ -17,10 +18,12 @@ using ThixDesk.Share;
 namespace ThixDesk.Pages;
 
 /// <summary>
-/// "Zugriff auf diesen PC" = INCOMING (docs/thixdesk-plan.md, step 9.3 and 10 D), the left tile of the start page (a flat <see cref="DirectionCard"/>): in its head the state ("Bereit", "Verbinde …", "Aus", who is
-/// asking or inside) and the switch "Diesen PC freigeben"; then this computer's Desk-ID - large, the same at every start (what that means is the tip of the small "i") - and its password with "Kopieren"
-/// (both, or one of them), "Neues Kennwort" and "Optionen"; a small line of what the one who watches may do besides (clipboard, files, sound) and whether "Unbeaufsichtigter Zugriff" is on. Problems stay
-/// visible in the tile (the fixed ID is busy, the server refused, the connection is lost, an agent nobody knows); so does the session that comes in (who, in which mode, "Nur noch ansehen lassen", "Beenden").
+/// "Zugriff auf diesen PC" = INCOMING (docs/thixdesk-plan.md, step 9.3 and 10 D), the left tile of the start page (a flat <see cref="DirectionCard"/>): in its head the state in a word or two ("Bereit", "Verbinde …",
+/// "Aus", "Anfrage", "Wird gesteuert" - the sentence is its tip) and the switch "Diesen PC freigeben"; then this computer's Desk-ID - large, the same at every start (what that means is the tip of the small "i") - and its
+/// password with "Kopieren" (both, or one of them), "Neues Kennwort" and "Optionen"; a small line of what the one who watches may do besides (clipboard, files, sound) and whether "Unbeaufsichtigter Zugriff" is on.
+/// Where the tile is narrow, "Optionen" and what is allowed show their icons only (<see cref="SplitRow.Shorten"/>). Problems stay visible in the tile, one short line each with the whole sentence as the tip (the
+/// fixed ID is busy, the server refused, the switch did not work, the connection is lost, an agent nobody knows). The session that comes in (who, in which mode, "Nur noch ansehen lassen", "Beenden") is
+/// <see cref="IncomingBox"/>, which the page puts right under the tiles.
 /// "Optionen" opens <see cref="OptionsArea"/>, which the page puts under both tiles: the server to go through, the three switches with their words and the last uses, the hint about handing on ID and password, and
 /// "Unbeaufsichtigter Zugriff" - the switch that sets this computer up as a device of the signed-in account (the agent as a service; administrator rights, said before they are asked for), the group, "Agent
 /// entfernen". While that agent is connected it holds this computer's ID, and the tile shows the ID and the state of the agent instead of starting a second host. The business is <see cref="ShareThisPc"/> and
@@ -34,11 +37,13 @@ public sealed class SharePanel : UserControl
     /// <summary>The width of the options from which the share and the unattended access stand side by side.</summary>
     private const double OptionsTwoColumnsFrom = 760;
 
+    private const double PasswordSize = 16;
+
     // the tile
     private readonly ToggleSwitch _share = new() { OnContent = "", OffContent = "", MinWidth = 0 };
     private readonly StatePill _state = new();
-    private readonly TextBlock _id = new() { FontSize = 24, FontWeight = FontWeight.SemiBold, FontFamily = Mono, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _password = new() { FontSize = 18, FontFamily = Mono, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _id = new() { FontSize = 21, FontWeight = FontWeight.SemiBold, FontFamily = Mono, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _password = new() { FontSize = PasswordSize, FontFamily = Mono, LetterSpacing = 3, VerticalAlignment = VerticalAlignment.Center };
     private readonly MatIcon _idInfo = new() { Icon = "info", Size = 13, IsVisible = false, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _copy = Menus.IconButton("copy", "Kopieren", "Kopieren: ID und Kennwort, oder nur eins davon");
     private readonly Flyout _copyMenu;
@@ -48,15 +53,18 @@ public sealed class SharePanel : UserControl
     private readonly Button _newPassword = Menus.IconButton("refresh", "Neues Kennwort", "Neues Kennwort würfeln: das alte öffnet nichts mehr. Eine laufende Sitzung bleibt.");
     private readonly Button _options = Menus.Small("sliders", "Optionen");
     private readonly WrapPanel _facts = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly StackPanel _problems = new() { Spacing = 4, IsVisible = false };
-    private readonly InfoBar _message = new() { Margin = new Thickness(0) };
-    private readonly Border _incoming = new() { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), IsVisible = false };
+    private readonly StackPanel _problems = new() { Spacing = 2, IsVisible = false };
+    private readonly Border _incoming = new() { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), IsVisible = false, Margin = new Thickness(0, 12, 0, 0) };
     private readonly TextBlock _incomingText = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _incomingNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, IsVisible = false };
     private readonly StatePill _incomingMode = new();
     private readonly Button _revoke = Menus.Small("eye", "Nur noch ansehen lassen");
     private readonly Button _endSession = Menus.Small("power", "Beenden", "MatButton.Danger");
     private Border _head = new();
+    private TextBlock _title = new();
+    private SplitRow _codesRow = null!;
+    private bool _narrow;
+    private readonly Border _toolsGap = new() { Width = 4 };
 
     // the options
     private readonly Border _optionsArea = new() { IsVisible = false, Padding = new Thickness(18, 14, 18, 18) };
@@ -64,6 +72,7 @@ public sealed class SharePanel : UserControl
     private readonly StackPanel _shareColumn = new() { Spacing = 10 };
     private readonly StackPanel _unattendedColumn = new() { Spacing = 8 };
     private readonly ComboBox _server = new() { MinWidth = 240 };
+    private readonly TextBlock _serverLabel = Ui.Colored("Über welchen Server", "Mat.TextMuted", 12);
     private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ToggleSwitch _allowClipboard = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _allowFiles = new() { OnContent = "", OffContent = "" };
@@ -86,6 +95,8 @@ public sealed class SharePanel : UserControl
     private readonly Avalonia.Threading.DispatcherTimer _timer = new() { Interval = Every };
     private string _fixedNote = "";
     private string _shareProblem = "";
+    private string _shareProblemShort = "";
+    private string _switchError = "";
     private string _unattendedShort = "aus";
     private Tone _unattendedTone = Tone.Muted;
     private bool _updating;
@@ -208,7 +219,10 @@ public sealed class SharePanel : UserControl
     /// <summary>"Beenden": ends the session in progress (tests).</summary>
     public Button EndSessionButton => _endSession;
 
-    /// <summary>The box of the session that comes in (who, which mode): shown while somebody asks or is let in (tests).</summary>
+    /// <summary>
+    /// The box of the session that comes in (who, which mode, "Nur noch ansehen lassen", "Beenden"): shown while somebody asks or is let in. The page puts it right under the tiles, over the whole width, so that
+    /// the words have room and the tiles stay flat.
+    /// </summary>
     public Border IncomingBox => _incoming;
 
     public string IncomingText => _incoming.IsVisible ? _incomingText.Text ?? "" : "";
@@ -222,6 +236,18 @@ public sealed class SharePanel : UserControl
 
     /// <summary>The lines of the tile that say a problem (tests): the fixed ID is busy, the server refused, the connection is lost, an unknown agent.</summary>
     public IReadOnlyList<string> ProblemLines => _problems.IsVisible ? [.. _problems.Children.OfType<Control>().Select(line => ToolTip.GetTip(line) as string ?? "")] : [];
+
+    /// <summary>The short words of those lines as they stand in the tile (tests).</summary>
+    public IReadOnlyList<string> ProblemWords => _problems.IsVisible ? [.. _problems.Children.OfType<Control>().Select(line => line.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault()?.Text ?? "")] : [];
+
+    /// <summary>Whether the rows of the tile show their short forms ("Optionen" and what is allowed as icons only, a smaller heading) because the tile is narrow (tests).</summary>
+    public bool IsNarrow => _narrow;
+
+    /// <summary>Whether ID, password and the tools stand in one line (tests).</summary>
+    public bool CodesInOneLine => _codesRow.IsOneLine;
+
+    /// <summary>Whether "Über welchen Server" stands in the options (only with a server to choose; tests).</summary>
+    public bool ServerLabelShown => _serverLabel.IsVisible;
 
     /// <summary>The small line of the tile: what the one who watches may do besides, and the unattended access (tests).</summary>
     public string FactsText => string.Join(" ", _facts.Children.OfType<Panel>().SelectMany(panel => panel.Children.OfType<TextBlock>()).Select(text => text.Text));
@@ -273,8 +299,6 @@ public sealed class SharePanel : UserControl
 
     public StatePill UnattendedState => _unattendedState;
 
-    public InfoBar Message => _message;
-
     public InfoBar UnattendedMessage => _unattendedMessage;
 
     public TextBlock Progress => _progress;
@@ -295,11 +319,13 @@ public sealed class SharePanel : UserControl
     {
         // row 2: the ID (with the "i" that says what it is) and the password, the tools at the right
         var idLabel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { Ui.Colored("Ihre ID", "Mat.TextMuted", 11.5), _idInfo } };
-        var idBlock = new StackPanel { Spacing = 0, Margin = new Thickness(0, 0, 22, 0), Children = { idLabel, _id } };
+        var idBlock = new StackPanel { Spacing = 0, Margin = new Thickness(0, 0, 12, 0), Children = { idLabel, _id } };
         var passwordBlock = new StackPanel { Spacing = 0, Children = { Ui.Colored("Kennwort", "Mat.TextMuted", 11.5), new Border { MinHeight = 32, Child = _password } } };
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom, Children = { _copy, _newPassword, new Border { Width = 6 }, _options } };
-        var codes = new WrapPanel { Children = { idBlock, passwordBlock } };
-        var row = new DockPanel { Children = { Ui.Docked(tools, Dock.Right), codes } };
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom, Children = { _copy, _newPassword, _toolsGap, _options } };
+        // ID and password always side by side; where the tile is narrow "Optionen" and what is allowed show only their icons (the words are their tips) and the heading is smaller - the tools go under
+        // the codes only when even that does not fit
+        var codes = new StackPanel { Orientation = Orientation.Horizontal, Children = { idBlock, passwordBlock } };
+        _codesRow = new SplitRow(codes, tools) { Gap = 8, Shorten = SetNarrow };
 
         // row 3: what is allowed besides, and the unattended access
         ToolTip.SetTip(_facts, "Was der, der zusieht, zusätzlich darf, und ob der unbeaufsichtigte Zugriff an ist – ändern unter „Optionen“.");
@@ -307,23 +333,42 @@ public sealed class SharePanel : UserControl
         BuildIncoming();
         return DirectionCard.Build(Direction.Incoming,
             [
-                row,
+                _codesRow,
                 _facts,
                 _problems,
-                _incoming,
-                _message,
-            ], out _head, beside: _state, right: _share);
+            ], out _head, out _title, beside: _state, right: _share);
     }
 
-    // The session that comes in: who, in which mode, and what the person can do about it - one compact box.
+    // The short forms of a narrow tile (see SplitRow.Shorten).
+    private void SetNarrow(bool narrow)
+    {
+        _narrow = narrow;
+        if (_options.Content is IconLabel label)
+        {
+            label.IsTextVisible = !narrow;
+        }
+
+        _toolsGap.IsVisible = !narrow;
+        _options.Padding = narrow ? new Thickness(8, 0) : new Thickness(10, 0);
+        DirectionCard.SetNarrow(_title, narrow);
+        ShowFacts();
+    }
+
+    // The session that comes in: who, in which mode, and what the person can do about it - one line where there is room (the buttons go under the words where there is not), the page puts it under the tiles.
     private void BuildIncoming()
     {
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Children = { _revoke, _endSession } };
-        var who = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new Border { Margin = new Thickness(0, 0, 8, 0), Child = _incomingText }, _incomingMode } };
+        var arrow = new MatIcon { Icon = "arrow-down", Size = 15, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }.Use(MatIcon.ForegroundProperty, "Mat.DangerText");
+        ToolTip.SetTip(arrow, "Anderer PC → Dieser PC");
+        _incomingText.TextWrapping = TextWrapping.NoWrap;
+        _incomingText.TextTrimming = TextTrimming.CharacterEllipsis;
+        _incomingText.Margin = new Thickness(0, 0, 8, 0);
+        _incomingMode.HorizontalAlignment = HorizontalAlignment.Left;
+        var who = new DockPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Docked(arrow, Dock.Left), Ui.Docked(_incomingText, Dock.Left), _incomingMode } };
         _incoming.Child = new StackPanel
         {
             Spacing = 4,
-            Children = { new DockPanel { Children = { Ui.Docked(new Border { Margin = new Thickness(8, 0, 0, 0), Child = buttons }, Dock.Right), who } }, _incomingNote },
+            Children = { new SplitRow(who, buttons) { Gap = 12 }, _incomingNote },
         };
         _incoming.Use(Border.BackgroundProperty, "Mat.DangerBg");
         _incoming.Use(Border.BorderBrushProperty, "Mat.Danger");
@@ -360,7 +405,7 @@ public sealed class SharePanel : UserControl
         _allowance.Children.Add(AllowRow("volume", "Ton", "Er hört den Ton dieses PCs mit.", _allowAudio));
         _allowance.Children.Add(_notices);
         _shareColumn.Children.Add(ColumnTitle("Freigabe"));
-        _shareColumn.Children.Add(new StackPanel { Spacing = 4, Children = { Ui.Colored("Über welchen Server", "Mat.TextMuted", 12), _server } });
+        _shareColumn.Children.Add(new StackPanel { Spacing = 4, Children = { _serverLabel, _server } });
         _shareColumn.Children.Add(_allowance);
         _shareColumn.Children.Add(_allowanceOff);
         _shareColumn.Children.Add(_hint);
@@ -507,12 +552,13 @@ public sealed class SharePanel : UserControl
 
         _share.IsEnabled = allowed && any && !_busy;
         _server.IsEnabled = !state.IsOn && !_busy;
-        _server.IsVisible = any;
+        _server.IsVisible = _serverLabel.IsVisible = any;
         var showCode = state.IsOn && state.DeskId is not null;
         var agent = state.Phase == SharePhase.Agent;
         _id.Text = showCode ? state.FormattedId : "––– ––– –––";
-        _password.Text = showCode && !agent ? string.Join(' ', state.Password.ToCharArray()) : agent ? "kein Kennwort" : "– – – – – –";
-        _password.FontSize = agent ? 14 : 18;
+        _password.Text = showCode && !agent ? state.Password : agent ? "kein Kennwort" : "––––––";
+        _password.FontSize = agent ? 14 : PasswordSize;
+        _password.LetterSpacing = agent ? 0 : 3;
         _fixedNote = agent
             ? "Diese ID gehört dem unbeaufsichtigten Zugriff dieses PCs: sein Agent läuft und hält sie."
             : state.FixedIdBusy ? ShareThisPc.FixedIdBusyText
@@ -552,7 +598,7 @@ public sealed class SharePanel : UserControl
             }
         }
 
-        _shareProblem = "";
+        _shareProblem = _shareProblemShort = "";
         switch (state.Phase)
         {
             case SharePhase.Off:
@@ -563,13 +609,13 @@ public sealed class SharePanel : UserControl
                     : !any
                         ? "ThixDesk braucht einen Server (Matgate oder MatDesk), über den es freigibt – trag ihn unter Einstellungen › Server ein."
                         : "Solange der Schalter an ist und ThixDesk läuft, steht oben die ID dieses PCs mit einem Kennwort. Wer beides kennt, kann fragen – und bekommt erst nach deinem Ja etwas zu sehen.";
-                _shareProblem = !allowed ? _hint.Text : !any ? "Erst einen Server einrichten (Einstellungen › Server)." : "";
+                (_shareProblemShort, _shareProblem) = !allowed ? ("Vom Administrator gesperrt", _hint.Text) : !any ? ("Erst einen Server einrichten (Einstellungen › Server)", _hint.Text) : ("", "");
                 break;
             case SharePhase.Connecting:
                 _state.Show("Verbinde …", "refresh", Tone.Info);
                 ToolTip.SetTip(_state, null);
                 _hint.Text = state.Problem ?? "";
-                _shareProblem = state.Problem ?? "";
+                (_shareProblemShort, _shareProblem) = (Shortened(state.Problem ?? ""), state.Problem ?? "");
                 break;
             case SharePhase.Online:
                 _state.Show("Bereit", "check", Tone.Success);
@@ -577,13 +623,14 @@ public sealed class SharePanel : UserControl
                 _hint.Text = "Gib die ID und das Kennwort nur weiter, wenn du den anderen kennst. Jeder Zugriff wird bei dir erfragt; mit „Beenden“ in der roten Leiste beendest du eine Sitzung.";
                 break;
             case SharePhase.Asking:
-                _state.Show($"{state.Viewer} möchte {(state.AskedMode == DeskModes.View ? "ansehen" : "steuern")}", "alert", Tone.Warning);
-                ToolTip.SetTip(_state, null);
+                // short: who asks and for what is in the box under the tiles (and the tip)
+                _state.Show("Anfrage", "alert", Tone.Warning);
+                ToolTip.SetTip(_state, $"{state.Viewer ?? "Jemand"} möchte Ihren {(state.AskedMode == DeskModes.View ? "Bildschirm ansehen" : "PC steuern")}");
                 _hint.Text = "";
                 break;
             case SharePhase.Watching:
-                _state.Show(state.IsViewing ? $"{state.Viewer} sieht deinen Bildschirm" : $"{state.Viewer} steuert deinen PC", state.IsViewing ? "eye" : "keyboard", Tone.Danger);
-                ToolTip.SetTip(_state, null);
+                _state.Show(state.IsViewing ? "Wird angesehen" : "Wird gesteuert", state.IsViewing ? "eye" : "keyboard", Tone.Danger);
+                ToolTip.SetTip(_state, SessionOverlay.Describe(state.Viewer ?? "Jemand", state.IsViewing ? DeskModes.View : DeskModes.Control, false));
                 _hint.Text = "Ein roter Rahmen und eine Leiste zeigen das auf jedem Bildschirm. „Beenden“ in der Leiste beendet die Sitzung" + (state.IsViewing ? "." : "; „Nur noch ansehen lassen“ nimmt ihm Maus und Tastatur wieder weg.");
                 break;
             case SharePhase.Agent:
@@ -596,19 +643,19 @@ public sealed class SharePanel : UserControl
                 _state.Show("Wartet auf den Server", "refresh", Tone.Warning);
                 ToolTip.SetTip(_state, null);
                 _hint.Text = $"{state.Problem} ThixDesk versucht es weiter; der Schalter bleibt an.";
-                _shareProblem = _hint.Text;
+                (_shareProblemShort, _shareProblem) = ("Server antwortet nicht – wird weiter versucht", _hint.Text);
                 break;
             case SharePhase.Reconnecting:
                 _state.Show("Verbindung unterbrochen", "refresh", Tone.Warning);
                 ToolTip.SetTip(_state, null);
                 _hint.Text = "ThixDesk verbindet sich wieder; die ID bleibt zwei Minuten deine.";
-                _shareProblem = _hint.Text;
+                (_shareProblemShort, _shareProblem) = ("Verbindet sich wieder – die ID bleibt zwei Minuten", _hint.Text);
                 break;
             default:
                 _state.Show("Nicht möglich", "x-circle", Tone.Danger);
                 ToolTip.SetTip(_state, null);
                 _hint.Text = state.Problem ?? "Der Server hat diesen PC abgewiesen.";
-                _shareProblem = _hint.Text;
+                (_shareProblemShort, _shareProblem) = ("Der Server lässt die Freigabe nicht zu", _hint.Text);
                 break;
         }
 
@@ -633,6 +680,7 @@ public sealed class SharePanel : UserControl
         {
             var view = state.AskedMode == DeskModes.View;
             _incomingText.Text = view ? $"{who} möchte Ihren Bildschirm ansehen" : $"{who} möchte Ihren PC steuern";
+            ToolTip.SetTip(_incomingText, _incomingText.Text);
             _incomingMode.Show(view ? "Nur ansehen" : "Steuern", view ? "eye" : "keyboard", Tone.Muted);
             _incomingNote.Text = "Die Frage steht auf dem Bildschirm: „Zulassen“ oder „Ablehnen“.";
             _incomingNote.IsVisible = true;
@@ -643,6 +691,7 @@ public sealed class SharePanel : UserControl
 
         var viewing = state.IsViewing;
         _incomingText.Text = SessionOverlay.Describe(who, viewing ? DeskModes.View : DeskModes.Control, false);
+        ToolTip.SetTip(_incomingText, _incomingText.Text);
         _incomingMode.Show(viewing ? "Nur ansehen" : "Steuert", viewing ? "eye" : "keyboard", Tone.Muted);
         _incomingNote.Text = state.ControlRequested ? $"{who} möchte jetzt steuern – die Frage steht auf dem Bildschirm (ohne Antwort gilt: nein)." : "";
         _incomingNote.IsVisible = _incomingNote.Text.Length > 0;
@@ -682,7 +731,8 @@ public sealed class SharePanel : UserControl
 
             foreach (var (icon, text) in parts)
             {
-                _facts.Children.Add(Fact(icon, text, "Mat.Text"));
+                // a narrow tile shows the icons only; the word is their tip
+                _facts.Children.Add(Fact(icon, text, "Mat.Text", wordShown: !_narrow));
             }
 
             _facts.Children.Add(Fact(null, "·", "Mat.TextFaint"));
@@ -691,7 +741,7 @@ public sealed class SharePanel : UserControl
         _facts.Children.Add(Fact("shield", $"Unbeaufsichtigt: {_unattendedShort}", _unattendedTone == Tone.Muted ? "Mat.TextMuted" : Tones.Text(_unattendedTone)));
     }
 
-    private static StackPanel Fact(string? icon, string text, string colour)
+    private static StackPanel Fact(string? icon, string text, string colour, bool wordShown = true)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         if (icon is not null)
@@ -699,31 +749,51 @@ public sealed class SharePanel : UserControl
             panel.Children.Add(new MatIcon { Icon = icon, Size = 13, VerticalAlignment = VerticalAlignment.Center }.Use(MatIcon.ForegroundProperty, colour));
         }
 
-        panel.Children.Add(new TextBlock { Text = text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center }.Use(TextBlock.ForegroundProperty, colour));
+        panel.Children.Add(new TextBlock { Text = text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, IsVisible = wordShown }.Use(TextBlock.ForegroundProperty, colour));
+        if (!wordShown)
+        {
+            ToolTip.SetTip(panel, text);
+            AutomationProperties.SetName(panel, text);
+        }
+
         return panel;
     }
 
-    // What is wrong stays in the tile, short (the whole sentence is the tip): the fixed ID is busy, the share's problem, an agent nobody knows.
+    // What is wrong stays in the tile, in one short line each (the whole sentence is the tip): the fixed ID is busy, the share's problem, the switch that did not work, an agent nobody knows.
     private void ShowProblems()
     {
         _problems.Children.Clear();
         var state = ShareThisPc.State;
         if (state.IsOn && state.DeskId is not null && state.FixedIdBusy && state.Phase != SharePhase.Agent)
         {
-            _problems.Children.Add(ProblemLine("Die feste ID ist gerade belegt – diese ID gilt nur für diesen Start.", ShareThisPc.FixedIdBusyText, Tone.Warning));
+            _problems.Children.Add(ProblemLine("Feste ID belegt – diese ID gilt nur für diesen Start", ShareThisPc.FixedIdBusyText, Tone.Warning));
         }
 
         if (_shareProblem.Length > 0)
         {
-            _problems.Children.Add(ProblemLine(_shareProblem, _shareProblem, state.Phase is SharePhase.Off or SharePhase.Connecting ? Tone.Muted : Tone.Warning));
+            _problems.Children.Add(ProblemLine(_shareProblemShort.Length > 0 ? _shareProblemShort : Shortened(_shareProblem), _shareProblem, state.Phase is SharePhase.Off or SharePhase.Connecting ? Tone.Muted : Tone.Warning));
+        }
+
+        if (_switchError.Length > 0)
+        {
+            _problems.Children.Add(ProblemLine("Nicht freigegeben: " + Shortened(_switchError), _switchError, Tone.Danger));
         }
 
         if (UnattendedAccess.HasUnknownAgent && !AccessPolicy.IsUnattendedDisabled)
         {
-            _problems.Children.Add(ProblemLine("Auf diesem PC läuft ein Matgate-Agent, von dem ThixDesk nichts weiß – „Optionen“.", _orphan.Text ?? "", Tone.Warning));
+            _problems.Children.Add(ProblemLine("Unbekannter Matgate-Agent auf diesem PC – „Optionen“", _orphan.Text ?? "", Tone.Warning));
         }
 
         _problems.IsVisible = _problems.Children.Count > 0;
+    }
+
+    /// <summary>The first part of a sentence (up to a bracket, a dash, a semicolon or the end of the first sentence): what fits into one short line; the whole sentence is the tip.</summary>
+    internal static string Shortened(string sentence)
+    {
+        var text = sentence.Trim();
+        var cut = new[] { " (", " – ", "; ", ". " }.Select(mark => text.IndexOf(mark, StringComparison.Ordinal)).Where(index => index > 0).DefaultIfEmpty(-1).Min();
+        text = cut > 0 ? text[..cut] : text;
+        return text.TrimEnd('.', ' ');
     }
 
     private static Control ProblemLine(string text, string whole, Tone tone)
@@ -733,11 +803,12 @@ public sealed class SharePanel : UserControl
         {
             Children =
             {
-                Ui.Docked(new MatIcon { Icon = tone == Tone.Muted ? "info" : "alert", Size = 14, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 6, 0) }.Use(MatIcon.ForegroundProperty, colour), Dock.Left),
-                new TextBlock { Text = text, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis }.Use(TextBlock.ForegroundProperty, colour),
+                Ui.Docked(new MatIcon { Icon = tone == Tone.Muted ? "info" : "alert", Size = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) }.Use(MatIcon.ForegroundProperty, colour), Dock.Left),
+                new TextBlock { Text = text, FontSize = 12.5, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis }.Use(TextBlock.ForegroundProperty, colour),
             },
         };
         ToolTip.SetTip(line, whole);
+        AutomationProperties.SetHelpText(line, whole);
         return line;
     }
 
@@ -924,7 +995,7 @@ public sealed class SharePanel : UserControl
 
     private async Task ToggleShareAsync()
     {
-        _message.Hide();
+        _switchError = "";
         try
         {
             if (_share.IsChecked == true)
@@ -945,7 +1016,7 @@ public sealed class SharePanel : UserControl
         }
         catch (BusinessException exception)
         {
-            _message.Show(exception.Message, InfoSeverity.Error);
+            _switchError = exception.Message;
         }
         finally
         {

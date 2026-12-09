@@ -31,13 +31,13 @@ public sealed class StartPage : UserControl
     private static readonly TimeSpan SessionsEvery = TimeSpan.FromSeconds(15);
 
     /// <summary>The width of the page (without its margins) from which the two tiles stand side by side.</summary>
-    public const double TwoColumnsFrom = 720;
+    public const double TwoColumnsFrom = 740;
 
     private readonly ComboBox _server = new() { MinWidth = 150, MaxWidth = 210, MinHeight = 30, Height = 30, FontSize = MatTokens.Type.FsSm, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _noServer = new() { Text = "kein Server", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
     private readonly Border _serverState = new() { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), VerticalAlignment = VerticalAlignment.Center };
     private readonly MatIcon _serverStateIcon = new() { Size = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _serverSignIn = Menus.Small("login", "Anmelden");
+    private readonly Button _serverSignIn = Menus.IconButton("login", "Anmelden", iconSize: 14);
     private readonly TextBox _id = new() { Watermark = "Desk-ID des anderen PCs", MaxLength = 24, MinWidth = 160, FontSize = 18, MinHeight = 36, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") };
     private readonly Button _connect = Ui.Button("play", "Verbinden", "MatButton.Primary");
     private readonly Button _remember = Menus.Small("star", "Merken");
@@ -50,7 +50,6 @@ public sealed class StartPage : UserControl
     private readonly Button _rememberYes = Menus.Small("star", "Merken", "MatButton.Primary");
     private readonly Button _rememberLater = Menus.Small("clock", "Nicht jetzt");
     private readonly Button _rememberNever = Menus.Small("x", "Nie fragen");
-    private readonly InfoBar _sessionsMessage = new() { Margin = new Thickness(0, 0, 0, 8) };
     private readonly ListBox _sessions = new();
     private readonly ContentControl _invite = new();
     private readonly DispatcherTimer _timer = new() { Interval = SessionsEvery };
@@ -59,6 +58,9 @@ public sealed class StartPage : UserControl
     private readonly Grid _tiles = new();
     private readonly ScrollViewer _scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private Border _controlHead = new();
+    private TextBlock _controlTitle = new();
+    private bool _controlNarrow;
+    private SplitRow _modeRow = null!;
     private readonly SharePanel _share;
     private readonly Control _control;
     private CancellationTokenSource? _loading;
@@ -135,6 +137,7 @@ public sealed class StartPage : UserControl
         var page = new StackPanel();
         page.Children.Add(new TextBlock { Text = "ThixDesk", Margin = new Thickness(0, 0, 0, 14) }.Themed("MatText.PageTitle"));
         page.Children.Add(_tiles);
+        page.Children.Add(_share.IncomingBox);
         page.Children.Add(_share.OptionsArea);
         page.Children.Add(_message);
         page.Children.Add(_invite);
@@ -244,19 +247,49 @@ public sealed class StartPage : UserControl
 
     private Control BuildControlTile()
     {
-        _serverSignIn.MinHeight = 28;
-        _serverSignIn.Height = 28;
+        // not signed in: the round mark itself is the way to sign in (in the tint of a warning), so the head stays as wide as when signed in
+        _serverSignIn.Width = _serverSignIn.Height = _serverSignIn.MinHeight = 26;
+        _serverSignIn.MinWidth = 26;
+        _serverSignIn.Padding = new Thickness(0);
+        _serverSignIn.CornerRadius = new CornerRadius(13);
+        _serverSignIn.Use(TemplatedControl.BackgroundProperty, Tones.Background(Tone.Warning));
+        _serverSignIn.Use(TemplatedControl.ForegroundProperty, Tones.Text(Tone.Warning));
         var server = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Children = { _noServer, _server, _serverState, _serverSignIn } };
 
         var idRow = new DockPanel { Children = { Ui.Docked(new Border { Margin = new Thickness(8, 0, 0, 0), Child = _connect, VerticalAlignment = VerticalAlignment.Top }, Dock.Right), _idField } };
         _connect.MinHeight = 36;
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { _remember, _quickDesk } };
-        var modeRow = new SplitRow(_mode, actions) { Gap = 10 };
+        // where the tile is narrow "Merken" and "QuickDesk" show their icons only (the words are their tips), the heading is smaller and the server choice narrower
+        var modeRow = _modeRow = new SplitRow(_mode, actions) { Gap = 10, Shorten = SetControlNarrow };
 
-        var tile = DirectionCard.Build(Direction.Outgoing, [idRow, modeRow], out _controlHead, right: server);
+        var tile = DirectionCard.Build(Direction.Outgoing, [idRow, modeRow], out _controlHead, out _controlTitle, right: server);
         tile.VerticalAlignment = VerticalAlignment.Stretch;
         return tile;
     }
+
+    private void SetControlNarrow(bool narrow)
+    {
+        _controlNarrow = narrow;
+        foreach (var button in new[] { _remember, _quickDesk })
+        {
+            if (button.Content is IconLabel label)
+            {
+                label.IsTextVisible = !narrow;
+            }
+        }
+
+        _server.MinWidth = narrow ? 110 : 150;
+        _server.MaxWidth = narrow ? 124 : 210;
+        _id.Watermark = narrow ? "Desk-ID" : "Desk-ID des anderen PCs";
+        ShowServerState();
+        DirectionCard.SetNarrow(_controlTitle, narrow);
+    }
+
+    /// <summary>Whether the right tile shows its short forms because it is narrow (tests).</summary>
+    public bool ControlTileNarrow => _controlNarrow;
+
+    /// <summary>Whether the mode and its buttons stand in one line (tests).</summary>
+    public bool ControlRowsInOneLine => _modeRow.IsOneLine;
 
     // "Wartet jetzt": compact rows like those of the list, the keyboard (Enter) and a double click connect.
     private void BuildWaitingList()
@@ -291,7 +324,7 @@ public sealed class StartPage : UserControl
                 await ConnectAsync(entry.DeskId, entry.Name);
             }
         };
-        _computers.AttachWaiting(_sessions, _sessionsMessage);
+        _computers.AttachWaiting(_sessions);
     }
 
     // ---- state ----
@@ -429,12 +462,19 @@ public sealed class StartPage : UserControl
             ShowSignedIn("Angemeldet", "check", Tone.Success);
             ToolTip.SetTip(_serverState, account.DisplayName.Length > 0 ? $"Angemeldet als {account.DisplayName}" : $"Angemeldet als {account.UserName}");
             _serverSignIn.IsVisible = false;
+            // a narrow tile leaves out the mark of the normal case (the tip of the server choice says it), so that the heading keeps its room
+            _serverState.IsVisible = !_controlNarrow;
+            ToolTip.SetTip(_server, $"Über welchen Server verbunden wird – {ToolTip.GetTip(_serverState)}");
         }
         else
         {
+            // the mark is the button "Anmelden" (where the servers may be changed); else it only says so
             ShowSignedIn("Nicht angemeldet", "alert", Tone.Warning);
             ToolTip.SetTip(_serverState, $"Dieser Computer ist bei „{account.Name}“ nicht angemeldet.");
+            ToolTip.SetTip(_serverSignIn, $"Nicht angemeldet bei „{account.Name}“ – anmelden");
             _serverSignIn.IsVisible = !AccessPolicy.AreServersDisabled;
+            _serverState.IsVisible = !_serverSignIn.IsVisible;
+            ToolTip.SetTip(_server, $"Über welchen Server verbunden wird – nicht angemeldet");
         }
 
         _quickDesk.IsEnabled = account.IsSignedIn && account.QuickDeskMode != DeskApi.QuickOff;
@@ -448,7 +488,11 @@ public sealed class StartPage : UserControl
     {
         _loading?.Cancel();
         var account = Server;
-        _sessionsMessage.Hide();
+        if (account is null || !account.IsSignedIn)
+        {
+            _computers.SetWaitingProblem(null, null);
+        }
+
         if (account is null)
         {
             return;
@@ -475,6 +519,7 @@ public sealed class StartPage : UserControl
             // devices are in "Meine Computer"; the waiting sessions are the QuickDesk hosts
             IReadOnlyList<DeskSessionEntry> waiting = [.. entries.Where(entry => entry.Kind != "device")];
             _computers.SetWaiting(waiting.Count);
+            _computers.SetWaitingProblem(null, null);
             Ui.ShowItems(_sessions, waiting, waiting.FirstOrDefault(entry => entry.DeskId == selected));
         }
         catch (OperationCanceledException)
@@ -486,7 +531,7 @@ public sealed class StartPage : UserControl
             {
                 _sessions.ItemsSource = null;
                 _computers.SetWaiting(0);
-                _sessionsMessage.Show(exception.Message, InfoSeverity.Warning);
+                _computers.SetWaitingProblem(account.Id, exception.Message);
                 ShowServerState();
             }
         }
