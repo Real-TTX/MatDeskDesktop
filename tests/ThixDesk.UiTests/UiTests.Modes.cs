@@ -181,7 +181,7 @@ public sealed partial class UiTests
                 Assert.Equal(sideBySide, page.TilesSideBySide);
                 var share = BoundsIn(page.Share, window);
                 var control = BoundsIn(page.ControlTile, window);
-                Assert.True(share.Height <= 140 && control.Height <= 140, $"the tiles are {share.Height} and {control.Height} px high at a page of {pageWidth} px");
+                Assert.True(share.Height <= 140 && control.Height <= 140, $"the tiles are {share.Height} and {control.Height} px high at a page of {pageWidth} px (codes in one line: {page.Share.CodesInOneLine}, mode row in one line: {page.ControlRowsInOneLine}, narrow: {page.Share.IsNarrow}/{page.ControlTileNarrow}, tile width {share.Width})");
                 Assert.True(page.Share.CodesInOneLine && page.ControlRowsInOneLine, $"the rows stand in one line at a page of {pageWidth} px");
                 window.Close();
             }

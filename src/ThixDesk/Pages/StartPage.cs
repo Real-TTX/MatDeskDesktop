@@ -31,7 +31,7 @@ public sealed class StartPage : UserControl
     private static readonly TimeSpan SessionsEvery = TimeSpan.FromSeconds(15);
 
     /// <summary>The width of the page (without its margins) from which the two tiles stand side by side.</summary>
-    public const double TwoColumnsFrom = 740;
+    public const double TwoColumnsFrom = 780;
 
     private readonly ComboBox _server = new() { MinWidth = 150, MaxWidth = 210, MinHeight = 30, Height = 30, FontSize = MatTokens.Type.FsSm, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _noServer = new() { Text = "kein Server", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
