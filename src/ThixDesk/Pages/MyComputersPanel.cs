@@ -234,7 +234,7 @@ public sealed class MyComputersPanel : UserControl
         }
 
         var group = section.Group;
-        var name = group?.Name ?? "Ohne Gruppe";
+        var name = group?.Shown ?? "Ohne Gruppe";
         var toggle = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new MatIcon { Icon = section.Collapsed ? "chevron-right" : "chevron-down", Size = 16 }, new TextBlock { Text = name, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center }, new TextBlock { Text = $"({section.Computers.Count})", VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted") } }, HorizontalAlignment = HorizontalAlignment.Left };
         toggle.Tag = group is null ? "group-none" : "group-toggle";
         AutomationProperties.SetName(toggle, $"Gruppe {name} {(section.Collapsed ? "aufklappen" : "zuklappen")}");
@@ -339,7 +339,7 @@ public sealed class MyComputersPanel : UserControl
         ComputerSource.OwnDevice when computer.Origin == DeviceOrigins.QuickDesk => computer.Supporter is { Length: > 0 } who ? $"Gerät (von {who} über QuickDesk eingerichtet)" : "Gerät (über QuickDesk eingerichtet)",
         ComputerSource.OwnDevice when computer.Origin == DeviceOrigins.ThixDesk => "Gerät (mit ThixDesk eingerichtet)",
         ComputerSource.OwnDevice => "Gerät",
-        ComputerSource.SharedDevice => "Gerät (von anderen geteilt)",
+        ComputerSource.SharedDevice => "Gerät (über den Server erreichbar)",
         ComputerSource.QuickHost => "QuickDesk",
         _ => "gemerkt",
     };
@@ -485,7 +485,7 @@ public sealed class MyComputersPanel : UserControl
     {
         var groups = DeskComputers.Groups();
         var options = new List<string> { "Ohne Gruppe" };
-        options.AddRange(groups.Select(group => group.Name));
+        options.AddRange(groups.Select(group => group.Shown));
         options.Add("Neue Gruppe …");
         var current = computer.GroupId is { } id ? groups.ToList().FindIndex(group => group.Id == id) + 1 : 0;
         var index = await ChoiceDialog.AskAsync(Owner, "In Gruppe", $"Gruppe für {computer.Name}", options, Math.Max(0, current), "Verschieben");

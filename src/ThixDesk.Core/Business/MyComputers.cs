@@ -13,7 +13,7 @@ public enum ComputerSource
     /// <summary>A device of the signed-in account on that server (<c>GET /app/api/desk/devices</c>): online or not, removable.</summary>
     OwnDevice = 1,
 
-    /// <summary>A device of somebody else that this account may use (a group device, <c>GET /app/api/desk/sessions</c> with <c>kind: device</c>): listed only while it is online, not removable from here.</summary>
+    /// <summary>A device that the server offers this account but does not list among its own (<c>GET /app/api/desk/sessions</c> with <c>kind: device</c>): a group device, or one an administrator assigned to the account. Listed only while it is online, not removable from here - said neutrally ("über den Server erreichbar"), because the server does not tell which of them it is.</summary>
     SharedDevice = 2,
 
     /// <summary>A waiting QuickDesk host of this account's invitations that is remembered as a favourite.</summary>
@@ -245,8 +245,8 @@ public static class MyComputers
                 FavoriteId = favorite.Id,
                 Name = favorite.Name.Length > 0 ? favorite.Name : row.ServerSideName.Length > 0 ? row.ServerSideName : DeskApi.FormatId(favorite.DeskId),
                 GroupId = group,
-                Note = extension?.Note,
-                Mode = extension?.Mode,
+                Note = extension?.ShownNote,
+                Mode = extension?.ShownMode,
                 LastConnected = extension?.LastConnected,
             };
         }
@@ -318,7 +318,7 @@ public static class MyComputers
 
         var digits = new string(query.Where(char.IsAsciiDigit).ToArray());
         bool Has(string? text) => text?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true;
-        return Has(computer.Name) || Has(computer.ServerSideName) || Has(computer.Note) || Has(computer.ServerName) || Has(group?.Name)
+        return Has(computer.Name) || Has(computer.ServerSideName) || Has(computer.Note) || Has(computer.ServerName) || Has(group?.Shown)
             || computer.DeskId.Contains(query, StringComparison.Ordinal) || (digits.Length >= 3 && digits.Length == query.Count(c => !char.IsWhiteSpace(c) && c != '-') && computer.DeskId.Contains(digits, StringComparison.Ordinal));
     }
 

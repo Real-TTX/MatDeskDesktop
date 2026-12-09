@@ -256,6 +256,27 @@ public sealed partial class UnattendedAccessTests
     }
 
     [Fact]
+    public async Task AnAgentOfSomebodyElseSaysExitNineAndNothingIsChangedUntilTheUserSaysYes()
+    {
+        using var data = new TestData();
+        var rig = await SetUpAsync(data);
+        rig.Elevation.ExitCode = ElevatedAgent.SetupWouldReplace;
+
+        // Without --replace: the agent refuses (exit 9), ThixDesk says so in words, takes its device away again and keeps no state.
+        var needed = await Assert.ThrowsAsync<ReplacementNeededException>(() => UnattendedAccess.EnableAsync(rig.Account.Id, null));
+        Assert.Contains("nicht ersetzt", needed.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("--replace", rig.Elevation.Runs.Single().Arguments);
+        Assert.Null(UnattendedAccess.Current);
+        Assert.Empty(rig.Server.Devices);
+
+        // After the yes the setup is repeated with --replace (and only then).
+        rig.Elevation.ExitCode = 0;
+        var status = await UnattendedAccess.EnableAsync(rig.Account.Id, null, replace: true);
+        Assert.True(status.IsOn);
+        Assert.Contains("--replace", rig.Elevation.Runs.Last().Arguments);
+    }
+
+    [Fact]
     public async Task AnAgentThatIsInstalledButDoesNotAnswerStaysAndSaysSo()
     {
         using var data = new TestData();

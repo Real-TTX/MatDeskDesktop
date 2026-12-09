@@ -9,13 +9,19 @@ public static class DeskPermanentWords
 
     public const string Waiting = "Angebot gemacht …";
 
+    /// <summary>What the viewer says while the offer is open: the host holds the session to "view" (core: <c>DeskPermanentHost.InputPaused</c>) until the customer has answered and the setup is over - mouse and keys go nowhere.</summary>
+    public const string InputPaused = "Eingaben pausiert, bis der Kunde antwortet.";
+
     /// <summary>The offer is still on its way: asked, granted or registered - another one cannot be made yet.</summary>
     public static bool IsOpen(string state) => state is DeskPermanentStates.Asked or DeskPermanentStates.Granted or DeskPermanentStates.Registered;
 
     /// <summary>The offer ended badly or was turned down (the line is a warning, not a success).</summary>
     public static bool IsBad(string state) => state is DeskPermanentStates.Declined or DeskPermanentStates.Timeout or DeskPermanentStates.Failed or DeskPermanentStates.Refused;
 
-    public static string Of(DeskPermanentState state) => state.State switch
+    /// <summary>The line under the bar: where the offer is; while it is open (asked, granted, registered) it also says that input is paused.</summary>
+    public static string Of(DeskPermanentState state) => IsOpen(state.State) ? Where(state) + " " + InputPaused : Where(state);
+
+    private static string Where(DeskPermanentState state) => state.State switch
     {
         DeskPermanentStates.Asked => "Die Frage steht auf dem Bildschirm des Kunden – warte auf die Antwort …",
         DeskPermanentStates.Granted => "Der Kunde hat zugestimmt – der Zugriff wird auf dem PC eingerichtet …",

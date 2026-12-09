@@ -518,33 +518,40 @@ public sealed partial class UiTests
         Server("asked");
         WaitFor(() => view.PermanentMessage.IsVisible, window);
         Assert.Contains("Die Frage steht auf dem Bildschirm des Kunden", view.PermanentMessage.Text);
+        // the customer has not answered: the viewer says that its mouse and keys are held (the host pauses them until the setup is over)
+        Assert.Contains("Eingaben pausiert, bis der Kunde antwortet", view.PermanentMessage.Text);
         Assert.False(view.OfferPermanentButton.IsEnabled);
         Server("granted");
         WaitFor(() => view.PermanentMessage.Text!.Contains("zugestimmt", StringComparison.Ordinal), window);
+        Assert.Contains("Eingaben pausiert", view.PermanentMessage.Text);
         Server("registered", deskId: "246813579");
         WaitFor(() => view.PermanentMessage.Text!.Contains("installiert", StringComparison.Ordinal), window);
+        Assert.Contains("Eingaben pausiert", view.PermanentMessage.Text);
         Assert.False(view.OfferPermanentButton.IsEnabled);
 
-        // done: the PC stands in "Meine Computer" (the list is loaded again), the button is free for another offer
+        // done: the PC stands in "Meine Computer" (the list is loaded again), the pause is over and the offer is gone for this session (a second one would ask the customer again and renew the agent)
         fake.Devices.Add(new DeviceEntry("246813579", "MUELLER-PC", "windows", true, DeviceAssignment.User, null) { Origin = DeviceOrigins.QuickDesk, Supporter = "Anna Schmidt" });
         Server("done", deskId: "246813579");
         WaitFor(() => view.PermanentMessage.Text!.Contains("Meine Computer", StringComparison.Ordinal), window);
-        Assert.True(view.OfferPermanentButton.IsEnabled);
+        Assert.DoesNotContain("Eingaben pausiert", view.PermanentMessage.Text);
+        Assert.False(view.OfferPermanentButton.IsVisible);
+        Assert.False(view.OfferPermanentNow());
         Settle(window);
         WaitFor(() => window.StartPage.Computers.Computers.Any(computer => computer.DeskId == "246813579"), window);
 
-        // a refusal and a "no" are said as warnings and free the button as well
+        // a late refusal or "no" is said as a warning; the offer stays gone
         Server("refused", "limit");
         WaitFor(() => view.PermanentMessage.Text!.Contains("so viele Geräte", StringComparison.Ordinal), window);
-        Assert.True(view.OfferPermanentButton.IsEnabled);
+        Assert.False(view.OfferPermanentButton.IsVisible);
         Server("declined");
         WaitFor(() => view.PermanentMessage.Text == "Der Kunde hat abgelehnt.", window);
 
-        // the entry of that computer in the list offers the same thing while the session runs
+        // the entry of that computer in the list
         DeskFavorites.Save(account.Id, SampleData.MuellerDeskId, "Frau Müller");
         Settle(window);
         window.StartPage.Computers.OpenMenuOf(SampleData.MuellerDeskId);
-        Assert.Contains(DeskPermanentWords.Offer, window.StartPage.Computers.MenuEntriesOf(SampleData.MuellerDeskId).Select(button => AutomationProperties.GetName(button)));
+        // the entry of the list follows the button: after "done" this session offers nothing more
+        Assert.DoesNotContain(DeskPermanentWords.Offer, window.StartPage.Computers.MenuEntriesOf(SampleData.MuellerDeskId).Select(button => AutomationProperties.GetName(button)));
         SessionHub.CloseAll();
         window.Close();
     }

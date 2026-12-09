@@ -43,7 +43,9 @@ public sealed class PermanentDialog : MatWindow
         var from = ShareUi.Colored($"über {serverAddress}" + (Server.Equals(serverAddress, StringComparison.OrdinalIgnoreCase) || Server == "?" ? "" : $" (nennt sich „{Server}“)"), "Mat.TextMuted");
         var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 20) };
         text.Use(TextBlock.ForegroundProperty, "Mat.Text");
-        var pieces = Sentence(Supporter, Server);
+        // What is on this PC already (a device of somebody else the installer would replace): from the status of the installed agent, cleaned like the other names.
+        Replaces = request.Replaces is null ? null : DeskPermanentHost.Clean(request.Replaces, "eine bestehende Fernwartung");
+        var pieces = Sentence(Supporter, Server, Replaces);
         foreach (var (part, bold) in pieces)
         {
             text.Inlines!.Add(new Avalonia.Controls.Documents.Run(part) { FontWeight = bold ? FontWeight.Bold : FontWeight.Normal });
@@ -78,14 +80,18 @@ public sealed class PermanentDialog : MatWindow
 
     public string Server { get; }
 
+    /// <summary>The existing remote maintenance this would replace ("Anna Meier (Matgate)"), null when there is none.</summary>
+    public string? Replaces { get; }
+
     /// <summary>The sentence after the name, in pieces (what matters is bold): what it means, and how it is removed again.</summary>
-    public static IReadOnlyList<(string Text, bool Bold)> Sentence(string supporter, string server) =>
+    public static IReadOnlyList<(string Text, bool Bold)> Sentence(string supporter, string server, string? replaces = null) =>
     [
         ("möchte, dass dieser PC ", false),
         ("künftig ohne Nachfrage", true),
         (" erreichbar ist – ", false),
         ("auch wenn QuickDesk nicht läuft", true),
         (". Dafür wird ein Programm (der Matgate Agent) als Dienst installiert. Sie sehen jederzeit, wenn jemand zusieht (roter Rahmen). ", false),
+        .. replaces is null ? Array.Empty<(string, bool)>() : [("Dies ersetzt die bestehende Fernwartung durch " + replaces + ". ", true)],
         ("Entfernen:", true),
         ($" Windows: Einstellungen › Apps › „Matgate Agent – Fernwartung durch {supporter} ({server})“ deinstallieren; macOS: „Fernwartung entfernen (Matgate Agent)“ im Ordner Programme. Erlauben Sie das nur, wenn Sie diese Person kennen und sie Sie darum gebeten hat.", false),
     ];

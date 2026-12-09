@@ -18,6 +18,7 @@ public sealed partial class SessionView
     private readonly Button _offerPermanent = Ui.Button("shield", DeskPermanentWords.Offer);
     private readonly InfoBar _permanentMessage = new() { Margin = new Thickness(12, 8, 12, 0) };
     private bool _permanentOpen;
+    private bool _permanentDone;
 
     /// <summary>The button "Dauerhaften Zugriff anbieten" (tests); it shows only in a running session with a QuickDesk host on a server that carries the feature.</summary>
     public Button OfferPermanentButton => _offerPermanent;
@@ -38,7 +39,7 @@ public sealed partial class SessionView
     /// <summary>The offer button shows while the picture runs, the host is not known to be a device and the server lists the feature.</summary>
     private void UpdatePermanentButton()
     {
-        var offered = _isConnected && !_overlay.IsVisible && _target.HostKind != "device" && _backend?.ServerLists(DeskApi.FeatureQuickDeskUnattended) == true;
+        var offered = !_permanentDone && _isConnected && !_overlay.IsVisible && _target.HostKind != "device" && _backend?.ServerLists(DeskApi.FeatureQuickDeskUnattended) == true;
         _offerPermanent.IsVisible = offered;
         _offerPermanent.IsEnabled = !_permanentOpen;
         _offerPermanent.Content = new IconLabel { Icon = "shield", Text = _permanentOpen ? DeskPermanentWords.Waiting : DeskPermanentWords.Offer };
@@ -62,6 +63,12 @@ public sealed partial class SessionView
     private void ApplyPermanent(DeskPermanentState state)
     {
         _permanentOpen = DeskPermanentWords.IsOpen(state.State);
+        if (state.State == DeskPermanentStates.Done)
+        {
+            // Set up for this session: a second offer would ask the customer again and the server would renew the device with a new agent token.
+            _permanentDone = true;
+        }
+
         var words = DeskPermanentWords.Of(state);
         if (words.Length > 0)
         {
@@ -90,6 +97,7 @@ public sealed partial class SessionView
     private void ResetPermanent()
     {
         _permanentOpen = false;
+        _permanentDone = false;
         _offerPermanent.IsVisible = false;
     }
 }

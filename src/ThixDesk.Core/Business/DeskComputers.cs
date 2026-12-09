@@ -181,6 +181,34 @@ public static class DeskComputers
         };
     }
 
+    /// <summary>
+    /// The winner of two favourites for the same computer takes over what it lacks from the losers (their extensions, in the order of their GUIDs): the group, the note, the default mode, the later connection. Only
+    /// when something is taken over is the winner's extension changed (and so uploaded); each computer of the account ends with the same content, because each one merges the same way.
+    /// </summary>
+    internal static AppSettings MergedInto(AppSettings settings, DeskFavorite winner, IReadOnlyList<DeskFavorite> losers)
+    {
+        var mine = settings.Computers.FirstOrDefault(item => item.Id == winner.Id) ?? Fresh(settings, winner);
+        var merged = mine;
+        foreach (var other in losers.Select(loser => settings.Computers.FirstOrDefault(item => item.Id == loser.Id)).OfType<DeskComputer>())
+        {
+            merged = merged with
+            {
+                GroupId = merged.GroupId ?? other.GroupId,
+                Note = string.IsNullOrWhiteSpace(merged.Note) ? (string.IsNullOrWhiteSpace(other.Note) ? merged.Note : other.Note) : merged.Note,
+                Mode = merged.Mode ?? other.Mode,
+                LastConnected = merged.LastConnected is { } kept && other.LastConnected is { } later ? (later > kept ? later : kept) : merged.LastConnected ?? other.LastConnected,
+            };
+        }
+
+        if (merged == mine)
+        {
+            return settings;
+        }
+
+        merged = merged with { UpdateDate = SyncLedger.NextStamp(mine.UpdateDate) };
+        return settings with { Computers = [.. settings.Computers.Where(item => item.Id != winner.Id), merged] };
+    }
+
     private static void Change(Guid favoriteId, Func<DeskComputer, DeskComputer> change)
     {
         AccessPolicy.EnsureConfigurationEditable();

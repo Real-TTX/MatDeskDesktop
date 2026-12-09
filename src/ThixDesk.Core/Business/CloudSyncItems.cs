@@ -194,10 +194,10 @@ internal static class CloudSyncItems
 
         if (item.IsDeleted || item.Data is null)
         {
-            Remove(SyncCollections.Favorites, id, item.UpdatedAt, current => current with
+            // The extension goes with it - with a tombstone of its own, so the cloud loses it too (an older version that deleted the favourite never wrote one).
+            Remove(SyncCollections.Favorites, id, item.UpdatedAt, current => DeskComputers.WithoutComputer(current, id) with
             {
                 Favorites = [.. current.Favorites.Where(favorite => favorite.Id != id)],
-                Computers = [.. current.Computers.Where(computer => computer.Id != id)],
             });
             return true;
         }
@@ -256,7 +256,7 @@ internal static class CloudSyncItems
         var group = new DeskGroup
         {
             Id = id,
-            Name = name.Length > DeskComputers.MaxGroupNameLength ? name[..DeskComputers.MaxGroupNameLength] : name,
+            Name = wire.Name, // as written: DeskGroup.Shown cuts it for the display only, so a change of another field writes it back unchanged
             Order = wire.Order,
             UpdateDate = item.UpdatedAt,
             Version = Math.Max(1, wire.V),
@@ -281,15 +281,14 @@ internal static class CloudSyncItems
         }
 
         var wire = JsonSerializer.Deserialize<ComputerWire>(item.Data, Json) ?? throw new JsonException("empty");
-        var note = wire.Note?.Trim();
         var computer = new DeskComputer
         {
             Id = id,
             ServerUrl = wire.ServerUrl,
             DeskId = wire.DeskId,
             GroupId = wire.GroupId,
-            Note = string.IsNullOrEmpty(note) ? null : note.Length > DeskComputers.MaxNoteLength ? note[..DeskComputers.MaxNoteLength] : note,
-            Mode = wire.Mode is DeskModes.Control or DeskModes.View ? wire.Mode : null,
+            Note = wire.Note, // note and mode as written (a later version may allow more or other values): DeskComputer.ShownNote/ShownMode read them for the display
+            Mode = wire.Mode,
 
             // the later of the two: a connection of this computer that was not uploaded yet (the five-minute rule) must not be lost to an older upload of another
             LastConnected = local?.LastConnected is { } mine && (wire.LastConnected is not { } theirs || mine > theirs) ? mine : wire.LastConnected,
@@ -302,19 +301,28 @@ internal static class CloudSyncItems
 
     /// <summary>
     /// Two computers remembered the same computer (the same address of a server and Desk-ID, two GUIDs): the smaller GUID (ordinal) stays, the other favourite and its extension are
-    /// taken away (tombstones) - every computer of the account comes to the same end. Called after a pull.
+    /// taken away (tombstones) - every computer of the account comes to the same end. What the winner lacks (group, note, default mode) is taken over from the losers first - in the order of their GUIDs, the later
+    /// connection of the two - and goes up as the winner's own change, so nothing the person wrote is lost on either side. The extension of a favourite that is gone (deleted by a version that knows favourites only, which cannot take
+    /// the extension away) is taken away as well. Called after a pull.
     /// </summary>
     public static void ReconcileDuplicates()
     {
         var settings = SettingsService.Get();
         var losers = new List<Guid>();
+        var merges = new List<(DeskFavorite Winner, List<DeskFavorite> Losers)>();
         foreach (var same in settings.Favorites.GroupBy(favorite => (Server: ServerAddress(settings, favorite), favorite.DeskId)).Where(group => group.Count() > 1))
         {
-            var winner = same.OrderBy(favorite => favorite.Id.ToString("D"), StringComparer.Ordinal).First();
-            losers.AddRange(same.Where(favorite => favorite.Id != winner.Id).Select(favorite => favorite.Id));
+            var ordered = same.OrderBy(favorite => favorite.Id.ToString("D"), StringComparer.Ordinal).ToList();
+            merges.Add((ordered[0], ordered.Skip(1).ToList()));
+            losers.AddRange(ordered.Skip(1).Select(favorite => favorite.Id));
         }
 
-        if (losers.Count == 0)
+        // The extension of a favourite that was deleted: the favourites item is known as deleted (it was applied once, so it has a mark, and is no longer here).
+        var orphans = settings.Computers
+            .Where(computer => settings.Favorites.All(favorite => favorite.Id != computer.Id) && settings.Sync.Marks.ContainsKey(SyncLedger.KeyOf(SyncCollections.Favorites, computer.Id)))
+            .Select(computer => computer.Id)
+            .ToList();
+        if (losers.Count == 0 && orphans.Count == 0)
         {
             return;
         }
@@ -322,6 +330,11 @@ internal static class CloudSyncItems
         SettingsService.UpdateServers(current =>
         {
             var next = current;
+            foreach (var (winner, lost) in merges)
+            {
+                next = DeskComputers.MergedInto(next, winner, lost);
+            }
+
             foreach (var id in losers)
             {
                 next = DeskComputers.WithoutComputer(SyncLedger.WithTombstone(next, SyncCollections.Favorites, id), id) with
@@ -330,9 +343,23 @@ internal static class CloudSyncItems
                 };
             }
 
+            foreach (var id in orphans)
+            {
+                next = DeskComputers.WithoutComputer(next, id);
+            }
+
             return next;
         });
-        Log.Info($"Sync: {losers.Count} favourite(s) for a computer that was remembered twice were dropped (the smaller id stays).");
+        if (losers.Count > 0)
+        {
+            Log.Info($"Sync: {losers.Count} favourite(s) for a computer that was remembered twice were dropped (the smaller id stays; their group, note and mode went to it where it had none).");
+        }
+
+        if (orphans.Count > 0)
+        {
+            Log.Info($"Sync: {orphans.Count} extension(s) of favourites that were deleted elsewhere were taken away.");
+        }
+
         CloudSyncService.Kick();
     }
 

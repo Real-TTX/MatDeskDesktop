@@ -199,7 +199,7 @@ public sealed partial class SyncTests
     }
 
     [Fact]
-    public async Task A_computer_item_that_comes_before_its_favorite_is_kept_and_too_long_texts_are_cut()
+    public async Task A_computer_item_that_comes_before_its_favorite_is_kept_and_what_is_too_long_or_unknown_is_kept_raw_and_cut_only_for_the_display()
     {
         _anna.Use();
         await _anna.ConnectAsync();
@@ -217,10 +217,153 @@ public sealed partial class SyncTests
         };
         await _anna.SyncAsync();
 
+        // stored as written ...
         var computer = Assert.Single(SettingsService.Get().Computers);
-        Assert.Equal(DeskComputers.MaxNoteLength, computer.Note!.Length);
-        Assert.Null(computer.Mode);
-        Assert.Equal(DeskComputers.MaxGroupNameLength, Assert.Single(SettingsService.Get().Groups).Name.Length);
+        Assert.Equal(700, computer.Note!.Length);
+        Assert.Equal("fly", computer.Mode);
+        Assert.Equal(90, Assert.Single(SettingsService.Get().Groups).Name.Length);
+        // ... and cut / read only for what is shown and used
+        Assert.Equal(DeskComputers.MaxNoteLength, computer.ShownNote!.Length);
+        Assert.Null(computer.ShownMode);
+        Assert.Equal(DeskComputers.MaxGroupNameLength, Assert.Single(SettingsService.Get().Groups).Shown.Length);
+    }
+
+    [Fact]
+    public async Task A_value_of_a_later_version_is_written_back_unchanged_when_this_version_changes_another_field()
+    {
+        _anna.Use();
+        var office = await AddServerAsync("https://matgate.example.test", "Support Büro");
+        var favorite = DeskFavorites.Save(office.Id, "731640258", "Kasse");
+        var kunden = DeskComputers.AddGroup("Kunden");
+        var key = favorite.Id.ToString("D");
+        await _anna.ConnectAsync();
+        await _anna.SyncAsync();
+
+        // a later version: a mode this one does not know, a note of 700 characters, a group name of 90
+        var later = DateTimeOffset.UtcNow.AddMinutes(10);
+        var longName = new string('g', 90);
+        _cloud.Items[(SyncCollections.Computers, key)] = new SyncItemDto
+        {
+            Collection = SyncCollections.Computers, Key = key, UpdatedAt = later, Revision = 500,
+            Data = "{\"v\":2,\"serverUrl\":\"https://matgate.example.test\",\"deskId\":\"731640258\",\"mode\":\"files\",\"note\":\"" + new string('n', 700) + "\",\"updateDate\":\"" + later.ToString("O") + "\"}",
+        };
+        _cloud.Items[(SyncCollections.Groups, kunden.Id.ToString("D"))] = new SyncItemDto
+        {
+            Collection = SyncCollections.Groups, Key = kunden.Id.ToString("D"), UpdatedAt = later, Revision = 501,
+            Data = "{\"v\":2,\"name\":\"" + longName + "\",\"order\":1024,\"updateDate\":\"" + later.ToString("O") + "\"}",
+        };
+        await _anna.SyncAsync();
+
+        // this version moves the computer to another group and moves the groups around: other fields only
+        var other = DeskComputers.AddGroup("Lieferanten");
+        DeskComputers.SetGroup(favorite.Id, other.Id);
+        DeskComputers.MoveGroup(other.Id, -1);
+        await _anna.SyncAsync();
+
+        var computer = DataOf(_cloud.Items[(SyncCollections.Computers, key)]);
+        Assert.Equal(other.Id, computer.GetProperty("groupId").GetGuid());
+        Assert.Equal("files", computer.GetProperty("mode").GetString());
+        Assert.Equal(700, computer.GetProperty("note").GetString()!.Length);
+        Assert.Equal(longName, DataOf(_cloud.Items[(SyncCollections.Groups, kunden.Id.ToString("D"))]).GetProperty("name").GetString());
+        // an unknown mode leaves the choice to the page
+        Assert.Null(DeskComputers.Of(favorite.Id)!.ShownMode);
+    }
+
+    [Fact]
+    public async Task A_favorite_that_an_older_version_deleted_takes_its_extension_with_it_also_in_the_cloud()
+    {
+        _anna.Use();
+        var office = await AddServerAsync("https://matgate.example.test", "Support Büro");
+        var favorite = DeskFavorites.Save(office.Id, "731640258", "Kasse");
+        DeskComputers.SetNote(favorite.Id, "Neustart hilft");
+        var key = favorite.Id.ToString("D");
+        await _anna.ConnectAsync();
+        await _anna.SyncAsync();
+        _laptop.Use();
+        await _laptop.ConnectAsync();
+        await _laptop.SyncAsync();
+        Assert.Equal("Neustart hilft", DeskComputers.Of(favorite.Id)!.Note);
+
+        // 0.2 forgets the favourite: only the favourites item is deleted in the cloud, the extension stays there
+        var gone = DateTimeOffset.UtcNow.AddMinutes(5);
+        _cloud.Items[(SyncCollections.Favorites, key)] = new SyncItemDto { Collection = SyncCollections.Favorites, Key = key, IsDeleted = true, UpdatedAt = gone, Revision = 600 };
+        await _laptop.SyncAsync();
+        await _laptop.SyncAsync();
+
+        Assert.Empty(DeskFavorites.All());
+        Assert.Null(DeskComputers.Of(favorite.Id));
+        Assert.Empty(_cloud.Live(SyncCollections.Computers));
+    }
+
+    [Fact]
+    public async Task An_extension_that_comes_after_the_deletion_of_its_favorite_is_taken_away_after_the_pull()
+    {
+        _anna.Use();
+        var office = await AddServerAsync("https://matgate.example.test", "Support Büro");
+        var favorite = DeskFavorites.Save(office.Id, "731640258", "Kasse");
+        DeskComputers.SetNote(favorite.Id, "alt");
+        var key = favorite.Id.ToString("D");
+        await _anna.ConnectAsync();
+        await _anna.SyncAsync();
+
+        // in one pull: the favourite is deleted (revision 600), then the extension is written (revision 601)
+        var at = DateTimeOffset.UtcNow.AddMinutes(5);
+        _cloud.Items[(SyncCollections.Favorites, key)] = new SyncItemDto { Collection = SyncCollections.Favorites, Key = key, IsDeleted = true, UpdatedAt = at, Revision = 600 };
+        _cloud.Items[(SyncCollections.Computers, key)] = new SyncItemDto
+        {
+            Collection = SyncCollections.Computers, Key = key, UpdatedAt = at.AddMinutes(1), Revision = 601,
+            Data = "{\"v\":1,\"serverUrl\":\"https://matgate.example.test\",\"deskId\":\"731640258\",\"note\":\"neu\",\"updateDate\":\"" + at.AddMinutes(1).ToString("O") + "\"}",
+        };
+        // the clock of this computer is later than the extension's time: its deletion of the orphan is the newer change
+        AppClock.Pin(at.AddMinutes(2));
+        await _anna.SyncAsync();
+        await _anna.SyncAsync();
+
+        Assert.Empty(SettingsService.Get().Computers);
+        Assert.Empty(_cloud.Live(SyncCollections.Computers));
+    }
+
+    [Fact]
+    public async Task The_loser_of_a_duplicate_hands_its_group_note_and_mode_to_the_winner_where_it_has_none()
+    {
+        _anna.Use();
+        var office = await AddServerAsync("https://matgate.example.test", "Support Büro");
+        await _anna.ConnectAsync();
+        await _anna.SyncAsync();
+        await _laptop.ConnectAsync();
+        await _laptop.SyncAsync();
+
+        // both remember the computer: one has a note only, the other group, mode and a note of its own
+        _anna.Use();
+        var one = DeskFavorites.Save(office.Id, "731640258", "Kasse (Anna)");
+        DeskComputers.SetNote(one.Id, "von Anna");
+        _laptop.Use();
+        var two = DeskFavorites.Save(DeskServers.Accounts().Single().Id, "731640258", "Kasse (Laptop)");
+        var group = DeskComputers.AddGroup("Kunden");
+        DeskComputers.SetGroup(two.Id, group.Id);
+        DeskComputers.SetMode(two.Id, DeskModes.View);
+        DeskComputers.SetNote(two.Id, "vom Laptop");
+        await _laptop.SyncAsync();
+        _anna.Use();
+        await _anna.SyncAsync();
+        await _anna.SyncAsync();
+        _laptop.Use();
+        await _laptop.SyncAsync();
+        await _laptop.SyncAsync();
+        _anna.Use();
+        await _anna.SyncAsync();
+
+        var winner = new[] { one.Id, two.Id }.OrderBy(id => id.ToString("D"), StringComparer.Ordinal).First();
+        var kept = DeskComputers.Of(winner)!;
+        Assert.Equal(DeskModes.View, kept.Mode);
+        Assert.NotNull(kept.GroupId);
+        // the winner's own note stays; what it lacked came from the loser - the same on the other computer
+        Assert.Equal(winner == one.Id ? "von Anna" : "vom Laptop", kept.Note);
+        _laptop.Use();
+        var there = DeskComputers.Of(winner)!;
+        Assert.Equal((kept.GroupId, kept.Mode, kept.Note), (there.GroupId, there.Mode, there.Note));
+        var wire = DataOf(Assert.Single(_cloud.Live(SyncCollections.Computers)));
+        Assert.Equal(DeskModes.View, wire.GetProperty("mode").GetString());
     }
 
     [Fact]

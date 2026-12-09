@@ -37,11 +37,19 @@ public sealed record DeskComputer
 
     public Guid? GroupId { get; init; }
 
-    /// <summary>At most <see cref="Business.DeskComputers.MaxNoteLength"/> characters.</summary>
+    /// <summary>The note as it was written (this version writes at most <see cref="Business.DeskComputers.MaxNoteLength"/> characters; a later one may more) - kept RAW so that a change of another field writes it back unchanged. What is shown is <see cref="ShownNote"/>.</summary>
     public string? Note { get; init; }
 
-    /// <summary>"control", "view" or null (the choice of the page counts).</summary>
+    /// <summary>"control", "view", null (the choice of the page counts) or a value of a later version - kept raw and written back as it is; what counts is <see cref="ShownMode"/>.</summary>
     public string? Mode { get; init; }
+
+    /// <summary>The note as it is shown: trimmed, cut at the length of this version, null when empty.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ShownNote => Note?.Trim() is { Length: > 0 } note ? (note.Length > Business.DeskComputers.MaxNoteLength ? note[..Business.DeskComputers.MaxNoteLength] : note) : null;
+
+    /// <summary>The default mode that counts: "control" or "view"; anything else (unknown, of a later version) leaves the choice to the page.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ShownMode => Mode is Mat.Remote.Contracts.Desk.DeskModes.Control or Mat.Remote.Contracts.Desk.DeskModes.View ? Mode : null;
 
     public DateTimeOffset? LastConnected { get; init; }
 
@@ -61,6 +69,10 @@ public sealed record DeskGroup
     public Guid Id { get; init; } = Guid.NewGuid();
 
     public string Name { get; init; } = "";
+
+    /// <summary>The name as it is shown: cut at the length of this version. <see cref="Name"/> itself stays as it was written (a later version may allow more), so a change of another field writes it back unchanged.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Shown => Name.Length > Business.DeskComputers.MaxGroupNameLength ? Name[..Business.DeskComputers.MaxGroupNameLength] : Name;
 
     /// <summary>Ascending; gaps of 1024 let a group go between two without renumbering.</summary>
     public int Order { get; init; }

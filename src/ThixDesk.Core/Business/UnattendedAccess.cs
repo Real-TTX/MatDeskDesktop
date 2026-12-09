@@ -144,8 +144,10 @@ public static class UnattendedAccess
     /// <summary>
     /// Switches it on: the server makes the device (for the user, or for <paramref name="groupId"/>), the agent is loaded and checked, and set up as a service with the token of the device
     /// - after the administrator question. Nothing stays behind when something fails: the device on the server is taken away again. <paramref name="progress"/> gets the step in words.
+    /// When a device of somebody else is set up on this PC the agent says so (exit code 9) and changes nothing: that is a <see cref="ReplacementNeededException"/>; after the user's yes the setup is repeated with
+    /// <paramref name="replace"/> (<c>--replace</c>).
     /// </summary>
-    public static async Task<UnattendedStatus> EnableAsync(Guid serverId, Guid? groupId, Action<string>? progress = null, CancellationToken cancellationToken = default)
+    public static async Task<UnattendedStatus> EnableAsync(Guid serverId, Guid? groupId, Action<string>? progress = null, CancellationToken cancellationToken = default, bool replace = false)
     {
         AccessPolicy.EnsureUnattendedAllowed();
         AccessPolicy.EnsureConfigurationEditable();
@@ -193,7 +195,7 @@ public static class UnattendedAccess
             {
                 exit = await AgentInstall.RunAsync(
                     program.Path,
-                    ["setup", "--desk", "--matgate-url", account.ServerUrl, "--name", name, "--token-file", tokenFile],
+                    ["setup", "--desk", "--matgate-url", account.ServerUrl, "--name", name, "--token-file", tokenFile, .. replace ? new[] { "--replace" } : []],
                     cancellationToken,
                     program.Sha256);
             }
@@ -205,6 +207,13 @@ public static class UnattendedAccess
             // 3: installed, but the agent does not answer yet - it is installed, so it stays and the status says what is wrong (nothing is half done).
             if (exit is not (0 or 3))
             {
+                if (exit == ElevatedAgent.SetupWouldReplace)
+                {
+                    var existing = DeskReplacement.ExistingDescription();
+                    throw new ReplacementNeededException(
+                        $"Auf diesem PC ist schon {existing ?? "eine andere Fernwartung"} eingerichtet (Code {exit}). Sie wird nicht ersetzt, ohne dass Sie es wissen – es wurde nichts geändert.", existing);
+                }
+
                 throw new BusinessException(exit switch
                 {
                     4 => "Auf diesem PC ist schon ein Matgate-Agent eingerichtet, den jemand von Hand installiert hat. ThixDesk überschreibt ihn nicht – bitte erst dessen Einrichtung entfernen.",

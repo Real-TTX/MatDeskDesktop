@@ -127,7 +127,7 @@ public sealed class QuickDeskPermanentTests
         await server.OfferPermanentAsync("s1", "offer0003");
         await Until(() => host.State.Permanent is { Step: DeskPermanentStep.Asking }, "asking");
         await server.CancelPermanentAsync("s1", "offer0003");
-        await Until(() => seen!.Cancelled.IsCancellationRequested, "the question is withdrawn");
+        await Until(() => seen is { Cancelled.IsCancellationRequested: true }, "the question is withdrawn");
         answer.SetResult(true);
         await Until(() => host.State.Permanent is null, "idle again");
         await server.PermitAsync("s1", "offer0003", DeskApi.PermitPrefix + new string('C', 43));
@@ -251,6 +251,39 @@ public sealed class QuickDeskPermanentTests
             window.Close();
         }
         Avalonia.Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+    }
+
+    [AvaloniaFact]
+    public async Task TheQuestionNamesTheExistingRemoteMaintenanceItWouldReplaceAndAYesCoversIt()
+    {
+        var (window, host) = QuickDeskWindowTests.Open(QuickDeskWindowTests.Target);
+        window.Render(QuickDeskWindowTests.Online(host, QuickDeskPhase.Watching, "Anna Schmidt"));
+        using var cancel = new CancellationTokenSource();
+
+        var answer = window.AskPermanentAsync(new DeskPermanentRequest("Anna Schmidt", "Support Schmoldt IT", cancel.Token, "Berta Meier (Matgate)"));
+        QuickDeskWindowTests.Settle();
+
+        var dialog = window.PermanentQuestion!;
+        Assert.Equal("Berta Meier (Matgate)", dialog.Replaces);
+        Assert.Contains("Dies ersetzt die bestehende Fernwartung durch Berta Meier (Matgate).", dialog.Body, StringComparison.Ordinal);
+        Assert.Contains("künftig ohne Nachfrage", dialog.Body, StringComparison.Ordinal);
+        // still "Ablehnen" by default: the yes is the customer's and covers the replacement
+        Assert.True(dialog.DeclineButton.IsDefault && dialog.DeclineButton.IsCancel);
+        Assert.False(dialog.AllowButton.IsDefault);
+        QuickDeskWindowTests.Save(dialog, "permanent-question-replaces-light");
+        dialog.AllowButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        QuickDeskWindowTests.Settle();
+        Assert.True(await answer.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        // nothing is replaced: no sentence about it
+        var plain = window.AskPermanentAsync(new DeskPermanentRequest("Anna Schmidt", "Support Schmoldt IT", cancel.Token));
+        QuickDeskWindowTests.Settle();
+        Assert.Null(window.PermanentQuestion!.Replaces);
+        Assert.DoesNotContain("ersetzt", window.PermanentQuestion.Body, StringComparison.Ordinal);
+        window.PermanentQuestion.DeclineButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        QuickDeskWindowTests.Settle();
+        Assert.False(await plain.WaitAsync(TimeSpan.FromSeconds(5)));
+        window.Close();
     }
 
     [AvaloniaFact]
