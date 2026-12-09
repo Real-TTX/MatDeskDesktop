@@ -526,6 +526,7 @@ public sealed class StartPage : UserControl
         try
         {
             DeskFavorites.Save(account.Id, deskId, name);
+            RememberPrompt.Withdraw(account.Id, deskId);
             _message.Show("Gemerkt. Der Favorit steht jetzt in der Liste – auf allen Computern, die mit derselben ThixCloud verbunden sind.", InfoSeverity.Success);
         }
         catch (BusinessException exception)
