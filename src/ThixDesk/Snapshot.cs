@@ -43,7 +43,7 @@ internal static class Snapshot
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
-        "main-start", "main-start-incoming", "main-start-invite", "main-server-form",
+        "main-start", "main-start-computers", "main-start-incoming", "main-start-invite", "main-server-form",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
         "main-about", "main-folded", "toast",
     ];
@@ -211,8 +211,15 @@ internal static class Snapshot
         ShareThisPc.UseSampleState(new ShareState(SharePhase.Online, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "482195307", "x7k2pq", null, null) { IdIsFixed = true, IdKeptDays = 90 });
         window.ShowStart();
         window.StartPage.LoadSessionsAsync().GetAwaiter().GetResult();
+        window.StartPage.Computers.LoadAsync().GetAwaiter().GetResult();
         Settle(window, waitLonger: true);
         Save(window, folder, $"main-start-{theme}.png", report);
+
+        // "Meine Computer" whole: a tall window, so the list of the right side shows with its groups, notes and states - the devices of the account and the computers it remembered.
+        window.Height = 1500;
+        Settle(window, waitLonger: true);
+        Save(window, folder, $"main-start-computers-{theme}.png", report);
+        window.Height = 1080;
 
         // ... somebody steers this computer and the user only watches another one: both directions at work, each in its own card.
         ShareThisPc.UseSampleState(new ShareState(SharePhase.Watching, SampleData.OfficeServerId, "Support Büro", "desk.example.com", "482195307", "x7k2pq", "Max Mustermann", null) { IdIsFixed = true, IdKeptDays = 90, ViewerMode = DeskModes.Control });
@@ -331,8 +338,11 @@ internal static class Snapshot
         AutostartService.UseInMemoryEntry(true);
         TokenStore.UseMemoryForTests(true);
         AccessPolicy.UsePolicyReaderForTests(_ => false);
+        // the pictures show a computer without an agent, whatever is installed on the one that draws them
+        Matgate.Agent.Install.ElevatedAgent.InstalledProgramForTests = () => Path.Combine(Path.GetTempPath(), "thixdesk-no-agent", "matgate-agent");
         return new Restore(() =>
         {
+            Matgate.Agent.Install.ElevatedAgent.InstalledProgramForTests = null;
             AccessPolicy.UsePolicyReaderForTests(null);
             TokenStore.UseMemoryForTests(false);
             AutostartService.UseInMemoryEntry(null);

@@ -263,7 +263,7 @@ public static class CloudSyncService
         return collection switch
         {
             SyncCollections.Servers => cloud.SyncServers,
-            SyncCollections.Favorites => cloud.SyncFavorites,
+            SyncCollections.Favorites or SyncCollections.Groups or SyncCollections.Computers => cloud.SyncFavorites,
             _ => false,
         };
     }
@@ -569,6 +569,7 @@ public static class CloudSyncService
             SettingsService.UpdateCloud(cloud => cloud with { LastRevision = Math.Max(cloud.LastRevision, reached) });
             if (!changes.HasMore || changes.Items.Count == 0)
             {
+                CloudSyncItems.ReconcileDuplicates();
                 foreach (var item in waiting)
                 {
                     Log.Info($"Sync: favourite {item.Key} is for a server that is not here; not taken over");

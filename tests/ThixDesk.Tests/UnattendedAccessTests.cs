@@ -1,3 +1,4 @@
+using Matgate.Agent.Install;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -181,6 +182,20 @@ public sealed partial class UnattendedAccessTests
     }
 
     [Fact]
+    public async Task ADeviceASupporterMadeThroughQuickDeskIsNotThisSwitchesAndIsNotRenewedByIt()
+    {
+        using var data = new TestData();
+        var rig = await SetUpAsync(data);
+        var mine = MachineIdentity.InstallId;
+        // same machine id (a supporter tried it on their own PC), but it came from QuickDesk: it belongs to that offer, not to this switch
+        rig.Server.Devices.Add(new DeviceEntry("111222333", "alter-name", Os, false, DeviceAssignment.User, null, mine) { Origin = DeviceOrigins.QuickDesk, Supporter = "Anna Schmidt" });
+
+        await UnattendedAccess.EnableAsync(rig.Account.Id, null);
+
+        Assert.Null(Assert.Single(rig.Server.DeviceRequests).ReplaceDeskId);
+    }
+
+    [Fact]
     public async Task AnotherComputerOfTheSameNameIsNotTakenOver()
     {
         using var data = new TestData();
@@ -238,6 +253,27 @@ public sealed partial class UnattendedAccessTests
         Assert.Null(UnattendedAccess.Current);
         Assert.Equal(["246813579"], rig.Server.RemovedDevices);
         Assert.Empty(rig.Server.Devices);
+    }
+
+    [Fact]
+    public async Task AnAgentOfSomebodyElseSaysExitNineAndNothingIsChangedUntilTheUserSaysYes()
+    {
+        using var data = new TestData();
+        var rig = await SetUpAsync(data);
+        rig.Elevation.ExitCode = ElevatedAgent.SetupWouldReplace;
+
+        // Without --replace: the agent refuses (exit 9), ThixDesk says so in words, takes its device away again and keeps no state.
+        var needed = await Assert.ThrowsAsync<ReplacementNeededException>(() => UnattendedAccess.EnableAsync(rig.Account.Id, null));
+        Assert.Contains("nicht ersetzt", needed.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("--replace", rig.Elevation.Runs.Single().Arguments);
+        Assert.Null(UnattendedAccess.Current);
+        Assert.Empty(rig.Server.Devices);
+
+        // After the yes the setup is repeated with --replace (and only then).
+        rig.Elevation.ExitCode = 0;
+        var status = await UnattendedAccess.EnableAsync(rig.Account.Id, null, replace: true);
+        Assert.True(status.IsOn);
+        Assert.Contains("--replace", rig.Elevation.Runs.Last().Arguments);
     }
 
     [Fact]
@@ -335,7 +371,7 @@ public sealed partial class UnattendedAccessTests
 
         var error = await Assert.ThrowsAsync<BusinessException>(() => UnattendedAccess.EnableAsync(rig.Account.Id, null));
 
-        Assert.Contains("zehn PCs", error.Message, StringComparison.Ordinal);
+        Assert.Contains("so viele PCs für den unbeaufsichtigten Zugriff, wie der Server erlaubt", error.Message, StringComparison.Ordinal);
         Assert.Empty(rig.Elevation.Runs);
         Assert.Null(UnattendedAccess.Current);
     }
@@ -459,7 +495,7 @@ public sealed partial class UnattendedAccessTests
     public async Task ATokenFileThatACrashLeftBehindIsDeletedAtTheNextStart()
     {
         using var data = new TestData();
-        var path = ElevatedAgent.WriteTokenFile("left-behind-token");
+        var path = ElevatedAgent.WriteSecretFile(Path.Combine(data.Folder, "tmp"), "left-behind-token");
         Assert.True(File.Exists(path));
 
         await UnattendedAccess.ResumeAsync();

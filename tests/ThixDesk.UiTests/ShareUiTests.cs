@@ -1,3 +1,4 @@
+using Matgate.Agent.Install;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
@@ -301,6 +302,58 @@ public sealed partial class UiTests
         Assert.Equal("Aus", panel.UnattendedState.Text);
         Assert.Equal(["246813579"], fake.RemovedDevices);
         _ = account;
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void An_agent_of_somebody_else_says_exit_nine_and_only_the_yes_to_the_replacement_repeats_the_setup()
+    {
+        using var data = new TestData();
+        var fake = new FakeDeskServer { Info = new DeskInfo(1, DeskApi.KindMatgate, "Matgate Labor", "0.68.0", true, FakeDeskServer.UnattendedFeatures) };
+        SignedInFake(fake);
+        AgentPackage.HandlerForTests = () => new FakeRelease();
+        var runs = new List<string[]>();
+        ElevatedAgent.RunnerForTests = (_, arguments, _) =>
+        {
+            runs.Add([.. arguments]);
+            var index = arguments.ToList().IndexOf("--token-file");
+            if (index >= 0)
+            {
+                File.Delete(arguments[index + 1]);
+            }
+
+            // like the agent: a device of somebody else is there and --replace is missing -> 9, nothing changed
+            return Task.FromResult(arguments.Contains("--replace") ? 0 : ElevatedAgent.SetupWouldReplace);
+        };
+        UnattendedAccess.OnlineWaitForTests = TimeSpan.FromMilliseconds(200);
+        UnattendedAccess.PollForTests = TimeSpan.FromMilliseconds(20);
+        var window = Open();
+        var panel = window.StartPage.Share;
+
+        // the first yes is for the setup; the agent says 9 - the panel asks again, in words, and nothing is repeated without the second yes
+        panel.UnattendedSwitch.IsChecked = true;
+        WaitFor(() => ConfirmDialog.Current is not null, window);
+        ConfirmDialog.Current!.Answer(true);
+        WaitFor(() => ConfirmDialog.Current is not null && ConfirmDialogText(ConfirmDialog.Current).Contains("ersetzt", StringComparison.Ordinal), window);
+        Assert.Contains("Bestehende Fernwartung ersetzen?", ConfirmDialogText(ConfirmDialog.Current!));
+        Assert.Equal(["246813579"], fake.RemovedDevices);
+        ConfirmDialog.Current!.Answer(false);
+        WaitFor(() => panel.UnattendedMessage.IsVisible && ConfirmDialog.Current is null, window);
+        Assert.Contains("Nichts geändert", panel.UnattendedMessage.Text);
+        Assert.Single(runs);
+        Assert.False(panel.UnattendedSwitch.IsChecked);
+        Assert.Null(UnattendedAccess.Current);
+
+        // and with the yes: the same setup once more, now with --replace
+        panel.UnattendedSwitch.IsChecked = true;
+        WaitFor(() => ConfirmDialog.Current is not null, window);
+        ConfirmDialog.Current!.Answer(true);
+        WaitFor(() => ConfirmDialog.Current is not null && ConfirmDialogText(ConfirmDialog.Current).Contains("ersetzt", StringComparison.Ordinal), window);
+        ConfirmDialog.Current!.Answer(true);
+        WaitFor(() => UnattendedAccess.Current is not null && panel.UnattendedSwitch.IsEnabled, window);
+        Assert.Equal(3, runs.Count);
+        Assert.Contains("--replace", runs[2]);
+        Assert.DoesNotContain("--replace", runs[1]);
         window.Close();
     }
 

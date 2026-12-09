@@ -1,3 +1,4 @@
+using Matgate.Agent.Install;
 using MatCloud.Contract;
 using ThixDesk.Core.Business;
 using ThixDesk.Core.Infrastructure;
@@ -39,6 +40,7 @@ internal sealed class TestData : IDisposable
     private static void ResetSharing()
     {
         ShareThisPc.StopForExit();
+        RememberPrompt.Reset();
         ShareThisPc.Ask = null;
         ShareThisPc.RetryDelayForTests = null;
         ShareThisPc.PasswordForTests = null;
@@ -46,6 +48,7 @@ internal sealed class TestData : IDisposable
         ElevatedAgent.RunnerForTests = null;
         ElevatedAgent.InstalledProgramForTests = null;
         UnattendedAccess.OnlineWaitForTests = null;
+        UnattendedAccess.ExistingDescriptionForTests = null;
         UnattendedAccess.PollForTests = TimeSpan.FromSeconds(1);
         MachineIdentity.ForTests = "test-machine-1";
         Environment.SetEnvironmentVariable("MATGATE_AGENT_SCREEN_TEST", "1");

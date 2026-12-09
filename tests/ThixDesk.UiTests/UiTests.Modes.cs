@@ -35,7 +35,7 @@ public sealed partial class UiTests
             Application.Current!.RequestedThemeVariant = theme;
             var window = Open(1500, 940);
             var page = window.StartPage;
-            WaitFor(() => page.Sessions.ItemCount == 3, window);
+            WaitFor(() => page.Sessions.ItemCount == 2, window);
 
             // Nothing is switched on: the left side shows its ID and password as placeholders, the right side is ready to connect - both are there.
             Assert.Equal("––– ––– –––", page.Share.IdText.Text);
@@ -111,7 +111,9 @@ public sealed partial class UiTests
         var buttons = page.Sessions.GetVisualDescendants().OfType<Button>().Where(button => AutomationText(button) == "Ansehen").ToList();
         Assert.Equal(3, buttons.Count);
         Assert.Equal([true, true, false], buttons.Select(button => button.IsEnabled)); // the busy one cannot be connected to at all
-        var favourite = page.Favorites.GetVisualDescendants().OfType<Button>().First(button => AutomationText(button) == "Ansehen");
+        WaitFor(() => page.Computers.ConnectButtonOf("260814539") is not null, window);
+        var favourite = page.Computers.ConnectButtonOf("260814539")!;
+        Assert.Equal("Ansehen", AutomationText(favourite));
         Assert.True(favourite.IsEnabled);
         Assert.Contains(page.Sessions.GetVisualDescendants().OfType<StatePill>(), pill => pill.Text == "Wird gesteuert");
         Save(window, "start-mode-view");
@@ -196,7 +198,7 @@ public sealed partial class UiTests
         SettingsService.Update(settings => settings with { OpenSessionIn = OpenSessionIn.Tab, ConfirmCloseSession = false });
         var window = Open(1280, 820);
         var page = window.StartPage;
-        WaitFor(() => page.Sessions.ItemCount == 3, window);
+        WaitFor(() => page.Sessions.ItemCount == 2, window);
         WaitFor(() => page.Mode.ViewButton.IsEnabled, window);
         page.Mode.Choose(DeskModes.View);
         page.Sessions.SelectedIndex = 0;

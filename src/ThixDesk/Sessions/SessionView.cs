@@ -54,6 +54,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
     private volatile int _wantedWidth;
     private volatile int _wantedHeight;
     private bool _isConnected;
+    private bool _everConnected;
     private bool _started;
     private bool _isDocked;
     private Border _barHost = new();
@@ -82,7 +83,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         // Abdocken, Trennen. Below it the status bar (SessionView.Status).
         var (direction, badge, request, modeMessage) = BuildMode();
         var bar = new DockPanel { Margin = new Thickness(12, 7), LastChildFill = true };
-        bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, _controlInstead, request, BuildShare(), _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
+        bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, _controlInstead, request, BuildPermanent(), BuildShare(), _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
         bar.Children.Add(Ui.Docked(new Border { Margin = new Thickness(0, 0, 12, 0), Child = _pill, VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
         // The badge and the name of the other computer (it shrinks with an ellipsis when the window is narrow); the direction in words and the way it goes (the server) are in the tip, the status bar below and the tab.
         var left = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
@@ -103,6 +104,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _barHost = new Border { Child = bar, BorderThickness = new Thickness(0, 0, 0, 1) }.Use(Border.BackgroundProperty, "Mat.Surface").Use(Border.BorderBrushProperty, "Mat.Border");
         root.Children.Add(Ui.Docked(_barHost, Dock.Top));
         root.Children.Add(Ui.Docked(modeMessage, Dock.Top));
+        root.Children.Add(Ui.Docked(_permanentMessage, Dock.Top));
         root.Children.Add(Ui.Docked(BuildStatusBar(), Dock.Bottom));
         root.Children.Add(_surface);
         Content = root;
@@ -259,10 +261,13 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 PhaseChanged = phase => Ui.Post(() => ShowPhase(phase)),
                 CapabilitiesChanged = capabilities => Ui.Post(() => ApplyCapabilities(capabilities)),
                 ModeChanged = change => Ui.Post(() => ApplyMode(change)),
+                PermanentChanged = state => Ui.Post(() => ApplyPermanent(state)),
             }, decoder);
             _backend = backend;
             await backend.ConnectAsync(token);
             _isConnected = true;
+            _everConnected = true;
+            MyComputers.NoteConnected(_target.ServerId, _target.DeskId);
             backend.SoundEnabled(_soundOn);
 
             // The first picture is whatever the other computer showed when it opened: drawn at once, not only after the next change.
@@ -330,6 +335,11 @@ public sealed partial class SessionView : UserControl, IScreenHost
         ReleaseAll();
         _run?.Cancel();
         _isConnected = false;
+        if (message is null)
+        {
+            OfferRemember();
+        }
+
         if (message is not null)
         {
             Ended(message);
@@ -342,6 +352,8 @@ public sealed partial class SessionView : UserControl, IScreenHost
         StopStatus();
         EndShare();
         ResetMode();
+        ResetPermanent();
+        OfferRemember();
         ShowState("Getrennt", "x-circle", Tone.Muted, "Getrennt", message, "x-circle");
         _reconnect.IsVisible = true;
     }

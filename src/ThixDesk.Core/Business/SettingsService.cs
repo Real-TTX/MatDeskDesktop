@@ -27,6 +27,11 @@ public static class SettingsService
             Servers = current.Servers,
             DefaultServerId = current.DefaultServerId,
             Favorites = current.Favorites,
+            Computers = current.Computers,
+            Groups = current.Groups,
+            CollapsedGroups = current.CollapsedGroups,
+            ComputersSort = current.ComputersSort,
+            ComputersOnlineFirst = current.ComputersOnlineFirst,
             Cloud = current.Cloud,
             Sync = current.Sync,
         };
@@ -45,6 +50,9 @@ public static class SettingsService
             WindowHeight = Math.Clamp(next.WindowHeight, 480, 3000),
             IsSidebarCollapsed = next.IsSidebarCollapsed,
             FirstStartDone = next.FirstStartDone,
+            CollapsedGroups = next.CollapsedGroups,
+            ComputersSort = next.ComputersSort == "recent" ? "recent" : "name",
+            ComputersOnlineFirst = next.ComputersOnlineFirst,
         });
     }
 

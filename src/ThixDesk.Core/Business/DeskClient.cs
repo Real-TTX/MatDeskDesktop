@@ -225,7 +225,7 @@ public static class DeskClient
 
         return error switch
         {
-            "too_many_devices" => $"Auf „{account.Name}“ sind schon zehn PCs für den unbeaufsichtigten Zugriff eingerichtet – bitte einen nicht mehr benötigten dort entfernen.",
+            "too_many_devices" => $"Das Konto hat bei „{account.Name}“ schon so viele PCs für den unbeaufsichtigten Zugriff, wie der Server erlaubt – bitte einen nicht mehr benötigten dort entfernen (Meine Computer › Gerät entfernen).",
             "not_allowed" => $"Dein Konto darf bei „{account.Name}“ keinen PC für den unbeaufsichtigten Zugriff einrichten: für den eigenen PC fehlt das Recht „Verbindungen anlegen“, für eine Gruppe „Verbindungen verwalten“ – bitte den Administrator des Servers fragen.",
             "unknown_group" => "Diese Gruppe gibt es nicht (mehr), oder du gehörst ihr nicht an.",
             "unknown_device" => "Das Gerät kennt der Server nicht (mehr).",
