@@ -110,6 +110,7 @@ public sealed partial class SessionView
 
         ShowMode();
         ApplyCapabilities(_capabilities);
+        PlacePointer();
     }
 
     /// <summary>The badge, the words of the direction, the buttons that only fit a mode.</summary>
@@ -138,7 +139,9 @@ public sealed partial class SessionView
         var running = _isConnected && !_overlay.IsVisible;
         var view = IsViewOnly;
         _requestControl.IsVisible = _fullRequestControl.IsVisible = view && running;
-        _secureAttention.IsVisible = _fullSecureAttention.IsVisible = !view && running;
+        // Sitting at the very PC (a self view, step 12): Strg+Alt+Entf would go to this PC - it waits for "Trotzdem steuern" like the mouse and the keys.
+        _secureAttention.IsVisible = _fullSecureAttention.IsVisible = !view && running && !_selfView.Locked;
+        _selfControl.IsVisible = !view;
         UpdatePermanentButton();
     }
 

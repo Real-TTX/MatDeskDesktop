@@ -469,7 +469,7 @@ public sealed class QuickDeskWindow : MatWindow
         ShowPermanent(state);
         if (state.Phase == QuickDeskPhase.Watching)
         {
-            _overlay.Show(state.Viewer ?? "Jemand", state.ViewerMode ?? DeskModes.Control, state.ControlRequested);
+            _overlay.Show(state.Viewer ?? "Jemand", state.ViewerMode ?? DeskModes.Control, state.ControlRequested, state.ViewedMonitor);
         }
         else
         {

@@ -83,7 +83,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         // Abdocken, Trennen. Below it the status bar (SessionView.Status).
         var (direction, badge, request, modeMessage) = BuildMode();
         var bar = new DockPanel { Margin = new Thickness(12, 7), LastChildFill = true };
-        bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, _controlInstead, request, BuildPermanent(), BuildShare(), _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
+        bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, _controlInstead, request, BuildPermanent(), BuildShare(), BuildMonitors(), _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
         bar.Children.Add(Ui.Docked(new Border { Margin = new Thickness(0, 0, 12, 0), Child = _pill, VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
         // The badge and the name of the other computer (it shrinks with an ellipsis when the window is narrow); the direction in words and the way it goes (the server) are in the tip, the status bar below and the tab.
         var left = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
@@ -98,7 +98,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _overlay.Child = new StackPanel { Spacing = 10, Children = { _overlayIcon, _overlayTitle, _overlayText } };
         _overlay.IsVisible = false;
         _surface.Background = Brushes.Black;
-        _surface.Child = new Panel { Children = { _image, _perf, _overlay, _transferBar, BuildFullBar() } };
+        _surface.Child = new Panel { Children = { _image, BuildPointer(), _perf, _overlay, _transferBar, BuildSelfHint(), BuildFullBar() } };
 
         var root = new DockPanel();
         _barHost = new Border { Child = bar, BorderThickness = new Thickness(0, 0, 0, 1) }.Use(Border.BackgroundProperty, "Mat.Surface").Use(Border.BorderBrushProperty, "Mat.Border");
@@ -262,7 +262,10 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 CapabilitiesChanged = capabilities => Ui.Post(() => ApplyCapabilities(capabilities)),
                 ModeChanged = change => Ui.Post(() => ApplyMode(change)),
                 PermanentChanged = state => Ui.Post(() => ApplyPermanent(state)),
-            }, decoder);
+                MonitorsChanged = state => Ui.Post(() => ShowMonitors(state)),
+                SelfViewChanged = self => Ui.Post(() => ApplySelf(self)),
+                PointerMoved = pointer => Ui.Post(() => MovePointer(pointer)),
+            }, decoder, ScreenOptions());
             _backend = backend;
             await backend.ConnectAsync(token);
             _isConnected = true;
@@ -278,6 +281,8 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 StartStatus();
                 _surface.Focus();
                 ApplyCapabilities(backend.Capabilities);
+                ShowMonitors(backend.Monitors);
+                ApplySelf(backend.SelfView);
             });
             var reason = await backend.RunAsync(token);
             Ui.Post(() => Ended(reason is { Length: > 0 } ? $"Die Sitzung wurde beendet: {reason}" : "Die Sitzung wurde beendet."));
@@ -353,6 +358,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         EndShare();
         ResetMode();
         ResetPermanent();
+        ResetScreens();
         OfferRemember();
         ShowState("Getrennt", "x-circle", Tone.Muted, "Getrennt", message, "x-circle");
         _reconnect.IsVisible = true;
@@ -365,6 +371,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         StopStatus();
         EndShare();
         ResetMode();
+        ResetScreens();
         var (word, title) = exception.Reason switch
         {
             DeskDeniedReasons.ViewUnsupported => ("Nur ansehen nicht möglich", "„Nur ansehen“ geht hier nicht"),
@@ -423,6 +430,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         // Strg+Alt+Entf and Vollbild only mean something while the picture runs (the bar has no room for more than the way back otherwise).
         _fullScreen.IsVisible = _share.IsVisible = title is null;
         UpdateModeButtons();
+        UpdateMonitorBox();
     }
 
     private void ToggleFullScreen()
@@ -498,6 +506,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         {
             _bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, AlphaFormat.Opaque);
             _image.Source = _bitmap;
+            PlacePointer();
         }
 
         using (var target = _bitmap.Lock())
@@ -544,6 +553,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 }
 
                 _surface.Cursor = new Cursor(bitmap, new PixelPoint(Math.Clamp(hotX, 0, width - 1), Math.Clamp(hotY, 0, height - 1)));
+                RememberPointerShape(bitmap, Math.Clamp(hotX, 0, width - 1), Math.Clamp(hotY, 0, height - 1));
             }
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
             {
@@ -591,7 +601,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
 
     private void Send(JsonObject message)
     {
-        if (_isConnected && !IsViewOnly)
+        if (_isConnected && SendsInput)
         {
             _backend?.Input(EngineJson(message));
         }
@@ -637,7 +647,8 @@ public sealed partial class SessionView : UserControl, IScreenHost
         var offsetY = (_surface.Bounds.Height - height * scale) / 2;
         var x = Math.Clamp((int)((point.X - offsetX) / scale), 0, width - 1);
         var y = Math.Clamp((int)((point.Y - offsetY) / scale), 0, height - 1);
-        Send(new JsonObject { ["t"] = "m", ["x"] = x, ["y"] = y });
+        // The size of the picture the person saw: the point was computed for it (the host scales it to its monitor as it is when the move arrives).
+        Send(new JsonObject { ["t"] = "m", ["x"] = x, ["y"] = y, [ScreenFrames.MoveWidth] = width, [ScreenFrames.MoveHeight] = height });
     }
 
     private void Button(PointerUpdateKind kind, bool down)
@@ -660,6 +671,11 @@ public sealed partial class SessionView : UserControl, IScreenHost
     private void Key(KeyEventArgs e, bool down)
     {
         if (!_isConnected || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox)
+        {
+            return;
+        }
+
+        if (MonitorKey(e, down))
         {
             return;
         }

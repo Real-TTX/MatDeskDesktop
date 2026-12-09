@@ -139,7 +139,7 @@ public sealed partial class SessionView
         {
             Orientation = Orientation.Horizontal,
             Spacing = 10,
-            Children = { _pin, dot, title, _fullBadge, route, _fullSpark, _fullStatus, separator, _fullRequestControl, shareButton, secureAttention, minimize, leave, disconnect },
+            Children = { _pin, dot, title, _fullBadge, route, _fullSpark, _fullStatus, separator, _fullRequestControl, BuildFullMonitors(), shareButton, secureAttention, minimize, leave, disconnect },
         };
         _fullBar.Padding = new Thickness(8, 6, 8, 6);
         _fullBar.Margin = new Thickness(12, 10, 12, 0);
@@ -162,7 +162,7 @@ public sealed partial class SessionView
         {
             _hideBar.Stop();
             _hideBar.Interval = TimeSpan.FromSeconds(1.2);
-            if (_pin.IsChecked != true && !_fullBar.IsPointerOver)
+            if (_pin.IsChecked != true && !_fullBar.IsPointerOver && !IsOpen(_fullMonitorPicker))
             {
                 _fullBar.IsVisible = false;
                 _handle.IsVisible = _isFullScreen;

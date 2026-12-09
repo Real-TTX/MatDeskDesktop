@@ -20,6 +20,23 @@ public static class SessionHub
     /// <summary>The main window that takes the tabs (set by it; null while there is none).</summary>
     public static MainWindow? Main { get; set; }
 
+    /// <summary>
+    /// The title of the main window: "ThixDesk", and while sessions are docked there the marks of their views (step 12, <see cref="SessionView.SelfMark"/>) - the other computer looks for them among
+    /// its windows: found, the viewer sits at that very PC (a self view).
+    /// </summary>
+    public static string MainTitle() =>
+        string.Join(" · ", new[] { "ThixDesk" }.Concat(Views.Where(view => !InWindows.ContainsKey(view)).Select(view => view.SelfMark)));
+
+    private static void Raise()
+    {
+        if (Main is { } main)
+        {
+            main.Title = MainTitle();
+        }
+
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
     /// <summary>Every open session, tab or window, in the order they were opened.</summary>
     public static IReadOnlyList<SessionView> OpenSessions => Views;
 
@@ -119,7 +136,7 @@ public static class SessionHub
         InWindows.Remove(view);
         if (Views.Remove(view))
         {
-            Changed?.Invoke(null, EventArgs.Empty);
+            Raise();
         }
     }
 
@@ -129,11 +146,11 @@ public static class SessionHub
     private static SessionView Add(DeskTarget target)
     {
         var view = new SessionView(target);
-        view.StateChanged += (_, _) => Changed?.Invoke(null, EventArgs.Empty);
+        view.StateChanged += (_, _) => Raise();
         view.DockRequested += (_, _) => MoveDockOrWindow(view);
         view.FullScreenRequested += (_, _) => FullScreen(view);
         Views.Add(view);
-        Changed?.Invoke(null, EventArgs.Empty);
+        Raise();
         return view;
     }
 
@@ -175,7 +192,7 @@ public static class SessionHub
     {
         view.IsDocked = true;
         main.AddSessionTab(view);
-        Changed?.Invoke(null, EventArgs.Empty);
+        Raise();
     }
 
     private static SessionWindow ToWindow(SessionView view)
@@ -183,7 +200,7 @@ public static class SessionHub
         var window = new SessionWindow(view);
         InWindows[view] = window;
         window.Show();
-        Changed?.Invoke(null, EventArgs.Empty);
+        Raise();
         return window;
     }
 }

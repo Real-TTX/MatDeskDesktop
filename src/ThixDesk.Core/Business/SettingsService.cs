@@ -53,6 +53,7 @@ public static class SettingsService
             CollapsedGroups = next.CollapsedGroups,
             ComputersSort = next.ComputersSort == "recent" ? "recent" : "name",
             ComputersOnlineFirst = next.ComputersOnlineFirst,
+            MonitorChoices = next.MonitorChoices,
         });
     }
 

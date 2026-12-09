@@ -267,8 +267,75 @@ internal sealed class FakeDeskScreenServer : IDisposable
         return (op, data);
     }
 
-    /// <summary>The next message with its bytes (a piece of a file is bigger than one read).</summary>
+    /// <summary>
+    /// The next message with its bytes (a piece of a file is bigger than one read). The mark a viewer says once more after <c>screen.ready</c> (<c>screen.config { selfMark }</c>, step 12) is taken
+    /// as the relay takes it and recorded in <see cref="MarksSaid"/> - tests that look at what comes after the picture opened are not about it; <see cref="ReceiveAny"/> sees it.
+    /// </summary>
     public static async Task<(string Op, JsonObject Data, byte[] Payload)> ReceiveWithPayload(WebSocket socket)
+    {
+        while (true)
+        {
+            var message = await ReceiveAny(socket);
+            if (message.Op == "screen.config" && message.Data.Count == 1 && message.Data[ScreenFrames.SelfMark] is JsonValue mark)
+            {
+                MarksSaid.Enqueue(mark.GetValue<string>());
+                continue;
+            }
+
+            return message;
+        }
+    }
+
+    /// <summary>The marks viewers said in <c>screen.config</c> (step 12), in order.</summary>
+    public static System.Collections.Concurrent.ConcurrentQueue<string> MarksSaid { get; } = new();
+
+    // ---- step 12: what Mat.Agent 0.7 says about the monitors and a self view -------------------------------------------------------------------------------
+
+    /// <summary>A monitor of the list as the host sends it (index, name, width, height, primary, left, top).</summary>
+    public static JsonObject Monitor(int index, int width, int height, bool primary, int left = 0, int top = 0, string? name = null) => new()
+    {
+        ["index"] = index,
+        ["name"] = name ?? $@"\.DISPLAY{index + 1}",
+        ["width"] = width,
+        ["height"] = height,
+        ["primary"] = primary,
+        ["left"] = left,
+        ["top"] = top,
+    };
+
+    public static JsonArray Monitors(params JsonObject[] monitors) => [.. monitors];
+
+    /// <summary><c>screen.ready</c> with the monitor list and the one shown.</summary>
+    public static Task Ready(WebSocket socket, int width, int height, int monitor = 0, JsonArray? monitors = null) =>
+        Send(socket, "screen.ready", new() { ["width"] = width, ["height"] = height, ["monitor"] = monitor, ["monitors"] = monitors ?? [] });
+
+    /// <summary><c>screen.monitor</c>: the monitor shown now (with the whole list when given), and whether the viewer's window was found on it.</summary>
+    public static Task Shown(WebSocket socket, int monitor, int width, int height, JsonArray? monitors = null, bool selfView = false, string? sessionKind = null)
+    {
+        var data = new JsonObject { ["monitor"] = monitor, ["width"] = width, ["height"] = height, ["monitorWidth"] = width, ["monitorHeight"] = height, [ScreenFrames.SelfView] = selfView, [ScreenFrames.ResolutionHeld] = selfView ? "self" : "" };
+        if (monitors is not null)
+        {
+            data["monitors"] = monitors;
+        }
+
+        if (sessionKind is not null)
+        {
+            data[ScreenFrames.SessionKind] = sessionKind;
+        }
+
+        return Send(socket, "screen.monitor", data);
+    }
+
+    /// <summary><c>screen.monitors</c>: the list changed (a monitor came, went, changed).</summary>
+    public static Task MonitorsChanged(WebSocket socket, int monitor, JsonArray monitors) =>
+        Send(socket, ScreenFrames.MonitorsEvent, new() { ["monitor"] = monitor, ["monitors"] = monitors });
+
+    /// <summary><c>screen.self</c>: the window with the viewer's mark is (or is no longer) on the desktop shown; <paramref name="viewerMonitor"/> = the monitor it is on.</summary>
+    public static Task Self(WebSocket socket, bool selfView, int viewerMonitor, int monitor) =>
+        Send(socket, ScreenFrames.SelfEvent, new() { [ScreenFrames.SelfView] = selfView, [ScreenFrames.ViewerMonitor] = viewerMonitor, ["monitor"] = monitor });
+
+    /// <summary>The next message whatever it is (also the mark's <c>screen.config</c>).</summary>
+    public static async Task<(string Op, JsonObject Data, byte[] Payload)> ReceiveAny(WebSocket socket)
     {
         var buffer = new byte[64 * 1024];
         using var message = new MemoryStream();

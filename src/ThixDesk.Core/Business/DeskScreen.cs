@@ -66,6 +66,15 @@ public sealed class DeskScreenCallbacks
 
     /// <summary>Where an offer of permanent access is (any thread): the question is at the PC, the person said yes or no, the agent is being installed, it is done or failed (step 11 B).</summary>
     public Action<DeskPermanentState>? PermanentChanged { get; init; }
+
+    /// <summary>The monitors of the other computer or the one shown changed (any thread; step 12): <c>screen.ready</c>, <c>screen.monitor</c>, <c>screen.monitors</c>.</summary>
+    public Action<DeskMonitorState>? MonitorsChanged { get; init; }
+
+    /// <summary>The other computer found (or no longer finds) this session's window on the desktop it shows - the viewer sits at the very PC (any thread; step 12, <c>screen.self</c>).</summary>
+    public Action<DeskSelfView>? SelfViewChanged { get; init; }
+
+    /// <summary>Where the other computer's pointer is - its hotspot, in the picture's pixels - and whether it shows (any thread; <c>screen.pointer</c>).</summary>
+    public Action<DeskPointer>? PointerMoved { get; init; }
 }
 
 /// <summary>
@@ -77,7 +86,7 @@ public sealed class DeskScreenCallbacks
 /// the server carries it and Cisco's decoder is there, "h264" (<see cref="H264Codec"/>: Annex B in <c>screen.video</c>, decoded here by OpenH264); each
 /// picture is acknowledged, which paces the other computer. The other computer says which one it really makes (<c>screen.monitor</c> "picture"). Mouse and keys go as <c>screen.input</c> in the engine's own form.
 /// </summary>
-public sealed class DeskScreen : IScreenBackend, IScreenMeter
+public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 {
     /// <summary>The largest message accepted: a whole 4096 x 2304 screen that did not compress at all.</summary>
     private const int MaxMessageBytes = 48 * 1024 * 1024;
@@ -126,8 +135,14 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
     private PendingTransfer? _transfer;
     private string _mode;
 
-    private DeskScreen(string serverUrl, int fitWidth, int fitHeight, string? h264Library, string token, DeskTarget target, string session, IScreenHost host, DeskScreenCallbacks callbacks)
+    private DeskScreen(string serverUrl, int fitWidth, int fitHeight, string? h264Library, string token, DeskTarget target, string session, IScreenHost host, DeskScreenCallbacks callbacks, DeskScreenOptions options)
     {
+        _selfMark = ScreenFrames.IsMark(options.SelfMark) ? options.SelfMark : null;
+        _chosenMonitor = options.ChosenMonitor is >= 0 ? options.ChosenMonitor : null;
+        _openMonitor = options.ChosenMonitor is >= 0 ? options.ChosenMonitor : options.SelfAwayMonitor is >= 0 ? options.SelfAwayMonitor : null;
+        _selfTarget = options.SelfAwayMonitor is >= 0 ? options.SelfAwayMonitor : null;
+        _selfSeen = options.SelfSeen;
+        _selfOverride = options.SelfOverride;
         _serverUrl = serverUrl;
         _fitWidth = fitWidth;
         _fitHeight = fitHeight;
@@ -144,17 +159,24 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
     /// The session with a computer on a server this computer is signed in to, sized for the window (ignored by the "tiles" picture).
     /// <paramref name="h264Library"/>: the decoder library of <see cref="H264Codec.PrepareAsync"/>; with it the session asks for H.264 when the server
     /// carries it and the library opens - otherwise (null, an older server, a refused library) for tiles.
+    /// <paramref name="options"/>: the mark in this session's window title, the monitor the person chose for this computer, what is known of a self view from the session before (step 12).
     /// </summary>
-    public static DeskScreen For(DeskTarget target, int fitWidth, int fitHeight, IScreenHost host, DeskScreenCallbacks callbacks, string? h264Library = null)
+    public static DeskScreen For(DeskTarget target, int fitWidth, int fitHeight, IScreenHost host, DeskScreenCallbacks callbacks, string? h264Library = null, DeskScreenOptions? options = null)
     {
         var (account, token) = DeskServers.RequireSignedIn(target.ServerId);
         var session = "d" + Guid.NewGuid().ToString("N");
-        return new DeskScreen(account.ServerUrl, fitWidth, fitHeight, h264Library, token, target, session, host, callbacks);
+        return new DeskScreen(account.ServerUrl, fitWidth, fitHeight, h264Library, token, target, session, host, callbacks, options ?? DeskScreenOptions.None);
     }
 
-    internal static Uri ScreenUri(string serverUrl, string deskId, string session, int fitWidth, int fitHeight, string picture = DeskApi.PictureTiles) =>
+    /// <summary>
+    /// The socket's address. The resolution is always "native" (ThixDesk never asks the other computer to change its resolution; the picture is scaled here); <paramref name="monitor"/> only
+    /// when one is wanted (without it the host shows its primary monitor), <paramref name="selfMark"/> only when it is a valid mark (<see cref="ScreenFrames.IsMark"/>).
+    /// </summary>
+    internal static Uri ScreenUri(string serverUrl, string deskId, string session, int fitWidth, int fitHeight, string picture = DeskApi.PictureTiles, int? monitor = null, string? selfMark = null) =>
         ServerSocket.WebSocketAddress(serverUrl, DeskApi.ScreenPath(deskId),
-            $"session={Uri.EscapeDataString(session)}&picture={picture}&fitWidth={Math.Max(0, fitWidth)}&fitHeight={Math.Max(0, fitHeight)}");
+            $"session={Uri.EscapeDataString(session)}&picture={picture}&fitWidth={Math.Max(0, fitWidth)}&fitHeight={Math.Max(0, fitHeight)}&resolution={Resolution}"
+            + (monitor is >= 0 ? $"&monitor={monitor}" : "")
+            + (ScreenFrames.IsMark(selfMark) ? $"&{ScreenFrames.SelfMark}={Uri.EscapeDataString(selfMark!)}" : ""));
 
     /// <summary>The picture format that comes now: <see cref="DeskApi.PictureH264"/> or <see cref="DeskApi.PictureTiles"/> (what was asked for until the other computer says).</summary>
     public string PictureFormat => _picture;
@@ -215,7 +237,7 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
         }
 
         var picture = await ChoosePictureAsync(features, cancellationToken);
-        var uri = ScreenUri(_serverUrl, _target.DeskId, _session, _fitWidth, _fitHeight, picture);
+        var uri = ScreenUri(_serverUrl, _target.DeskId, _session, _fitWidth, _fitHeight, picture, _openMonitor, _selfMark);
         try
         {
             _socket = await ServerSocket.ConnectAsync(uri, _token, cancellationToken);
@@ -318,10 +340,12 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
 
     public void Input(JsonObject data)
     {
-        if (!IsViewOnly)
+        if (IsViewOnly || IsSelfLocked || !MoveMayGo(data))
         {
-            Post("screen.input", data);
+            return;
         }
+
+        Post("screen.input", data);
     }
 
     public void Resize(int width, int height)
@@ -346,7 +370,7 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
 
     public void SecureAttention()
     {
-        if (!IsViewOnly)
+        if (!IsViewOnly && !IsSelfLocked)
         {
             Post("screen.sas", []);
         }
@@ -640,6 +664,7 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
 
                 SetPhase(DeskPhase.Open);
                 _ready.TrySetResult();
+                Ready(data);
                 break;
             case "screen.monitor":
                 lock (_frameGate)
@@ -648,6 +673,13 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
                 }
 
                 ApplyPicture(Text(data, "picture"));
+                MonitorShown(data);
+                break;
+            case ScreenFrames.MonitorsEvent:
+                MonitorsListed(data);
+                break;
+            case ScreenFrames.SelfEvent:
+                Self(data[ScreenFrames.SelfView] is JsonValue self && self.TryGetValue<bool>(out var seen) && seen, data[ScreenFrames.ViewerMonitor] is JsonValue ? Number(data, ScreenFrames.ViewerMonitor) : null, data["monitor"] is JsonValue ? Number(data, "monitor") : null);
                 break;
             case "screen.video":
                 Video(data, payload);
@@ -677,6 +709,7 @@ public sealed class DeskScreen : IScreenBackend, IScreenMeter
                 break;
             case "screen.pointer":
                 _host.CursorHidden(data["visible"]?.GetValue<bool>() == false);
+                Pointer(data);
                 break;
             case "screen.status":
                 _host.Status(Text(data, "state") ?? "", Text(data, "message"));

@@ -5,31 +5,47 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using Mat.Remote.Contracts.Desk;
+using Matgate.Agent.Overlay;
 using MatDesktop;
 
 namespace ThixDesk.Share;
 
 /// <summary>
-/// What the person sees while somebody watches: a red frame around every screen and a bar on top - "Name sieht Ihren Bildschirm" with "Beenden", which closes
-/// QuickDesk altogether. The frame is four thin windows (one per edge), so that nothing but the edges is covered and no window has to be click-through; the
-/// bar is one more. All of them stay on top, out of the task bar, and are taken down with the session.
+/// What the person sees while somebody watches: a red frame around the monitor the viewer sees and a bar on it - "Name sieht Ihren Bildschirm" with "Beenden" (QuickDesk: the whole
+/// program; ThixDesk: the session) - and a small hint on every other monitor. Where it all goes is Mat.Agent's <see cref="OverlayLayout"/> (docs/thixdesk-plan.md, step 12 "Hinweis am PC"),
+/// worked out from the monitors as they are NOW: laid out again whenever the monitors change (Avalonia's screens, Windows' display events, debounced) or the viewer looks at another
+/// monitor (<see cref="Show"/> with another <c>captured</c> - the host's <c>ViewedMonitor</c>). On Windows every window is put exactly onto its physical pixels after it shows and after
+/// every change of scale (<see cref="OverlayWindows.Place"/>: mixed DPI), and left out of screen captures (<see cref="OverlayWindows.ExcludeFromCapture"/>: the viewer must not see the
+/// frame inside the frame - this changes nothing of what a click hits, the bar stays clickable). The frame is four thin windows (one per edge), so nothing but the edges is covered; the bar
+/// and the hints are one window each. All of them stay on top, out of the task bar, refuse to be closed by the one who watches, and are taken down with the session.
 /// </summary>
 public sealed class SessionOverlay
 {
-    /// <summary>The width of the frame in device-independent pixels.</summary>
-    public const double Thickness = 6;
+    /// <summary>The width of the frame in device-independent pixels (clamped to 2-12 physical pixels by <see cref="OverlayLayout.Frame"/>).</summary>
+    public const double Thickness = OverlayLayout.Thickness;
 
-    private const double BarWidth = 900;
-    private const double BarHeight = 58;
+    /// <summary>The bar's wanted size in device-independent pixels; never wider than 40 % of its monitor nor higher than 8 % (<see cref="OverlayLayout.Bar"/>).</summary>
+    public const double BarWidth = 900;
+
+    public const double BarHeight = 58;
+
+    /// <summary>How long a burst of display changes settles before the overlay is laid out again.</summary>
+    internal static TimeSpan Settle { get; set; } = TimeSpan.FromMilliseconds(300);
 
     private readonly Func<IReadOnlyList<Screen>> _screens;
     private readonly Action _end;
     private readonly string _product;
     private readonly string _endDescription;
     private readonly List<Window> _windows = [];
+    private readonly List<(Window Window, OverlayPiece Piece)> _placed = [];
+    private readonly List<TextBlock> _hintTexts = [];
     private readonly Action<ShareSwitches>? _shareChanged;
     private readonly Action? _revoke;
+    private readonly DispatcherTimer _relayout;
+    private IDisposable? _watch;
+    private Screens? _watchedScreens;
     private Button? _revokeButton;
     private MatIcon? _icon;
     private ToggleButton _clipboard = new();
@@ -38,10 +54,15 @@ public sealed class SessionOverlay
     private ShareSwitches _share = ShareSwitches.All;
     private TextBlock? _text;
     private TextBlock? _notice;
+    private Window? _bar;
     private string _noticeText = "";
     private bool _setting;
     private bool _hiding;
     private string _mode = DeskModes.Control;
+    private string _who = "Jemand";
+    private bool _controlRequested;
+    private OverlayRect? _captured;
+    private string? _fingerprint;
 
     /// <param name="screens">the screens of this computer</param>
     /// <param name="end">what "Beenden" does: ends QuickDesk altogether, or in ThixDesk the session alone</param>
@@ -63,15 +84,30 @@ public sealed class SessionOverlay
         _shareChanged = shareChanged;
         _product = product;
         _endDescription = endDescription;
+        _relayout = new DispatcherTimer { Interval = Settle };
+        _relayout.Tick += (_, _) =>
+        {
+            _relayout.Stop();
+            Relayout();
+        };
     }
 
-    /// <summary>The windows that are up (tests): four per screen and the bar.</summary>
+    /// <summary>The windows that are up (tests): the four edges, the hints on the other monitors, the bar last.</summary>
     public IReadOnlyList<Window> Windows => _windows;
+
+    /// <summary>Every window with the part of the notice it is and the physical pixels it covers (tests).</summary>
+    public IReadOnlyList<(Window Window, OverlayPiece Piece)> Pieces => _placed;
+
+    /// <summary>The window of the bar (tests); null while nothing is shown.</summary>
+    public Window? Bar => _bar;
 
     public bool IsShown => _windows.Count > 0;
 
     /// <summary>True when every window of the frame and the bar is still up (somebody may have closed one, with Alt+F4 for example: they refuse that, but it is checked, not assumed).</summary>
     public bool IsComplete => IsShown && _windows.All(window => window.IsVisible);
+
+    /// <summary>How often the windows were put up anew (tests: a change of the monitors or of the monitor that is seen does it, a new text does not).</summary>
+    public int Layouts { get; private set; }
 
     /// <summary>The button "Nur noch ansehen lassen" (tests); it shows only while the one who watches steers.</summary>
     public Button? RevokeButton => _revokeButton;
@@ -85,11 +121,20 @@ public sealed class SessionOverlay
     /// <summary>The text in the bar (tests).</summary>
     public string? BarText => _text?.Text;
 
+    /// <summary>The texts of the hints on the other monitors (tests): they say the same as the bar.</summary>
+    public IReadOnlyList<string?> HintTexts => [.. _hintTexts.Select(text => text.Text)];
+
     /// <summary>The line under it: what the support did last with the clipboard, the sound or files (tests).</summary>
     public string? NoticeText => _notice?.Text;
 
     /// <summary>The three switches of the bar (tests): clipboard, files, sound.</summary>
     public (ToggleButton Clipboard, ToggleButton Files, ToggleButton Audio) Switches => (_clipboard, _files, _audio);
+
+    /// <summary>The monitors as the layout takes them: physical pixels, scale, primary (one stand-in where there are none, as headless).</summary>
+    public static IReadOnlyList<OverlayScreen> ScreensOf(IReadOnlyList<Screen> screens) =>
+        screens.Count > 0
+            ? [.. screens.Select(screen => new OverlayScreen(new OverlayRect(screen.Bounds.X, screen.Bounds.Y, screen.Bounds.Width, screen.Bounds.Height), screen.Scaling, screen.IsPrimary))]
+            : [new OverlayScreen(new OverlayRect(0, 0, 1280, 800), 1.0, true)];
 
     /// <summary>The switches show what is allowed (the person may have switched in the window).</summary>
     public void ShowShare(ShareSwitches share)
@@ -130,56 +175,57 @@ public sealed class SessionOverlay
     }
 
     /// <summary>
-    /// Puts the frame and the bar up for <paramref name="who"/> - who <b>sees</b> (<see cref="DeskModes.View"/>) or <b>steers</b> (<see cref="DeskModes.Control"/>, the default) -; a second call only changes the text
-    /// and the button "Nur noch ansehen lassen".
+    /// Puts the frame and the bar up for <paramref name="who"/> - who <b>sees</b> (<see cref="DeskModes.View"/>) or <b>steers</b> (<see cref="DeskModes.Control"/>, the default) - around the monitor
+    /// <paramref name="captured"/> (the host's <c>ViewedMonitor</c> in physical pixels; null: the primary one). Called again it changes only the texts and the button "Nur noch ansehen lassen" -
+    /// unless the monitors or the monitor that is seen changed (<see cref="OverlayLayout.Fingerprint"/>): then everything is laid out anew.
     /// </summary>
-    public void Show(string who, string mode = DeskModes.Control, bool controlRequested = false)
+    public void Show(string who, string mode = DeskModes.Control, bool controlRequested = false, OverlayRect? captured = null)
     {
+        _who = who;
         _mode = mode == DeskModes.View ? DeskModes.View : DeskModes.Control;
-        var text = Describe(who, _mode, controlRequested);
-        if (IsShown && !IsComplete)
+        _controlRequested = controlRequested;
+        _captured = captured is { Width: > 0, Height: > 0 } ? captured : null;
+        var screens = ScreensOf(_screens());
+        if (IsShown && (!IsComplete || OverlayLayout.Fingerprint(screens, _captured) != _fingerprint))
         {
-            // a window of the frame went missing: put the whole thing up again
-            Hide();
+            // a window of the frame went missing, a monitor came, went or changed, or the viewer looks at another one: put the whole thing up again
+            TakeDown();
         }
 
         if (IsShown)
         {
-            if (_text is not null)
-            {
-                _text.Text = text;
-            }
-
-            ShowMode();
+            ShowTexts();
             return;
         }
 
-        var screens = _screens();
-        var rectangles = screens.Count > 0
-            ? screens.Select(screen => (screen.Bounds, screen.Scaling, screen.IsPrimary)).ToList()
-            : [(new PixelRect(0, 0, 1280, 800), 1.0, true)];
-        foreach (var (bounds, scaling, primary) in rectangles)
-        {
-            var thickness = Math.Max(2, (int)Math.Round(Thickness * scaling));
-            AddEdge(new PixelRect(bounds.X, bounds.Y, bounds.Width, thickness), scaling);
-            AddEdge(new PixelRect(bounds.X, bounds.Bottom - thickness, bounds.Width, thickness), scaling);
-            AddEdge(new PixelRect(bounds.X, bounds.Y + thickness, thickness, bounds.Height - (2 * thickness)), scaling);
-            AddEdge(new PixelRect(bounds.Right - thickness, bounds.Y + thickness, thickness, bounds.Height - (2 * thickness)), scaling);
-            if (primary || screens.Count == 0)
-            {
-                AddBar(bounds, scaling, text);
-            }
-        }
+        Build(screens);
+    }
 
-        if (_text is null && rectangles.Count > 0)
+    /// <summary>The monitors changed (or may have): laid out again when they really did. Nothing happens while nothing is shown.</summary>
+    public void Relayout()
+    {
+        if (IsShown)
         {
-            var first = rectangles[0];
-            AddBar(first.Bounds, first.Scaling, text);
+            Show(_who, _mode, _controlRequested, _captured);
         }
     }
 
     /// <summary>Takes the frame and the bar down.</summary>
     public void Hide()
+    {
+        _relayout.Stop();
+        Interlocked.Exchange(ref _watch, null)?.Dispose();
+        if (_watchedScreens is { } watched)
+        {
+            watched.Changed -= OnScreensChanged;
+            _watchedScreens = null;
+        }
+
+        TakeDown();
+        _noticeText = "";
+    }
+
+    private void TakeDown()
     {
         _hiding = true;
         try
@@ -195,11 +241,81 @@ public sealed class SessionOverlay
         }
 
         _windows.Clear();
+        _placed.Clear();
+        _hintTexts.Clear();
         _text = null;
         _notice = null;
         _revokeButton = null;
         _icon = null;
-        _noticeText = "";
+        _bar = null;
+        _fingerprint = null;
+    }
+
+    private void Build(IReadOnlyList<OverlayScreen> screens)
+    {
+        _fingerprint = OverlayLayout.Fingerprint(screens, _captured);
+        var pieces = OverlayLayout.Plan(screens, _captured, hints: true, BarWidth, BarHeight);
+        var text = Describe(_who, _mode, _controlRequested);
+
+        // The edges first, then the hints, the bar last (it is the one on top of everything, and tests find it there).
+        foreach (var piece in pieces.Where(piece => piece.Part is OverlayPart.Top or OverlayPart.Bottom or OverlayPart.Left or OverlayPart.Right))
+        {
+            AddEdge(piece);
+        }
+
+        foreach (var piece in pieces.Where(piece => piece.Part == OverlayPart.Hint))
+        {
+            AddHint(piece, text);
+        }
+
+        if (pieces.FirstOrDefault(piece => piece.Part == OverlayPart.Bar) is { } bar)
+        {
+            AddBar(bar, text);
+        }
+
+        Layouts++;
+        Watch();
+    }
+
+    // Told when the monitors change: Windows' display events (connected, removed, resolution) and Avalonia's screens (all systems) - both only start the settle timer.
+    private void Watch()
+    {
+        _watch ??= OverlayWindows.WatchDisplays(() => Dispatcher.UIThread.Post(DisplaysChanged));
+        if (_watchedScreens is null && _bar?.Screens is { } screens)
+        {
+            _watchedScreens = screens;
+            screens.Changed += OnScreensChanged;
+        }
+    }
+
+    private void OnScreensChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(DisplaysChanged);
+
+    private void DisplaysChanged()
+    {
+        if (!IsShown)
+        {
+            return;
+        }
+
+        _relayout.Stop();
+        _relayout.Interval = Settle;
+        _relayout.Start();
+    }
+
+    private void ShowTexts()
+    {
+        var text = Describe(_who, _mode, _controlRequested);
+        if (_text is not null)
+        {
+            _text.Text = text;
+        }
+
+        foreach (var hint in _hintTexts)
+        {
+            hint.Text = text;
+        }
+
+        ShowMode();
     }
 
     // The icon and the button follow the mode: an eye while he only watches, a keyboard (and "Nur noch ansehen lassen") while he steers.
@@ -216,8 +332,10 @@ public sealed class SessionOverlay
         }
     }
 
-    private Window NewOverlayWindow(PixelRect area, double scaling)
+    private Window NewOverlayWindow(OverlayPiece piece)
     {
+        var area = piece.Area;
+        var scaling = piece.Scaling > 0 ? piece.Scaling : 1;
         var window = new Window
         {
             SystemDecorations = SystemDecorations.None,
@@ -226,9 +344,11 @@ public sealed class SessionOverlay
             Topmost = true,
             CanResize = false,
             Focusable = false,
-            Position = area.Position,
+            Position = new PixelPoint(area.X, area.Y),
             Width = area.Width / scaling,
             Height = area.Height / scaling,
+            MinWidth = 0,
+            MinHeight = 0,
             WindowStartupLocation = WindowStartupLocation.Manual,
             Title = _product,
         };
@@ -243,24 +363,57 @@ public sealed class SessionOverlay
                 e.Cancel = true;
             }
         };
+
+        // A window that lands on a monitor of another scale is resized by the toolkit (and by Windows): it goes back onto its pixels.
+        window.ScalingChanged += (_, _) => Place(window, area);
         _windows.Add(window);
+        _placed.Add((window, piece));
         return window;
     }
 
-    private void AddEdge(PixelRect area, double scaling)
+    // Shown, then put exactly onto its physical pixels and left out of captures (Windows; elsewhere and headless nothing happens).
+    private static void ShowPlaced(Window window, OverlayRect area)
     {
-        var window = NewOverlayWindow(area, scaling);
-        window.MinWidth = 0;
-        window.MinHeight = 0;
         window.Show();
+        Place(window, area);
+        if (window.TryGetPlatformHandle()?.Handle is { } handle && handle != 0)
+        {
+            OverlayWindows.ExcludeFromCapture(handle);
+        }
     }
 
-    private void AddBar(PixelRect screen, double scaling, string text)
+    private static void Place(Window window, OverlayRect area)
     {
-        var width = (int)Math.Round(BarWidth * scaling);
-        var height = (int)Math.Round(BarHeight * scaling);
-        var area = new PixelRect(screen.X + ((screen.Width - width) / 2), screen.Y + (int)Math.Round(Thickness * scaling), width, height);
-        var window = NewOverlayWindow(area, scaling);
+        if (window.TryGetPlatformHandle()?.Handle is { } handle && handle != 0)
+        {
+            OverlayWindows.Place(handle, area);
+        }
+    }
+
+    private void AddEdge(OverlayPiece piece) => ShowPlaced(NewOverlayWindow(piece), piece.Area);
+
+    // A monitor the viewer does not see: a small tag with the same words as the bar, so nobody misses that somebody is in.
+    private void AddHint(OverlayPiece piece, string text)
+    {
+        var window = NewOverlayWindow(piece);
+        var label = new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        label.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
+        var icon = new MatIcon { Icon = "eye", Size = 14, VerticalAlignment = VerticalAlignment.Center };
+        icon.Use(MatIcon.ForegroundProperty, "Mat.OnDanger");
+        window.Content = new Border
+        {
+            Padding = new Thickness(8, 0),
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, Children = { icon, label } },
+        };
+        AutomationProperties.SetName(window, text);
+        _hintTexts.Add(label);
+        ShowPlaced(window, piece.Area);
+    }
+
+    private void AddBar(OverlayPiece piece, string text)
+    {
+        var window = NewOverlayWindow(piece);
+        _bar = window;
         _text = new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         _text.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
         _notice = new TextBlock { Text = _noticeText, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = _noticeText.Length > 0 };
@@ -270,7 +423,7 @@ public sealed class SessionOverlay
         _revokeButton = ShareUi.Button("eye", "Nur noch ansehen lassen");
         _revokeButton.Click += (_, _) => _revoke?.Invoke();
         ToolTip.SetTip(_revokeButton, "Nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.");
-        Avalonia.Automation.AutomationProperties.SetName(end, _endDescription);
+        AutomationProperties.SetName(end, _endDescription);
         var content = new DockPanel { Margin = new Thickness(16, 0, 8, 0), LastChildFill = true };
         DockPanel.SetDock(end, Dock.Right);
         content.Children.Add(end);
@@ -288,6 +441,6 @@ public sealed class SessionOverlay
         content.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _icon, texts } });
         ShowMode();
         window.Content = new Border { Child = content };
-        window.Show();
+        ShowPlaced(window, piece.Area);
     }
 }
