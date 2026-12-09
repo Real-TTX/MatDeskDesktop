@@ -218,7 +218,7 @@ public sealed class MyComputersTests : IDisposable
         // the unattended access of THIS PC is switched off on the left side, not here
         SettingsService.UpdateShare(settings => settings with { Unattended = new UnattendedAccessState { ServerId = account.Id, DeskId = "246813579", Name = "ANNA-PC" } });
         var self = await Assert.ThrowsAsync<BusinessException>(() => MyComputers.RemoveDeviceAsync(own with { DeskId = "246813579" }));
-        Assert.Contains("Zugriff auf diesen PC erlauben", self.Message, StringComparison.Ordinal);
+        Assert.Contains("„Zugriff auf diesen PC“ › „Optionen“", self.Message, StringComparison.Ordinal);
     }
 
     [Fact]

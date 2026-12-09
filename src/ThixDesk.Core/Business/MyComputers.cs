@@ -381,7 +381,7 @@ public static class MyComputers
 
         if (UnattendedAccess.Current is { } own && own.ServerId == computer.ServerId && own.DeskId == computer.DeskId)
         {
-            throw new BusinessException("Das ist der unbeaufsichtigte Zugriff dieses PCs – er wird links unter „Zugriff auf diesen PC erlauben“ ausgeschaltet.");
+            throw new BusinessException("Das ist der unbeaufsichtigte Zugriff dieses PCs – er wird unter „Zugriff auf diesen PC“ › „Optionen“ ausgeschaltet.");
         }
 
         await DeskClient.RemoveDeviceAsync(computer.ServerId, computer.DeskId, cancellationToken);

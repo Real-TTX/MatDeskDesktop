@@ -1,6 +1,7 @@
 using Matgate.Agent.Install;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Mat.Remote.Contracts.Desk;
@@ -65,17 +66,29 @@ public sealed partial class UiTests
             Assert.Equal("––– ––– –––", panel.IdText.Text);
             Assert.Equal("Aus", panel.ShareState.Text);
             Assert.False(panel.CopyPasswordButton.IsEnabled);
+            Assert.False(panel.CopyButton.IsEnabled);
             Assert.False(ShareCoordinator.Overlay.IsShown);
             Save(window, "share-off");
 
             panel.ShareSwitch.IsChecked = true;
             WaitFor(() => ShareThisPc.State.Phase == SharePhase.Online, window);
             Assert.Equal("123 456 789", panel.IdText.Text);
-            Assert.Equal("A b c 2 3 4", panel.PasswordText.Text);
+            Assert.Equal("Abc234", panel.PasswordText.Text);
             Assert.Contains("Bereit", panel.ShareState.Text);
             Assert.False(panel.ServerChoice.IsEnabled, "the server cannot be changed while it is shared through it");
             Assert.True(panel.NewPasswordButton.IsEnabled);
+            Assert.Contains("Erlaubt:", panel.FactsText);
+            Assert.Contains("Unbeaufsichtigt: aus", panel.FactsText);
             Save(window, "share-on");
+
+            // "Kopieren": ID and password at once (to hand them on), or one of them.
+            Assert.True(panel.CopyButton.IsEnabled);
+            Click(panel.CopyBothButton);
+            WaitFor(() => Pump(window.Clipboard!.TryGetTextAsync(), window) == "ID: 123 456 789\nKennwort: Abc234", window);
+            Click(panel.CopyIdButton);
+            WaitFor(() => Pump(window.Clipboard!.TryGetTextAsync(), window) == "123456789", window);
+            Click(panel.CopyPasswordButton);
+            WaitFor(() => Pump(window.Clipboard!.TryGetTextAsync(), window) == "Abc234", window);
 
             // Somebody asks: the question is there (on top of every window), nothing is seen yet, no frame.
             Pump(server.HelloAsync("s1", viewer: "Max Mustermann", server: "Büro"));
@@ -87,7 +100,8 @@ public sealed partial class UiTests
             Assert.StartsWith("ThixDesk", dialog.Title);
             Assert.Equal("Ablehnen", Avalonia.Automation.AutomationProperties.GetName(dialog.DeclineButton));
             Assert.True(dialog.DeclineButton.IsDefault, "the default is no");
-            Assert.Contains("möchte steuern", panel.ShareState.Text);
+            Assert.Equal("Anfrage", panel.ShareState.Text);
+            Assert.Contains("möchte Ihren PC steuern", ToolTip.GetTip(panel.ShareState) as string);
             Assert.False(ShareCoordinator.Overlay.IsShown);
             Save(dialog, "share-question");
 
@@ -95,7 +109,8 @@ public sealed partial class UiTests
             Click(dialog.AllowButton);
             WaitFor(() => ShareCoordinator.Overlay.IsShown, window);
             Assert.Equal("Max Mustermann steuert Ihren PC", ShareCoordinator.Overlay.BarText);
-            Assert.Contains("steuert deinen PC", panel.ShareState.Text);
+            Assert.Equal("Wird gesteuert", panel.ShareState.Text);
+            Assert.Equal("Max Mustermann steuert Ihren PC", ToolTip.GetTip(panel.ShareState));
             Assert.Equal(SharePhase.Watching, ShareThisPc.State.Phase);
             Assert.NotEmpty(ShareCoordinator.Overlay.Windows);
             Assert.All(ShareCoordinator.Overlay.Windows, overlay => Assert.True(overlay.Topmost));
@@ -203,11 +218,18 @@ public sealed partial class UiTests
 
             panel.ShareSwitch.IsChecked = true;
 
-            WaitFor(() => panel.Message.IsVisible, window);
-            Assert.Contains("QuickDesk ist dort ausgeschaltet", panel.Message.Text);
+            // the refusal is one short line in the tile (no big box); the whole sentence is its tip
+            WaitFor(() => panel.ProblemLines.Any(line => line.Contains("QuickDesk ist dort ausgeschaltet", StringComparison.Ordinal)), window);
+            Assert.Contains(panel.ProblemWords, words => words.StartsWith("Nicht freigegeben:", StringComparison.Ordinal) && !words.Contains("QuickDesk ist dort", StringComparison.Ordinal));
             Assert.False(panel.ShareSwitch.IsChecked);
             Assert.Equal(SharePhase.Off, ShareThisPc.State.Phase);
             Save(window, "share-refused");
+
+            // the server also refused the waiting sessions: the bar over "Meine Computer" names it once, without a second bar under it and without "„Büro“: „Büro“ …"
+            var problems = window.StartPage.Computers.Problems;
+            WaitFor(() => problems.IsVisible, window);
+            Assert.DoesNotContain("“: „", problems.Text ?? "", StringComparison.Ordinal);
+            Assert.Single(window.StartPage.Computers.GetVisualDescendants().OfType<InfoBar>(), bar => bar.IsVisible);
             window.Close();
         }
         finally
@@ -268,6 +290,7 @@ public sealed partial class UiTests
         UnattendedAccess.PollForTests = TimeSpan.FromMilliseconds(20);
         var window = Open();
         var panel = window.StartPage.Share;
+        panel.OptionsOpen = true; // the unattended access is in the options of the left tile
         WaitFor(() => panel.GroupChoice.ItemCount == 2, window);
         Assert.Equal("Aus", panel.UnattendedState.Text);
         Assert.True(panel.UnattendedSwitch.IsEnabled);
@@ -329,6 +352,7 @@ public sealed partial class UiTests
         UnattendedAccess.PollForTests = TimeSpan.FromMilliseconds(20);
         var window = Open();
         var panel = window.StartPage.Share;
+        panel.OptionsOpen = true; // the unattended access is in the options of the left tile
 
         // the first yes is for the setup; the agent says 9 - the panel asks again, in words, and nothing is repeated without the second yes
         panel.UnattendedSwitch.IsChecked = true;
@@ -367,6 +391,7 @@ public sealed partial class UiTests
         ElevatedAgent.RunnerForTests = (_, _, _) => Task.FromException<int>(new BusinessException("Die Rückfrage nach Administratorrechten wurde abgelehnt – ohne sie lässt sich der Agent nicht als Dienst einrichten."));
         var window = Open();
         var panel = window.StartPage.Share;
+        panel.OptionsOpen = true; // the unattended access is in the options of the left tile
 
         panel.UnattendedSwitch.IsChecked = true;
         WaitFor(() => ConfirmDialog.Current is not null, window);
@@ -441,7 +466,7 @@ public sealed partial class UiTests
 
 internal static class SharePanelTestExtensions
 {
-    /// <summary>The ID shown for the unattended access (tests).</summary>
+    /// <summary>The ID shown for the unattended access in the options (tests).</summary>
     public static string UnattendedIdText(this SharePanel panel) =>
-        panel.GetVisualDescendants().OfType<TextBlock>().First(block => block.FontFamily.Name.Contains("Cascadia") && block.FontSize == 20).Text ?? "";
+        panel.UnattendedIdShown;
 }
