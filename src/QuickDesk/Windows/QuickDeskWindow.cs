@@ -25,16 +25,34 @@ public sealed class QuickDeskWindow : MatWindow
     private readonly Func<QuickDeskName, QuickDeskAsks, IQuickDeskHost> _makeHost;
     private readonly Func<Uri, CancellationToken, Task<DeskInfo?>> _lookUp;
     private readonly SessionOverlay _overlay;
-    private readonly TextBlock _serverHost = new() { FontSize = 28, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2 };
-    private readonly TextBlock _serverClaim = new() { TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2 };
-    private readonly TextBlock _serverLabel = Ui.Colored("Sie sind verbunden mit", "Mat.TextMuted", 12.5);
-    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
-    private readonly TextBlock _problem = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly SelectableTextBlock _id = new() { FontSize = 34, FontWeight = FontWeight.SemiBold, FontFamily = Ui.Mono };
-    private readonly SelectableTextBlock _password = new() { FontSize = 26, FontFamily = Ui.Mono };
-    private readonly Button _copyId = Ui.Button("copy", "Kopieren");
-    private readonly Button _copyPassword = Ui.Button("copy", "Kopieren");
-    private readonly Button _newPassword = Ui.Button("refresh", "Neues Kennwort");
+    /// <summary>The ID is THE thing of the window (owner, 11.12.2026: "Die eigene ID muss auch größer sein! Grundsätzlich."): as large as fits the window's width in one line.</summary>
+    public const double IdFontSize = 50;
+
+    private const double WindowWidth = 460;
+
+    private readonly TextBlock _serverHost = new() { FontSize = 22, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2 };
+    private readonly TextBlock _serverClaim = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2 };
+    private readonly TextBlock _serverLabel = Ui.Colored("Sie sind verbunden mit", "Mat.TextMuted", MatTokens.Type.FsXs);
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Avalonia.Controls.Shapes.Ellipse _statusDot = new() { Width = 9, Height = 9, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _problem = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+    private readonly SelectableTextBlock _id = new()
+    {
+        FontSize = IdFontSize,
+        FontWeight = FontWeight.Bold,
+        LetterSpacing = 1,
+        FontFeatures = new FontFeatureCollection { FontFeature.Parse("tnum") },
+        HorizontalAlignment = HorizontalAlignment.Center,
+        TextAlignment = TextAlignment.Center,
+    };
+    private readonly SelectableTextBlock _password = new() { FontSize = 30, FontWeight = FontWeight.SemiBold, FontFamily = Ui.Mono, LetterSpacing = 3, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _copyId = Ui.IconButton("copy", "ID kopieren");
+    private readonly Button _copyPassword = Ui.IconButton("copy", "Kennwort kopieren");
+    private readonly Button _newPassword = Ui.IconButton("refresh", "Neues Kennwort");
+    private readonly TextBlock _invitedNote = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = MatTokens.Type.FsSm, IsVisible = false };
+    private readonly StackPanel _moreHints = new() { Spacing = 8, IsVisible = false };
+    private readonly Button _moreButton = Ui.Button("chevron-down", "Mehr dazu", "MatButton.Link");
+    private readonly TextBlock _platformHint = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
     private readonly Button _quit = Ui.Button("power", "Beenden");
     private readonly Button _otherAddress = Ui.Button("edit", "Andere Adresse");
     private readonly Button _revoke = Ui.Button("eye", "Nur noch ansehen lassen");
@@ -73,7 +91,7 @@ public sealed class QuickDeskWindow : MatWindow
         _lookUp = lookUp ?? ((server, token) => QuickDeskInfo.LookUpAsync(server, token));
         _overlay = new SessionOverlay(() => Screens.All, EndQuickDesk, share => _host?.SetShare(share.Clipboard, share.Files, share.Audio), revoke: () => _ = _host?.RevokeControlAsync());
         Title = "QuickDesk";
-        Width = 540;
+        Width = WindowWidth;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -121,21 +139,22 @@ public sealed class QuickDeskWindow : MatWindow
             }
         };
 
+        // Head: the logo and the name; under it whom QuickDesk is connected to (the address - nobody can choose it freely - with what the server calls itself).
         var header = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 12,
+            Spacing = 10,
             Children =
             {
-                new Image { Source = Ui.Logo, Width = 36, Height = 36 },
+                new Image { Source = Ui.Logo, Width = 30, Height = 30 },
                 new TextBlock { Text = "QuickDesk", FontSize = MatTokens.Type.FsXl, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
             },
         };
-        var server = new StackPanel
+        var shield = new MatIcon { Icon = "shield", Size = 18, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 10, 0) }.Use(MatIcon.ForegroundProperty, "Mat.TextMuted");
+        var server = new DockPanel
         {
-            Spacing = 2,
-            Margin = new Thickness(0, 20, 0, 0),
-            Children = { _serverLabel, _serverHost, _serverClaim },
+            Margin = new Thickness(0, 16, 0, 0),
+            Children = { Ui.Docked(shield, Dock.Left), new StackPanel { Spacing = 1, Children = { _serverLabel, _serverHost, _serverClaim } } },
         };
 
         _addressPanel = new StackPanel
@@ -150,15 +169,32 @@ public sealed class QuickDeskWindow : MatWindow
             },
         };
 
-        var idRow = new StackPanel { Spacing = 2, Children = { Ui.Colored("Ihre ID", "Mat.TextMuted", 12.5), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { _id, new Border { VerticalAlignment = VerticalAlignment.Center, Child = _copyId } } }, _fixedNote } };
+        // The ID: large, in the accent, in the middle of the card; the copy button beside it does not move it off the centre (the same width on the left stays empty).
+        var idLine = new Grid { ColumnDefinitions = new ColumnDefinitions("40,*,40"), Margin = new Thickness(0, 2, 0, 0) };
+        idLine.Children.Add(_id);
+        Grid.SetColumn(_id, 1);
+        idLine.Children.Add(_copyId);
+        Grid.SetColumn(_copyId, 2);
+        var idRow = new StackPanel
+        {
+            Spacing = 0,
+            Children =
+            {
+                Caps("Ihre ID"),
+                idLine,
+                _fixedNote,
+            },
+        };
+        _fixedNote.TextAlignment = TextAlignment.Center;
+        _fixedNote.Margin = new Thickness(0, 2, 0, 0);
         var passwordRow = new StackPanel
         {
             Spacing = 2,
-            Margin = new Thickness(0, 12, 0, 0),
+            Margin = new Thickness(0, 16, 0, 0),
             Children =
             {
-                Ui.Colored("Kennwort", "Mat.TextMuted", 12.5),
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { _password, new Border { VerticalAlignment = VerticalAlignment.Center, Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _copyPassword, _newPassword } } } } },
+                Caps("Kennwort"),
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, Children = { _password, new Border { Width = 6 }, _copyPassword, _newPassword } },
             },
         };
         AutomationProperties.SetName(_shareClipboard, "Zwischenablage für Ihren Support");
@@ -177,16 +213,16 @@ public sealed class QuickDeskWindow : MatWindow
 
         _sharePanel = Card(new StackPanel
         {
-            Spacing = 10,
+            Spacing = 12,
             Children =
             {
                 new TextBlock { Text = "Das darf Ihr Support zusätzlich", FontWeight = FontWeight.SemiBold }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
-                ShareRow("Zwischenablage", "Text und Bilder, die Sie oder Ihr Support kopieren, werden ausgetauscht.", _shareClipboard),
-                ShareRow("Dateien empfangen", "Ihr Support kann Dateien schicken. Sie landen im Ordner Downloads – nirgendwo sonst.", _shareFiles),
-                ShareRow("Ton", "Ihr Support hört den Ton Ihres Computers mit.", _shareAudio),
+                ShareRow("clipboard", "Zwischenablage", "Kopierter Text und Bilder werden ausgetauscht.", _shareClipboard),
+                ShareRow("download", "Dateien empfangen", "Nur in Ihren Ordner Downloads.", _shareFiles),
+                ShareRow("bell", "Ton", "Ihr Support hört den Ton Ihres Computers.", _shareAudio),
                 _notices,
             },
-        });
+        }, padding: 16);
         _sharePanel.Margin = new Thickness(0, 12, 0, 0);
         _permanentTitle.Use(TextBlock.ForegroundProperty, "Mat.Text");
         _permanentText.Use(TextBlock.ForegroundProperty, "Mat.Text");
@@ -194,11 +230,56 @@ public sealed class QuickDeskWindow : MatWindow
         _permanentCard.Margin = new Thickness(0, 12, 0, 0);
         _permanentCard.IsVisible = false;
         AutomationProperties.SetName(_permanentCard, "Dauerhafter Zugriff");
-        _hint = new StackPanel { Spacing = 8, Margin = new Thickness(0, 16, 0, 0) };
-        _connectionPanel = new StackPanel { Margin = new Thickness(0, 18, 0, 0), Children = { Card(new StackPanel { Children = { _status, _problem, new Border { Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = _revoke }, new Border { Margin = new Thickness(0, 14, 0, 0), Child = idRow }, passwordRow } }), _permanentCard, _sharePanel, _hint } };
+        // The short promise in one line; the whole explanation behind "Mehr dazu".
+        _invitedNote.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        _platformHint.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
+        _moreHints.Children.Add(Ui.Colored(SafetyText, "Mat.TextMuted", 12.5));
+        _moreHints.Children.Add(_platformHint);
+        _moreButton.Padding = new Thickness(0);
+        _moreButton.Click += (_, _) => ShowMoreHints(!_moreHints.IsVisible);
+        var promise = new DockPanel
+        {
+            Children =
+            {
+                Ui.Docked(new MatIcon { Icon = "lock", Size = 15, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 8, 0) }.Use(MatIcon.ForegroundProperty, "Mat.TextMuted"), Dock.Left),
+                Ui.Docked(new Border { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top, Child = _moreButton }, Dock.Right),
+                Ui.Colored(PromiseText, "Mat.TextMuted", 12.5),
+            },
+        };
+        _hint = new StackPanel { Spacing = 8, Margin = new Thickness(2, 14, 2, 0), Children = { promise, _moreHints } };
 
-        var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 20, 0, 0), Children = { _quit, _otherAddress } };
-        Content = new StackPanel { Margin = new Thickness(28, 24), Children = { header, server, _addressPanel, _connectionPanel, footer } };
+        // The card of the codes: the state with its dot, the ID large, the password, what the support may not yet do (revoke), a problem.
+        var state = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Children = { _statusDot, _status } };
+        var codes = new Border
+        {
+            Padding = new Thickness(20, 18, 20, 20),
+            CornerRadius = new CornerRadius(14),
+            BorderThickness = new Thickness(1),
+            Child = new StackPanel
+            {
+                Children =
+                {
+                    state,
+                    _invitedNote,
+                    _problem,
+                    new Border { Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, Child = _revoke },
+                    new Border { Margin = new Thickness(0, 14, 0, 0), Child = idRow },
+                    passwordRow,
+                },
+            },
+        }.Use(Border.BackgroundProperty, "Mat.AccentSoft").Use(Border.BorderBrushProperty, "Mat.AccentSoftStrong");
+        _invitedNote.Margin = new Thickness(0, 6, 0, 0);
+        _connectionPanel = new StackPanel { Margin = new Thickness(0, 16, 0, 0), Children = { codes, _permanentCard, _sharePanel, _hint } };
+
+        var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 18, 0, 0), Children = { _quit, _otherAddress } };
+        // In a scroll viewer, as high as the content but never higher than the screen (an RDP window of 812 px cut "Beenden" off).
+        Content = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            Content = new StackPanel { Margin = new Thickness(24, 20, 24, 22), Children = { header, server, _addressPanel, _connectionPanel, footer } },
+        };
+        Opened += (_, _) => MaxHeight = Math.Max(400, WorkArea().Height - 24);
 
         // While the installer runs (the person answers the question for administrator rights) the window stays: closing it would leave a setup nobody can see.
         Closing += (_, e) =>
@@ -300,27 +381,72 @@ public sealed class QuickDeskWindow : MatWindow
     /// <summary>The question on the screen now (tests answer it).</summary>
     public AccessDialog? Dialog { get; private set; }
 
-    private static Control ShareRow(string title, string description, ToggleSwitch toggle)
+    /// <summary>The one line under the codes: what always holds.</summary>
+    public const string PromiseText = "Sie werden vor jedem Zugriff gefragt. Schließen beendet alles.";
+
+    /// <summary>The whole explanation behind "Mehr dazu".</summary>
+    public const string SafetyText = "Bevor jemand Ihren Bildschirm sieht, werden Sie immer gefragt – die Frage nennt, ob er nur ansehen oder auch steuern möchte. Wer nur ansieht, kann später fragen, ob er steuern darf; Sie entscheiden jedes Mal und können die Steuerung jederzeit zurücknehmen. Wenn Sie dieses Fenster schließen, ist alles beendet. QuickDesk installiert von sich aus nichts: nur wenn Ihr Support „Dauerhaften Zugriff“ anbietet und Sie in einem eigenen Fenster ausdrücklich zustimmen, wird ein Programm eingerichtet – sonst bleibt nichts zurück.";
+
+    /// <summary>"Mehr dazu" / "Weniger" (tests).</summary>
+    public Button MoreButton => _moreButton;
+
+    /// <summary>Whether the whole explanation is open (tests).</summary>
+    public bool MoreHintsShown => _moreHints.IsVisible;
+
+    private void ShowMoreHints(bool shown)
+    {
+        _moreHints.IsVisible = shown;
+        if (_moreButton.Content is StackPanel { Children: [MatIcon icon, TextBlock text] })
+        {
+            icon.Icon = shown ? "chevron-up" : "chevron-down";
+            text.Text = shown ? "Weniger" : "Mehr dazu";
+        }
+
+        Avalonia.Automation.AutomationProperties.SetName(_moreButton, shown ? "Weniger" : "Mehr dazu");
+    }
+
+    /// <summary>A small heading in capitals over a code ("IHRE ID", "KENNWORT").</summary>
+    private static TextBlock Caps(string text)
+    {
+        var block = Ui.Colored(text.ToUpperInvariant(), "Mat.TextMuted", 11.5, FontWeight.SemiBold, wrap: false);
+        block.LetterSpacing = 1.2;
+        block.HorizontalAlignment = HorizontalAlignment.Center;
+        return block;
+    }
+
+    private static Control ShareRow(string icon, string title, string description, ToggleSwitch toggle)
     {
         var text = new StackPanel
         {
-            Spacing = 2,
+            Spacing = 1,
+            VerticalAlignment = VerticalAlignment.Center,
             Children =
             {
-                new TextBlock { Text = title }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
+                new TextBlock { Text = title, FontWeight = FontWeight.Medium }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
                 new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, FontSize = 12 }.Use(TextBlock.ForegroundProperty, "Mat.TextMuted"),
             },
         };
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        var symbol = new Border
+        {
+            Width = 32,
+            Height = 32,
+            CornerRadius = new CornerRadius(8),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new MatIcon { Icon = icon, Size = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }.Use(MatIcon.ForegroundProperty, "Mat.AccentText"),
+        }.Use(Border.BackgroundProperty, "Mat.AccentSoft");
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12 };
+        grid.Children.Add(symbol);
         grid.Children.Add(text);
-        Grid.SetColumn(toggle, 1);
-        toggle.VerticalAlignment = VerticalAlignment.Top;
+        Grid.SetColumn(text, 1);
+        Grid.SetColumn(toggle, 2);
+        toggle.VerticalAlignment = VerticalAlignment.Center;
+        toggle.MinWidth = 0;
         grid.Children.Add(toggle);
         return grid;
     }
 
-    private static Border Card(Control content) =>
-        new Border { Child = content, Padding = new Thickness(20) }.Themed("MatCard");
+    private static Border Card(Control content, double padding = 20) =>
+        new Border { Child = content, Padding = new Thickness(padding) }.Themed("MatCard");
 
     private async void ConnectToTypedAddress()
     {
@@ -442,7 +568,7 @@ public sealed class QuickDeskWindow : MatWindow
         {
             // the master is nobody's support (no invitation, no name)
             QuickDeskPhase.Connecting => _onMaster ? "Verbinde mit dem Server …" : "Verbinde mit Ihrem Support …",
-            QuickDeskPhase.Online => "Bereit. Nennen Sie Ihrem Support die ID und das Kennwort.",
+            QuickDeskPhase.Online => "Bereit. Nennen Sie Ihrem Support ID und Kennwort.",
             QuickDeskPhase.Asking => AskingText(state),
             QuickDeskPhase.Watching => state.ViewerMode == DeskModes.View ? $"{state.Viewer} sieht gerade Ihren Bildschirm." : $"{state.Viewer} steuert gerade Ihren PC." + (state.ControlRequested ? " Steuerung angefragt." : ""),
             QuickDeskPhase.Reconnecting => "Die Verbindung ist abgebrochen – QuickDesk verbindet neu. Die ID bleibt zwei Minuten gültig.",
@@ -450,7 +576,10 @@ public sealed class QuickDeskWindow : MatWindow
             QuickDeskPhase.Stopped => "Beendet.",
             _ => "",
         };
-        _fixedNote.Text = state.FixedIdBusy && online ? QuickDeskInfo.FixedIdBusyText : state.IdIsFixed && online ? $"Das ist die ID dieses Computers: bei jedem Start dieselbe, solange {state.IdKeptDays ?? 90} Tage nicht ohne Nutzung vergehen. Das Kennwort ist bei jedem Start neu." : "";
+        _statusDot.Use(Avalonia.Controls.Shapes.Shape.FillProperty, DotColour(state.Phase));
+        _status.TextAlignment = TextAlignment.Left;
+        _id.Use(SelectableTextBlock.ForegroundProperty, online ? "Mat.AccentText" : "Mat.TextFaint");
+        _fixedNote.Text = state.FixedIdBusy && online ? QuickDeskInfo.FixedIdBusyText : state.IdIsFixed && online ? $"Die ID dieses Computers: bei jedem Start dieselbe ({state.IdKeptDays ?? 90} Tage ab der letzten Nutzung). Das Kennwort ist bei jedem Start neu." : "";
         _fixedNote.IsVisible = _fixedNote.Text.Length > 0;
         _revoke.IsVisible = state.Phase == QuickDeskPhase.Watching && state.ViewerMode != DeskModes.View;
         _problem.Text = QuickDeskInfo.ProblemForWindow(state.Problem, _otherAddress.IsVisible) ?? "";
@@ -566,26 +695,25 @@ public sealed class QuickDeskWindow : MatWindow
 
     private void ShowHints(QuickDeskState state)
     {
-        var hints = ((StackPanel)_hint).Children;
-        hints.Clear();
-        if (state.Phase is QuickDeskPhase.NeedAddress or QuickDeskPhase.Failed or QuickDeskPhase.Stopped)
-        {
-            return;
-        }
-
-        if (state.Invited)
-        {
-            hints.Add(Ui.Colored("Ihr Support hat Ihnen diese Datei geschickt und sieht Sie bereits in seiner Liste – Sie müssen nichts nennen, Ihr Support meldet sich bei Ihnen.", "Mat.Text"));
-        }
-
-        hints.Add(Ui.Colored("Bevor jemand Ihren Bildschirm sieht, werden Sie immer gefragt – die Frage nennt, ob er nur ansehen oder auch steuern möchte. Wer nur ansieht, kann später fragen, ob er steuern darf; Sie entscheiden jedes Mal und können die Steuerung jederzeit zurücknehmen. Wenn Sie dieses Fenster schließen, ist alles beendet. QuickDesk installiert von sich aus nichts: nur wenn Ihr Support „Dauerhaften Zugriff“ anbietet und Sie in einem eigenen Fenster ausdrücklich zustimmen, wird ein Programm eingerichtet – sonst bleibt nichts zurück.", "Mat.TextMuted", 12.5));
-        hints.Add(Ui.Colored(
-            OperatingSystem.IsMacOS()
-                ? "Beim ersten Zugriff fragt macOS nach „Bildschirmaufnahme“ und „Bedienungshilfen“: Erlauben Sie beides unter Systemeinstellungen › Datenschutz & Sicherheit, sonst sieht Ihr Support nur einen leeren Bildschirm und kann nichts bedienen."
-                : "Fenster, die mit Administratorrechten laufen (zum Beispiel die Windows-Abfrage „Benutzerkontensteuerung“), bleiben für Ihren Support schwarz.",
-            "Mat.TextMuted",
-            12.5));
+        _hint.IsVisible = state.Phase is not (QuickDeskPhase.NeedAddress or QuickDeskPhase.Failed or QuickDeskPhase.Stopped);
+        _invitedNote.Text = InvitedText;
+        _invitedNote.IsVisible = state.Invited && state.Phase is QuickDeskPhase.Online or QuickDeskPhase.Reconnecting;
+        _platformHint.Text = OperatingSystem.IsMacOS()
+            ? "Beim ersten Zugriff fragt macOS nach „Bildschirmaufnahme“ und „Bedienungshilfen“: Erlauben Sie beides unter Systemeinstellungen › Datenschutz & Sicherheit, sonst sieht Ihr Support nur einen leeren Bildschirm und kann nichts bedienen."
+            : "Fenster, die mit Administratorrechten laufen (zum Beispiel die Windows-Abfrage „Benutzerkontensteuerung“), bleiben für Ihren Support schwarz.";
     }
+
+    /// <summary>Under the state when the support sent this very file: nothing to tell.</summary>
+    public const string InvitedText = "Ihr Support sieht Sie bereits in seiner Liste – Sie müssen nichts nennen, er meldet sich bei Ihnen.";
+
+    /// <summary>The colour of the dot beside the state: green ready, amber on the way, red while somebody watches or when it failed.</summary>
+    internal static string DotColour(QuickDeskPhase phase) => phase switch
+    {
+        QuickDeskPhase.Online => "Mat.Success",
+        QuickDeskPhase.Watching or QuickDeskPhase.Asking => "Mat.Danger",
+        QuickDeskPhase.Failed or QuickDeskPhase.Stopped => "Mat.TextFaint",
+        _ => "Mat.Warning",
+    };
 
     /// <summary>"Beenden": the session ends with the program.</summary>
     public void EndQuickDesk() => Close();

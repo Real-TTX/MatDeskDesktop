@@ -462,7 +462,7 @@ public sealed class SessionOverlay
         content.Children.Add(end);
         _clipboard = Switch("clipboard", "Zwischenablage", _share.Clipboard);
         _files = Switch("upload", "Dateien empfangen", _share.Files);
-        _audio = Switch("volume", "Ton", _share.Audio);
+        _audio = Switch("bell", "Ton", _share.Audio);
         var switches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center, Children = { _clipboard, _files, _audio } };
         _revokeButton.Margin = new Thickness(0, 0, 6, 0);
         DockPanel.SetDock(_revokeButton, Dock.Right);

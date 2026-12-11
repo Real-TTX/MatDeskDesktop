@@ -37,12 +37,20 @@ public sealed class SharePanel : UserControl
     /// <summary>The width of the options from which the share and the unattended access stand side by side.</summary>
     private const double OptionsTwoColumnsFrom = 760;
 
-    private const double PasswordSize = 16;
+    private const double PasswordSize = 18;
+
+    /// <summary>The own ID: as large as the flat tile allows (owner, 11.12.2026: "Die eigene ID muss auch größer sein! Grundsätzlich.").</summary>
+    public const double IdSize = 28;
+
+    /// <summary>The ID and the password in a narrow tile (the short forms, see SplitRow.Shorten): still larger than before, the tile stays flat.</summary>
+    public const double IdSizeNarrow = 24;
+
+    private const double PasswordSizeNarrow = 16;
 
     // the tile
     private readonly ToggleSwitch _share = new() { OnContent = "", OffContent = "", MinWidth = 0 };
     private readonly StatePill _state = new();
-    private readonly TextBlock _id = new() { FontSize = 21, FontWeight = FontWeight.SemiBold, FontFamily = Mono, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _id = new() { FontSize = IdSize, FontWeight = FontWeight.Bold, LetterSpacing = 0.5, FontFeatures = new FontFeatureCollection { FontFeature.Parse("tnum") }, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _password = new() { FontSize = PasswordSize, FontFamily = Mono, LetterSpacing = 3, VerticalAlignment = VerticalAlignment.Center };
     private readonly MatIcon _idInfo = new() { Icon = "info", Size = 13, IsVisible = false, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _copy = Menus.IconButton("copy", "Kopieren", "Kopieren: ID und Kennwort, oder nur eins davon");
@@ -90,7 +98,7 @@ public sealed class SharePanel : UserControl
     private readonly TextBlock _progress = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
     private readonly InfoBar _unattendedMessage = new() { Margin = new Thickness(0) };
     private readonly StackPanel _unattendedId = new() { Spacing = 2, IsVisible = false };
-    private readonly TextBlock _unattendedIdText = new() { FontSize = 20, FontWeight = FontWeight.SemiBold, FontFamily = Mono };
+    private readonly TextBlock _unattendedIdText = new() { FontSize = 28, FontWeight = FontWeight.Bold, FontFeatures = new FontFeatureCollection { FontFeature.Parse("tnum") } };
 
     private readonly Avalonia.Threading.DispatcherTimer _timer = new() { Interval = Every };
     private string _fixedNote = "";
@@ -343,6 +351,12 @@ public sealed class SharePanel : UserControl
     private void SetNarrow(bool narrow)
     {
         _narrow = narrow;
+        _id.FontSize = narrow ? IdSizeNarrow : IdSize;
+        if (_password.FontSize >= PasswordSizeNarrow)
+        {
+            _password.FontSize = narrow ? PasswordSizeNarrow : PasswordSize;
+        }
+
         if (_options.Content is IconLabel label)
         {
             label.IsTextVisible = !narrow;
@@ -402,7 +416,7 @@ public sealed class SharePanel : UserControl
         _allowance.Children.Add(Ui.Colored("Das darf, wer zusieht, zusätzlich", "Mat.TextMuted", 12));
         _allowance.Children.Add(AllowRow("clipboard", "Zwischenablage", "Text und Bilder, die du oder der andere kopiert, werden ausgetauscht.", _allowClipboard));
         _allowance.Children.Add(AllowRow("download", "Dateien empfangen", "Er kann dir Dateien schicken – sie landen nur im Ordner Downloads.", _allowFiles));
-        _allowance.Children.Add(AllowRow("volume", "Ton", "Er hört den Ton dieses PCs mit.", _allowAudio));
+        _allowance.Children.Add(AllowRow("bell", "Ton", "Er hört den Ton dieses PCs mit.", _allowAudio));
         _allowance.Children.Add(_notices);
         _shareColumn.Children.Add(ColumnTitle("Freigabe"));
         _shareColumn.Children.Add(new StackPanel { Spacing = 4, Children = { _serverLabel, _server } });
@@ -557,7 +571,7 @@ public sealed class SharePanel : UserControl
         var agent = state.Phase == SharePhase.Agent;
         _id.Text = showCode ? state.FormattedId : "––– ––– –––";
         _password.Text = showCode && !agent ? state.Password : agent ? "kein Kennwort" : "––––––";
-        _password.FontSize = agent ? 14 : PasswordSize;
+        _password.FontSize = agent ? 14 : _narrow ? PasswordSizeNarrow : PasswordSize;
         _password.LetterSpacing = agent ? 0 : 3;
         _fixedNote = agent
             ? "Diese ID gehört dem unbeaufsichtigten Zugriff dieses PCs: sein Agent läuft und hält sie."
@@ -566,7 +580,7 @@ public sealed class SharePanel : UserControl
         _idInfo.IsVisible = showCode && _fixedNote.Length > 0;
         ToolTip.SetTip(_idInfo, _fixedNote);
         AutomationProperties.SetHelpText(_id, _fixedNote);
-        _id.Use(TextBlock.ForegroundProperty, showCode ? "Mat.Text" : "Mat.TextFaint");
+        _id.Use(TextBlock.ForegroundProperty, showCode ? "Mat.AccentText" : "Mat.TextFaint");
         _password.Use(TextBlock.ForegroundProperty, showCode && !agent ? "Mat.Text" : "Mat.TextFaint");
         _copy.IsEnabled = _copyId.IsEnabled = showCode;
         _copyPassword.IsEnabled = _copyBoth.IsEnabled = _newPassword.IsEnabled = showCode && !agent;
@@ -720,7 +734,7 @@ public sealed class SharePanel : UserControl
 
             if (allowed.Audio)
             {
-                parts.Add(("volume", "Ton"));
+                parts.Add(("bell", "Ton"));
             }
 
             _facts.Children.Add(Fact(null, "Erlaubt:", "Mat.TextMuted"));

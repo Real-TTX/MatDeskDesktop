@@ -42,6 +42,24 @@ internal static class Ui
         return button;
     }
 
+    /// <summary>A control docked to one side of a DockPanel.</summary>
+    public static T Docked<T>(T control, Dock dock)
+        where T : Control
+    {
+        DockPanel.SetDock(control, dock);
+        return control;
+    }
+
+    /// <summary>A round button with only an icon: the words are its tip and its automation name.</summary>
+    public static Button IconButton(string icon, string text)
+    {
+        var button = new Button { Content = new MatIcon { Icon = icon, Size = 16 }, VerticalAlignment = VerticalAlignment.Center };
+        button.Themed("MatButton.Icon");
+        ToolTip.SetTip(button, text);
+        Avalonia.Automation.AutomationProperties.SetName(button, text);
+        return button;
+    }
+
     /// <summary>A text in a colour of the theme ("Mat.TextMuted", "Mat.AccentText", "Mat.OnDanger" ...).</summary>
     public static TextBlock Colored(string text, string colour, double? size = null, FontWeight? weight = null, bool wrap = true)
     {
