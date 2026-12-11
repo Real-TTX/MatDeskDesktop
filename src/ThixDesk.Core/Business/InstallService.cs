@@ -111,7 +111,7 @@ public static class InstallService
         }
 
         ExtractCli(log);
-        CreateShortcut(StartMenuShortcut, "Synchronisation und Backup");
+        CreateShortcut(StartMenuShortcut, "Fernwartung: einen anderen PC sehen und steuern");
         log("Startmenü-Eintrag angelegt");
 
         // also an update writes them again: the autostart points at the installed file
@@ -412,7 +412,7 @@ public static class InstallService
     {
         if (wanted)
         {
-            CreateShortcut(DesktopShortcut, "Synchronisation und Backup");
+            CreateShortcut(DesktopShortcut, "Fernwartung: einen anderen PC sehen und steuern");
         }
         else
         {
@@ -429,7 +429,7 @@ public static class InstallService
         if (File.Exists(LegacyDesktopShortcut))
         {
             DeleteFile(LegacyDesktopShortcut);
-            CreateShortcut(DesktopShortcut, "Synchronisation und Backup");
+            CreateShortcut(DesktopShortcut, "Fernwartung: einen anderen PC sehen und steuern");
         }
     }
 

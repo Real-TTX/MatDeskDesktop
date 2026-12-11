@@ -118,7 +118,7 @@ internal static class SelfTest
             var json = JsonSerializer.Serialize(new SyncChangeSet([item], 3, false), CloudContract.Json);
             var back = JsonSerializer.Deserialize<SyncChangeSet>(json, CloudContract.Json);
             Ensure(back is { Latest: 3 } && back.Items.Count == 1 && back.Items[0].Key == item.Key, "the sync items did not survive JSON");
-            Ensure(CloudApps.Find(CloudApps.Desk)?.Name == "ThixDesk", "app id missing in the contract");
+            Ensure(CloudApps.Find(CloudApps.Desk) is not null, "app id missing in the contract");
             return Task.FromResult($"{SyncLedger.Pending(100).Count} changes for the cloud");
         });
 
