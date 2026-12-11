@@ -56,7 +56,9 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp(QuickDeskName? target = null, string? selfTestReport = null) =>
         AppBuilder.Configure(() => new App(target, selfTestReport))
             .UsePlatformDetect()
-            .With(new MacOSPlatformOptions { ShowInDock = true })
+            // macOS: DisableDefaultApplicationMenuItems leaves out Avalonia's English items of the menu of the program, MatAppMenu gives it its own in German
+            // (ausblenden, beenden …); not UseMatAppMenu(): Avalonia keeps only the last options of a type
+            .With(new MacOSPlatformOptions { ShowInDock = true, DisableDefaultApplicationMenuItems = true })
             .With(new Win32PlatformOptions { OverlayPopups = true })
             .LogToTrace();
 }
