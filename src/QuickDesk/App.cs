@@ -33,6 +33,8 @@ public sealed class App : Application
         // QuickDesk speaks German, the texts of MatDesktop too.
         MatText.Language = "de";
         MatTheme.Install(this, new MatThemeOptions(Accent) { Icon = Ui.AppIcon });
+        // the menu of the program on macOS (instead of "About Avalonia"): QuickDesk has no About and no settings, only ausblenden and beenden
+        MatAppMenu.Install(this, "QuickDesk");
     }
 
     public override void OnFrameworkInitializationCompleted()
