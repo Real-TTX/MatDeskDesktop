@@ -44,6 +44,12 @@ public sealed class IconLabel : StackPanel
         Refresh();
     }
 
+    /// <summary>
+    /// The words: a button whose content this is takes them as its name for UI Automation and screen readers (Avalonia's peer falls back to the content's
+    /// ToString - before, every such button was called by its type name; seen in the test round on 11.12.2026).
+    /// </summary>
+    public override string ToString() => Text;
+
     /// <summary>The name of the icon in the sprite ("copy", "trash" ...).</summary>
     public string? Icon
     {
