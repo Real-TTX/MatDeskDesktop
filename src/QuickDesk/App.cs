@@ -4,14 +4,14 @@ using Avalonia.Threading;
 using MatDesktop;
 using QuickDesk.Business;
 using QuickDesk.Windows;
-using ThixDesk.Core.Business;
+using MatDesk.Core.Business;
 
 namespace QuickDesk;
 
-/// <summary>QuickDesk: the look of MatDesktop in ThixDesk's accent, one window, and the end of the program with it.</summary>
+/// <summary>QuickDesk: the look of MatDesktop in MatDesk's accent, one window, and the end of the program with it.</summary>
 public sealed class App : Application
 {
-    /// <summary>ThixDesk's accent (the same as the app that makes the invitations).</summary>
+    /// <summary>MatDesk's accent (the same as the app that makes the invitations).</summary>
     public const string Accent = "#9333EA";
 
     private readonly QuickDeskName? _target;

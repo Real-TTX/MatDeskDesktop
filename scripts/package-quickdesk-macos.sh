@@ -24,8 +24,8 @@ out="$5"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 arch="${rid#osx-}"
 identity="${QUICKDESK_SIGN_IDENTITY:--}"
-major=$(sed -n 's:.*<ThixDeskMajor>\(.*\)</ThixDeskMajor>.*:\1:p' "$root/Directory.Build.props")
-minor=$(sed -n 's:.*<ThixDeskMinor>\(.*\)</ThixDeskMinor>.*:\1:p' "$root/Directory.Build.props")
+major=$(sed -n 's:.*<MatDeskMajor>\(.*\)</MatDeskMajor>.*:\1:p' "$root/Directory.Build.props")
+minor=$(sed -n 's:.*<MatDeskMinor>\(.*\)</MatDeskMinor>.*:\1:p' "$root/Directory.Build.props")
 work="$(mktemp -d)"
 app="$work/QuickDesk.app"
 
@@ -36,9 +36,9 @@ chmod +x "$app/Contents/MacOS/QuickDesk"
 iconset="$work/QuickDesk.iconset"
 mkdir -p "$iconset"
 for size in 16 32 128 256 512; do
-  cp "$root/branding/png/thixdesk-mac-${size}.png" "$iconset/icon_${size}x${size}.png"
+  cp "$root/branding/png/matdesk-mac-${size}.png" "$iconset/icon_${size}x${size}.png"
   double=$((size * 2))
-  cp "$root/branding/png/thixdesk-mac-${double}.png" "$iconset/icon_${size}x${size}@2x.png"
+  cp "$root/branding/png/matdesk-mac-${double}.png" "$iconset/icon_${size}x${size}@2x.png"
 done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/QuickDesk.icns"
 

@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Desk;
 using QuickDesk.Business;
-using ThixDesk.Core.Business;
+using MatDesk.Core.Business;
 
 namespace QuickDesk.Tests;
 

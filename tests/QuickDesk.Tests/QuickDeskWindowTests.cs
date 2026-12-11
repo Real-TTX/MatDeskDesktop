@@ -7,7 +7,7 @@ using Avalonia.Threading;
 using Matgate.Agent.Desk;
 using QuickDesk.Business;
 using QuickDesk.Windows;
-using ThixDesk.Core.Business;
+using MatDesk.Core.Business;
 
 [assembly: AvaloniaTestApplication(typeof(QuickDesk.Tests.QuickDeskTestApp))]
 
@@ -71,7 +71,7 @@ internal sealed class FakeHost : IQuickDeskHost
 /// </summary>
 public sealed class QuickDeskWindowTests
 {
-    private static readonly string? ShotFolder = Environment.GetEnvironmentVariable("THIXDESK_SCREENSHOTS");
+    private static readonly string? ShotFolder = Environment.GetEnvironmentVariable("MATDESK_SCREENSHOTS");
 
     internal static readonly QuickDeskName Target = QuickDeskName.Create(new Uri("https://desk.rltx.de"), "K7Q2", null);
 
@@ -495,7 +495,7 @@ public sealed class QuickDeskWindowTests
         }
     }
 
-    // ---- clipboard, sound and files (docs/thixdesk-plan.md, step 9.2 and 9.5)
+    // ---- clipboard, sound and files (docs/matdesk-plan.md, step 9.2 and 9.5)
 
     [AvaloniaFact]
     public void TheWindowSaysWhatTheSupportMayDoBesidesLookingAndSwitchesItAtTheHost()

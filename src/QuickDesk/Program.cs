@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using QuickDesk.Business;
-using ThixDesk.Core.Business;
+using MatDesk.Core.Business;
 
 namespace QuickDesk;
 

@@ -1,0 +1,95 @@
+using Avalonia.Controls;
+using Avalonia.Platform;
+using Avalonia.Threading;
+using Mat.Remote.Contracts.Desk;
+using Matgate.Agent.Desk;
+using MatDesk.Core.Business;
+using MatDesk.Core.Infrastructure;
+using MatDesk.Share;
+
+namespace MatDesk.Sharing;
+
+/// <summary>
+/// The windows of "Diesen PC freigeben": the question before an access (<see cref="AccessDialog"/>, always on top, the default is "Ablehnen") and, while somebody watches, the red frame
+/// around the monitor the viewer sees (<see cref="ShareState.ViewedMonitor"/>: DeskHost.Changed comes also when that changes, and <see cref="Update"/> lays the frame out again) with the bar "Name sieht Ihren Bildschirm" / "Name steuert Ihren PC" - Beenden (and "Nur noch ansehen lassen" while he steers) (<see cref="SessionOverlay"/>). <see cref="ShareThisPc"/> is the business; this is its face on the screen,
+/// and it stays whether or not the main window is open - the question must reach a person who has MatDesk only in the tray. "Beenden" ends the session, not MatDesk.
+/// </summary>
+internal static class ShareCoordinator
+{
+    private static SessionOverlay? _overlay;
+    private static IReadOnlyList<Screen> _screens = [];
+
+    /// <summary>The question on the screen now (tests answer it); null when none.</summary>
+    internal static AccessDialog? Dialog { get; private set; }
+
+    /// <summary>The frame and the bar (tests look at them).</summary>
+    internal static SessionOverlay Overlay => _overlay ??= new SessionOverlay(
+        CurrentScreens,
+        () => _ = ShareThisPc.EndSessionAsync(),
+        share => ShareThisPc.SetAllowed(share.Clipboard, share.Files, share.Audio),
+        AppInfo.DisplayName,
+        "Sitzung beenden",
+        () => _ = ShareThisPc.RevokeControlAsync());
+
+    /// <summary>The app starts: the question and the frame follow the business.</summary>
+    public static void Install()
+    {
+        ShareThisPc.Ask = AskAsync;
+        ShareThisPc.Changed += OnChanged;
+        ShareThisPc.Notice += OnNotice;
+    }
+
+    public static void Uninstall()
+    {
+        ShareThisPc.Changed -= OnChanged;
+        ShareThisPc.Notice -= OnNotice;
+        ShareThisPc.Ask = null;
+        Ui.Post(() => _overlay?.Hide());
+    }
+
+    private static Task<bool> AskAsync(DeskRequest request) => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        var dialog = new AccessDialog(request, ShareThisPc.State.ServerAddress, AppInfo.DisplayName, "in der roten Leiste");
+        Dialog = dialog;
+        dialog.Opened += (_, _) => _screens = [.. dialog.Screens.All];
+        dialog.Show();
+        var answer = await dialog.Answered;
+        Dialog = null;
+        return answer;
+    });
+
+    private static void OnChanged() => Ui.Post(Update);
+
+    // What the one who watches did with the clipboard, the sound or files: a line in the red bar - nothing of it happens unnoticed (the page lists the last ones).
+    private static void OnNotice(DeskNotice notice)
+    {
+        var viewer = ShareThisPc.State.Viewer;
+        Ui.Post(() => Overlay.ShowNotice(ShareNotices.Describe(notice, viewer)));
+    }
+
+    /// <summary>The frame is up exactly while somebody is let in.</summary>
+    internal static void Update()
+    {
+        var state = ShareThisPc.State;
+        Overlay.ShowShare(new ShareSwitches(state.Allowed.Clipboard, state.Allowed.Files, state.Allowed.Audio));
+        if (state.Phase == SharePhase.Watching)
+        {
+            Overlay.Show(state.Viewer ?? "Jemand", state.ViewerMode ?? DeskModes.Control, state.ControlRequested, state.ViewedMonitor);
+        }
+        else
+        {
+            _overlay?.Hide();
+        }
+    }
+
+    // The screens of this computer: those the question was seen on (its window knows them), else those of the main window.
+    private static IReadOnlyList<Screen> CurrentScreens()
+    {
+        if (App.Instance.MainWindow?.Screens is { } screens && screens.All.Count > 0)
+        {
+            return [.. screens.All];
+        }
+
+        return _screens;
+    }
+}

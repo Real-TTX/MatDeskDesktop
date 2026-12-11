@@ -5,9 +5,9 @@ using Avalonia.Media;
 using MatDesktop;
 using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Desk;
-using ThixDesk.Core.Business;
+using MatDesk.Core.Business;
 
-namespace ThixDesk.Share;
+namespace MatDesk.Share;
 
 /// <summary>
 /// The question that is always asked before anybody sees the screen: who wants to - to WATCH it or to STEER the PC (<see cref="DeskRequest.Mode"/>) -, through which server, "Zulassen" or "Ablehnen".

@@ -16,14 +16,14 @@
 
   <!--
     Mat.Agent is Matgate's (external/Matgate): this file applies to it as well. Its own warnings (obsolete NAudio calls, one nullable argument) are Matgate's to
-    fix and show in Matgate's builds; here they would only drown ThixDesk's own.
+    fix and show in Matgate's builds; here they would only drown MatDesk's own.
   -->
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Mat.Agent'">
     <NoWarn>$(NoWarn);CS0618;CS8604</NoWarn>
   </PropertyGroup>
 
   <!--
-    The desktop projects (ThixDesk.Core, ThixDesk and the tests) use the Windows target framework when they are built on Windows
+    The desktop projects (MatDesk.Core, MatDesk and the tests) use the Windows target framework when they are built on Windows
     (DPAPI, registry, shell). On macOS they are plain net10.0. Mat.Remote (the engine shared with Matgate, external/Matgate) stays net10.0.
   -->
   <PropertyGroup>
@@ -39,21 +39,21 @@
     The build number is the GitHub run number and increases with every build; the update check compares it.
   -->
   <PropertyGroup>
-    <ThixDeskMajor>0</ThixDeskMajor>
-    <ThixDeskMinor>4</ThixDeskMinor>
+    <MatDeskMajor>0</MatDeskMajor>
+    <MatDeskMinor>4</MatDeskMinor>
 
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
     <Channel Condition="'$(Channel)' == ''">local</Channel>
     <BuildDate Condition="'$(BuildDate)' == ''">$([System.DateTime]::UtcNow.ToString('yyyyMMdd'))</BuildDate>
 
-    <Version>$(ThixDeskMajor).$(ThixDeskMinor).$(BuildNumber)</Version>
-    <AssemblyVersion>$(ThixDeskMajor).$(ThixDeskMinor).0.0</AssemblyVersion>
-    <FileVersion>$(ThixDeskMajor).$(ThixDeskMinor).$(BuildNumber).0</FileVersion>
+    <Version>$(MatDeskMajor).$(MatDeskMinor).$(BuildNumber)</Version>
+    <AssemblyVersion>$(MatDeskMajor).$(MatDeskMinor).0.0</AssemblyVersion>
+    <FileVersion>$(MatDeskMajor).$(MatDeskMinor).$(BuildNumber).0</FileVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Channel)' == 'release'">
-    <InformationalVersion>$(ThixDeskMajor).$(ThixDeskMinor).$(BuildNumber)-$(BuildDate)</InformationalVersion>
+    <InformationalVersion>$(MatDeskMajor).$(MatDeskMinor).$(BuildNumber)-$(BuildDate)</InformationalVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Channel)' == 'nightly'">
     <InformationalVersion>nightly-$(BuildNumber)-$(BuildDate)</InformationalVersion>
@@ -64,9 +64,9 @@
 
   <!-- The running program needs channel and build number (update check, about page). -->
   <ItemGroup>
-    <AssemblyMetadata Include="ThixDeskChannel" Value="$(Channel)" />
-    <AssemblyMetadata Include="ThixDeskBuildNumber" Value="$(BuildNumber)" />
-    <AssemblyMetadata Include="ThixDeskRepository" Value="Real-TTX/MatDeskDesktop" />
+    <AssemblyMetadata Include="MatDeskChannel" Value="$(Channel)" />
+    <AssemblyMetadata Include="MatDeskBuildNumber" Value="$(BuildNumber)" />
+    <AssemblyMetadata Include="MatDeskRepository" Value="Real-TTX/MatDeskDesktop" />
   </ItemGroup>
 
 </Project>

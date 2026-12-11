@@ -16,7 +16,7 @@ internal static class Ui
 
     public static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Menlo, monospace");
 
-    public static WindowIcon AppIcon => _icon ??= new WindowIcon(AssetLoader.Open(new Uri("avares://QuickDesk/Assets/thixdesk.ico")));
+    public static WindowIcon AppIcon => _icon ??= new WindowIcon(AssetLoader.Open(new Uri("avares://QuickDesk/Assets/matdesk.ico")));
 
     public static Bitmap Logo => _logo ??= new Bitmap(AssetLoader.Open(new Uri("avares://QuickDesk/Assets/logo-256.png")));
 

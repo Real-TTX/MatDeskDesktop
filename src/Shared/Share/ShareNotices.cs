@@ -1,7 +1,7 @@
 using Matgate.Agent.Desk;
 using Mat.Remote.Contracts.Desk;
 
-namespace ThixDesk.Share;
+namespace MatDesk.Share;
 
 /// <summary>What the support did with the clipboard, the sound or files, in words for the person at the screen (nothing of it happens unnoticed). Shared by QuickDesk and "Diesen PC freigeben".</summary>
 public static class ShareNotices

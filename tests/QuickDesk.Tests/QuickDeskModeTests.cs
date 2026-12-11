@@ -6,13 +6,13 @@ using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Desk;
 using QuickDesk.Business;
 using QuickDesk.Windows;
-using ThixDesk.Share;
+using MatDesk.Share;
 using static QuickDesk.Tests.QuickDeskWindowTests;
 
 namespace QuickDesk.Tests;
 
 /// <summary>
-/// The modes of a session at QuickDesk (docs/thixdesk-plan.md, step 10 B and C): the question names whether the supporter wants to WATCH or to STEER, a watcher's request to steer is a question of its
+/// The modes of a session at QuickDesk (docs/matdesk-plan.md, step 10 B and C): the question names whether the supporter wants to WATCH or to STEER, a watcher's request to steer is a question of its
 /// own (default "Ablehnen"), the bar says "sieht" or "steuert" and takes the control back ("Nur noch ansehen lassen"), and the window shows the PC's fixed ID.
 /// </summary>
 public sealed class QuickDeskModeTests

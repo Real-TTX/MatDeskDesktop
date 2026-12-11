@@ -7,12 +7,12 @@ using Avalonia.Platform;
 using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Overlay;
 using QuickDesk.Business;
-using ThixDesk.Share;
+using MatDesk.Share;
 
 namespace QuickDesk.Tests;
 
 /// <summary>
-/// The red frame and the bar after step 12 (docs/thixdesk-plan.md, "Hinweis am PC"): Mat.Agent's <see cref="OverlayLayout"/> places them - the frame and the bar on the monitor the viewer sees
+/// The red frame and the bar after step 12 (docs/matdesk-plan.md, "Hinweis am PC"): Mat.Agent's <see cref="OverlayLayout"/> places them - the frame and the bar on the monitor the viewer sees
 /// (the host's ViewedMonitor), at most 40 % of its width, a small hint with the same words on every other monitor -, laid out again when the monitors or the monitor that is seen change, not when
 /// only the words change; the bar stays the window "Beenden" is on.
 /// </summary>

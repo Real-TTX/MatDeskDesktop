@@ -1,5 +1,5 @@
 using Matgate.Agent.Desk;
-using ThixDesk.Share;
+using MatDesk.Share;
 
 namespace QuickDesk.Business;
 

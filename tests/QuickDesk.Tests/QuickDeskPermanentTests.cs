@@ -11,12 +11,12 @@ using Matgate.Agent.Desk;
 using Matgate.Agent.Install;
 using QuickDesk.Business;
 using QuickDesk.Windows;
-using ThixDesk.Core.Business;
+using MatDesk.Core.Business;
 
 namespace QuickDesk.Tests;
 
 /// <summary>
-/// "Dauerhafter Zugriff aus QuickDesk" on the customer's PC (docs/thixdesk-plan.md, step 11 B): the question "Dauerhaften Zugriff erlauben?" with what it means and how to remove it (default "Ablehnen"), nothing without the
+/// "Dauerhafter Zugriff aus QuickDesk" on the customer's PC (docs/matdesk-plan.md, step 11 B): the question "Dauerhaften Zugriff erlauben?" with what it means and how to remove it (default "Ablehnen"), nothing without the
 /// yes, the installer only after the yes of exactly that offer and with the one-time permit in a file (never on a command line), a declined question for administrator rights leaves nothing behind, and the window says where it is.
 /// </summary>
 public sealed class QuickDeskPermanentTests

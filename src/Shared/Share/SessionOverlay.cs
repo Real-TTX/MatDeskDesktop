@@ -10,11 +10,11 @@ using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Overlay;
 using MatDesktop;
 
-namespace ThixDesk.Share;
+namespace MatDesk.Share;
 
 /// <summary>
 /// What the person sees while somebody watches: a red frame around the monitor the viewer sees and a bar on it - "Name sieht Ihren Bildschirm" with "Beenden" (QuickDesk: the whole
-/// program; ThixDesk: the session) - and a small hint on every other monitor. Where it all goes is Mat.Agent's <see cref="OverlayLayout"/> (docs/thixdesk-plan.md, step 12 "Hinweis am PC"),
+/// program; MatDesk: the session) - and a small hint on every other monitor. Where it all goes is Mat.Agent's <see cref="OverlayLayout"/> (docs/matdesk-plan.md, step 12 "Hinweis am PC"),
 /// worked out from the monitors as they are NOW: laid out again whenever the monitors change (Avalonia's screens, Windows' display events, debounced) or the viewer looks at another
 /// monitor (<see cref="Show"/> with another <c>captured</c> - the host's <c>ViewedMonitor</c>). On Windows every window is put exactly onto its physical pixels after it shows and after
 /// every change of scale (<see cref="OverlayWindows.Place"/>: mixed DPI), and left out of screen captures (<see cref="OverlayWindows.ExcludeFromCapture"/>: the viewer must not see the
@@ -68,9 +68,9 @@ public sealed class SessionOverlay
     private string? _fingerprint;
 
     /// <param name="screens">the screens of this computer</param>
-    /// <param name="end">what "Beenden" does: ends QuickDesk altogether, or in ThixDesk the session alone</param>
+    /// <param name="end">what "Beenden" does: ends QuickDesk altogether, or in MatDesk the session alone</param>
     /// <param name="shareChanged">the person switched clipboard, files or sound in the bar</param>
-    /// <param name="product">the name of the windows ("QuickDesk", "ThixDesk")</param>
+    /// <param name="product">the name of the windows ("QuickDesk", "MatDesk")</param>
     /// <param name="endDescription">what a screen reader says of "Beenden"</param>
     /// <param name="revoke">"Nur noch ansehen lassen": the person takes the control back, the session stays (null: no such button)</param>
     public SessionOverlay(
