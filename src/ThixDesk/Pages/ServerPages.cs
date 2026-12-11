@@ -112,7 +112,7 @@ public sealed class ServersPanel : UserControl
         Ui.ShowItems(_list, accounts, accounts.FirstOrDefault(account => account.Id == selected) ?? accounts.FirstOrDefault());
         _list.IsVisible = accounts.Count > 0;
         _empty.IsVisible = accounts.Count == 0;
-        _empty.Content = new EmptyState("server", "Noch kein Server", "ThixDesk verbindet über einen Server: Matgate oder MatDesk. Trag hier die Adresse deines Servers ein.", NewButton());
+        _empty.Content = new EmptyState("server", "Noch kein Server", "Diese App verbindet über einen Server: MatGate oder einen MatDesk-Server. Trag hier die Adresse deines Servers ein.", NewButton());
         ApplyButtons();
     }
 
@@ -171,7 +171,7 @@ public sealed class ServersPanel : UserControl
         if (DeskServers.IsMaster(account))
         {
             var fixedPill = new StatePill("Hauptserver", "pin", Tone.Info);
-            ToolTip.SetTip(fixedPill, "Fest eingebaut: ThixDesk und QuickDesk kennen diesen Server immer. Er lässt sich umbenennen, aber nicht entfernen.");
+            ToolTip.SetTip(fixedPill, "Fest eingebaut: diese App und QuickDesk kennen diesen Server immer. Er lässt sich umbenennen, aber nicht entfernen.");
             title.Children.Add(fixedPill);
         }
 
@@ -211,7 +211,7 @@ public sealed class ServerForm : UserControl
     private readonly TextBlock _signInState = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button _signIn = Ui.Button("login", "Anmelden");
     private readonly Button _check = Ui.Button("plug", "Prüfen");
-    private const string UrlHint = "Die Adresse des Servers (Matgate oder MatDesk), zum Beispiel https://desk.example.com.";
+    private const string UrlHint = "Die Adresse des Servers (MatGate oder MatDesk), zum Beispiel https://desk.example.com.";
     private readonly MatFormField _urlField;
     private DeskServerAccount? _existing;
 
@@ -224,7 +224,7 @@ public sealed class ServerForm : UserControl
         [
             _layout.Fields.Add(nameof(DeskServerAccount.Name), "Name", _name, "Leer: der Name, den der Server selbst meldet.", general),
             _urlField = _layout.Fields.Add(nameof(DeskServerAccount.ServerUrl), "Adresse", _url, UrlHint, general),
-            FormFields.Row("Anmeldung", "Anmelden öffnet den Server im Browser: dort meldest du dich wie gewohnt an und lässt ThixDesk auf diesem Computer zu. Abmelden geht auch auf dem Server unter Einstellungen › Sicherheit › Geräte.", _signInState, isLast: true),
+            FormFields.Row("Anmeldung", "Anmelden öffnet den Server im Browser: dort meldest du dich wie gewohnt an und lässt diese App auf diesem Computer zu. Abmelden geht auch auf dem Server unter Einstellungen › Sicherheit › Geräte.", _signInState, isLast: true),
         ]);
 
         _layout.Extra.Children.AddRange([_signIn, _check]);
@@ -282,11 +282,11 @@ public sealed class ServerForm : UserControl
         _existing = serverId is { } id ? DeskServers.Find(id) : null;
         _name.Text = _existing?.Name ?? "";
         _url.Text = _existing?.ServerUrl ?? "";
-        _layout.SetHead("server", _existing?.Name ?? "Server hinzufügen", _existing?.ServerUrl ?? "Matgate oder MatDesk");
+        _layout.SetHead("server", _existing?.Name ?? "Server hinzufügen", _existing?.ServerUrl ?? "MatGate oder MatDesk");
         // the built-in master: its address is fixed and it cannot be removed (hide what does not apply); name, sign-in and default work as for every account
         var master = DeskServers.IsMaster(_existing);
         _url.IsReadOnly = master;
-        _urlField.Hint = master ? "Fest eingebaut: der Hauptserver von ThixDesk und QuickDesk. Die Adresse lässt sich nicht ändern und der Server nicht entfernen – umbenennen geht." : UrlHint;
+        _urlField.Hint = master ? "Fest eingebaut: der Hauptserver dieser App und von QuickDesk. Die Adresse lässt sich nicht ändern und der Server nicht entfernen – umbenennen geht." : UrlHint;
         _layout.Delete.IsVisible = _existing is not null && !master;
         var allowed = !AccessPolicy.IsConfigurationLocked && !AccessPolicy.AreServersDisabled;
         _layout.Save.IsEnabled = _check.IsEnabled = allowed;
@@ -318,7 +318,7 @@ public sealed class ServerForm : UserControl
                 return;
             }
 
-            show($"Bitte im Browser bei „{account.Name}“ anmelden und ThixDesk zulassen …", InfoSeverity.Info);
+            show($"Bitte im Browser bei „{account.Name}“ anmelden und diese App zulassen …", InfoSeverity.Info);
             var signedIn = await DeskServers.SignInAsync(account.Id, Ui.OpenExternal);
             show($"Bei „{account.Name}“ angemeldet als {(signedIn.DisplayName.Length > 0 ? signedIn.DisplayName : signedIn.UserName)}.", InfoSeverity.Success);
         }

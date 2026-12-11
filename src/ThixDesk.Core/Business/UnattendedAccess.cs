@@ -67,7 +67,7 @@ public static class UnattendedAccess
 
         return info.Features.Contains(DeskApi.FeatureUnattended)
             ? (true, "")
-            : (false, $"„{account.Name}“ ({DeskServers.DisplayKind(info.Kind)} {info.Version}) richtet keine PCs für den unbeaufsichtigten Zugriff ein – dafür braucht es einen Server, der Geräte annimmt (Matgate ab 0.70, MatDesk mit „Unbeaufsichtigter Zugriff“).");
+            : (false, $"„{account.Name}“ ({DeskServers.DisplayKind(info.Kind)} {info.Version}) richtet keine PCs für den unbeaufsichtigten Zugriff ein – dafür braucht es einen Server, der Geräte annimmt (MatGate ab 0.70, MatDesk mit „Unbeaufsichtigter Zugriff“).");
     }
 
     /// <summary>
@@ -89,7 +89,7 @@ public static class UnattendedAccess
         return exit switch
         {
             0 => "Der Agent ist entfernt.",
-            4 => "Der Agent auf diesem PC wurde von Hand eingerichtet, nicht von ThixDesk – er bleibt. Seine eigene Einrichtung entfernt ihn.",
+            4 => "Der Agent auf diesem PC wurde von Hand eingerichtet, nicht von dieser App – er bleibt. Seine eigene Einrichtung entfernt ihn.",
             _ => throw new BusinessException($"Das Entfernen des Agents ist fehlgeschlagen (Code {exit})."),
         };
     }
@@ -145,7 +145,7 @@ public static class UnattendedAccess
         var installed = ElevatedAgent.IsInstalled;
         if (state is null || !askServer || state.ServerRemovalPending)
         {
-            return new UnattendedStatus(state, installed, null, state?.ServerRemovalPending == true ? "Der Agent ist entfernt, aber der Server weiß es noch nicht: ThixDesk versucht es beim nächsten Start noch einmal." : null);
+            return new UnattendedStatus(state, installed, null, state?.ServerRemovalPending == true ? "Der Agent ist entfernt, aber der Server weiß es noch nicht: Die App versucht es beim nächsten Start noch einmal." : null);
         }
 
         try
@@ -204,7 +204,7 @@ public static class UnattendedAccess
         var registered = true;
         try
         {
-            progress?.Invoke("Den Matgate-Agent laden und prüfen …");
+            progress?.Invoke("Den MatGate-Agent laden und prüfen …");
             using var program = await AgentInstall.EnsureAsync(cancellationToken);
 
             // Agent 0.20 and later can say who the device is for: the dialog of a supporter who later offers permanent access then names this access instead of a general sentence. An older agent does not
@@ -260,8 +260,8 @@ public static class UnattendedAccess
 
                 throw new BusinessException(exit switch
                 {
-                    4 => "Auf diesem PC ist schon ein Matgate-Agent eingerichtet, den jemand von Hand installiert hat. ThixDesk überschreibt ihn nicht – bitte erst dessen Einrichtung entfernen.",
-                    ElevatedAgent.PackageCheckFailed => "Der Matgate-Agent wurde nach der Prüfung verändert – es wurde nichts eingerichtet. Bitte noch einmal versuchen.",
+                    4 => "Auf diesem PC ist schon ein MatGate-Agent eingerichtet, den jemand von Hand installiert hat. Diese App überschreibt ihn nicht – bitte erst dessen Einrichtung entfernen.",
+                    ElevatedAgent.PackageCheckFailed => "Der MatGate-Agent wurde nach der Prüfung verändert – es wurde nichts eingerichtet. Bitte noch einmal versuchen.",
                     _ => $"Das Einrichten des Agents ist fehlgeschlagen (Code {exit}).",
                 });
             }
@@ -372,7 +372,7 @@ public static class UnattendedAccess
             // The account is gone or signed out: there is no way to tell the server from here; the device has to be removed there by hand.
             SettingsService.UpdateShare(settings => settings with { Unattended = null });
             Log.Warning($"Unattended access: the device {state.DeskId} could not be taken away on the server (not signed in) - remove it there by hand.");
-            throw new BusinessException("Der Agent ist entfernt. Das Gerät beim Server konnte nicht entfernt werden, weil dieser Computer dort nicht mehr angemeldet ist – bitte dort (Matgate: Verbindungen) von Hand löschen.");
+            throw new BusinessException("Der Agent ist entfernt. Das Gerät beim Server konnte nicht entfernt werden, weil dieser Computer dort nicht mehr angemeldet ist – bitte dort (MatGate: Verbindungen) von Hand löschen.");
         }
 
         await DeskClient.RemoveDeviceAsync(state.ServerId, state.DeskId, cancellationToken);

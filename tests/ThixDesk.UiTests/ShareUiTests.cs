@@ -97,7 +97,7 @@ public sealed partial class UiTests
             WaitFor(() => ShareCoordinator.Dialog is not null, window);
             var dialog = ShareCoordinator.Dialog!;
             Assert.True(dialog.Topmost);
-            Assert.StartsWith("ThixDesk", dialog.Title);
+            Assert.StartsWith("MatDesk", dialog.Title);
             Assert.Equal("Ablehnen", Avalonia.Automation.AutomationProperties.GetName(dialog.DeclineButton));
             Assert.True(dialog.DeclineButton.IsDefault, "the default is no");
             Assert.Equal("Anfrage", panel.ShareState.Text);

@@ -251,7 +251,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
             // H.264 when switched on and the decoder is there - fetched from Cisco's server the first time; tiles when that does not work.
             if (H264Codec.NeedsFetch)
             {
-                Ui.Post(() => ShowState("Verbinde …", "refresh", Tone.Accent, "Lade den H.264-Decoder …", "Beim ersten Mal lädt ThixDesk den Decoder (OpenH264) von Cisco. Das dauert einen Moment.", "refresh"));
+                Ui.Post(() => ShowState("Verbinde …", "refresh", Tone.Accent, "Lade den H.264-Decoder …", "Beim ersten Mal lädt die App den Decoder (OpenH264) von Cisco. Das dauert einen Moment.", "refresh"));
             }
 
             var decoder = await H264Codec.PrepareAsync(token);

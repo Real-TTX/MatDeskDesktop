@@ -328,7 +328,7 @@ jobs:
           if [ "$channel" = "release" ]; then prerelease=""; title="ThixDesk (Release-Kanal)"; else prerelease="--prerelease"; title="ThixDesk (Nightly-Kanal)"; fi
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$GITHUB_SHA" --title "$title" $prerelease \
-              --notes "Neuester Build des Kanals ${channel}. Windows: ThixDeskSetup.exe installiert oder aktualisiert ThixDesk. macOS: ThixDesk-macOS-arm64.dmg (Apple Silicon) bzw. -x64.dmg (Intel) öffnen und ThixDesk in „Programme“ ziehen. Installierte Versionen aktualisieren sich von hier aus selbst."
+              --notes "Neuester Build des Kanals ${channel}. Windows: ThixDeskSetup.exe installiert oder aktualisiert MatDesk. macOS: ThixDesk-macOS-arm64.dmg (Apple Silicon) bzw. -x64.dmg (Intel) öffnen und MatDesk in „Programme“ ziehen. Installierte Versionen aktualisieren sich von hier aus selbst."
           fi
           shopt -s nullglob
           gh release upload "$tag" artifacts/ThixDeskSetup.exe artifacts/ThixDesk-macOS-*.zip artifacts/ThixDesk-macOS-*.dmg --clobber
@@ -369,12 +369,12 @@ jobs:
           version="${{ needs.version.outputs.version }}"
           if ! gh release view quickdesk-latest >/dev/null 2>&1; then
             gh release create quickdesk-latest --target "$GITHUB_SHA" --prerelease --title "QuickDesk (latest)" \
-              --notes "QuickDesk ${version}: das Programm ohne Installation. Matgate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
+              --notes "QuickDesk ${version}: das Programm ohne Installation. MatGate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
           fi
           shopt -s nullglob
           gh release upload quickdesk-latest artifacts/QuickDesk.exe artifacts/QuickDesk-macOS-*.zip --clobber
           gh release upload quickdesk-latest artifacts/quickdesk.json --clobber
-          gh release edit quickdesk-latest --notes "QuickDesk ${version}: das Programm ohne Installation. Matgate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
+          gh release edit quickdesk-latest --notes "QuickDesk ${version}: das Programm ohne Installation. MatGate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
           echo "Published QuickDesk $version to quickdesk-latest"
 
       # The same files into the PUBLIC repository of Matgate, where Matgate looks by default (https://github.com/Real-TTX/Matgate/releases/download/quickdesk-latest/, like agent-latest):
@@ -394,7 +394,7 @@ jobs:
             exit 0
           fi
           version="${{ needs.version.outputs.version }}"
-          notes="QuickDesk ${version}: das Programm ohne Installation (ThixDesk, Schritt 6 des Plans). Matgate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
+          notes="QuickDesk ${version}: das Programm ohne Installation (ThixDesk, Schritt 6 des Plans). MatGate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
           if ! gh release view quickdesk-latest >/dev/null 2>&1; then
             gh release create quickdesk-latest --target main --prerelease --title "QuickDesk (latest)" --notes "$notes"
           fi

@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using ThixDesk.Core.Business;
+using ThixDesk.Core.Infrastructure;
 using ThixDesk.Core.Models;
 
 namespace ThixDesk.Sessions;
@@ -25,7 +26,7 @@ public static class SessionHub
     /// its windows: found, the viewer sits at that very PC (a self view).
     /// </summary>
     public static string MainTitle() =>
-        string.Join(" · ", new[] { "ThixDesk" }.Concat(Views.Where(view => !InWindows.ContainsKey(view)).Select(view => view.SelfMark)));
+        string.Join(" · ", new[] { AppInfo.DisplayName }.Concat(Views.Where(view => !InWindows.ContainsKey(view)).Select(view => view.SelfMark)));
 
     private static void Raise()
     {

@@ -64,7 +64,7 @@ public sealed partial class UiTests
             Assert.Contains("731 640 258", kasse);
             Assert.Contains("Windows", kasse);
             Assert.Contains("Support Büro", kasse);
-            Assert.Contains("Gerät (mit ThixDesk eingerichtet)", kasse);
+            Assert.Contains("Gerät (mit der App MatDesk eingerichtet)", kasse);
             Assert.Contains("online", kasse);
             Assert.Contains("Kasse 2 hakt manchmal", kasse);
             Assert.Contains("Standard: Steuern", kasse);

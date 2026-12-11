@@ -266,7 +266,7 @@ public sealed class MyComputersPanel : UserControl
             return;
         }
 
-        var lead = _serverProblems.Count > 0 ? "Nicht alle Server haben geantwortet – deren Computer zeigen den Stand, den ThixDesk kennt (online/offline unbekannt). " : "";
+        var lead = _serverProblems.Count > 0 ? "Nicht alle Server haben geantwortet – deren Computer zeigen den Stand, den diese App kennt (online/offline unbekannt). " : "";
         _problems.Show(lead + string.Join(" ", lines), InfoSeverity.Warning);
     }
 
@@ -375,7 +375,7 @@ public sealed class MyComputersPanel : UserControl
         var signedIn = settings.Servers.Any(server => server.IsSignedIn);
         _setUpServer.IsVisible = !anyServer && !AccessPolicy.AreServersDisabled;
         _hint.Text = !anyServer
-            ? "Noch kein Server eingerichtet – ThixDesk verbindet immer über einen Server (Matgate oder MatDesk)."
+            ? "Noch kein Server eingerichtet – diese App verbindet immer über einen Server (MatGate oder einen MatDesk-Server)."
             : shown > 0 ? ""
             : query.Length > 0 ? "Nichts gefunden."
             : !signedIn
@@ -543,7 +543,7 @@ public sealed class MyComputersPanel : UserControl
     private static string KindText(MyComputer computer) => computer.Source switch
     {
         ComputerSource.OwnDevice when computer.Origin == DeviceOrigins.QuickDesk => computer.Supporter is { Length: > 0 } who ? $"Gerät (von {who} über QuickDesk eingerichtet)" : "Gerät (über QuickDesk eingerichtet)",
-        ComputerSource.OwnDevice when computer.Origin == DeviceOrigins.ThixDesk => "Gerät (mit ThixDesk eingerichtet)",
+        ComputerSource.OwnDevice when computer.Origin == DeviceOrigins.ThixDesk => "Gerät (mit der App MatDesk eingerichtet)",
         ComputerSource.OwnDevice => "Gerät",
         ComputerSource.SharedDevice => "Gerät (über den Server erreichbar)",
         ComputerSource.QuickHost => "QuickDesk",

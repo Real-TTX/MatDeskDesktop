@@ -862,7 +862,7 @@ public static class ShareThisPc
         "quickdesk_off" => "Der Server erlaubt es nicht, dass sich ein PC selbst anmeldet (QuickDesk ist dort ausgeschaltet).",
         "invite_required" => "Der Server nimmt nur PCs mit einer Einladung an.",
         "invite_unknown" => "Die Einladung dieses PCs ist abgelaufen oder dem Server unbekannt.",
-        QuickErrors.BadPcKey => "Der Server hat den Schlüssel dieses PCs nicht angenommen; ThixDesk versucht es weiter.",
+        QuickErrors.BadPcKey => "Der Server hat den Schlüssel dieses PCs nicht angenommen; die App versucht es weiter.",
         _ => problem,
     };
 }

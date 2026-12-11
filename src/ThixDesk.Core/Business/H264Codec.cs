@@ -87,7 +87,7 @@ public static class H264Codec
         H264State.Off => "Aus – das Bild kommt als verlustfreie Kacheln.",
         H264State.NotFetched => "Der Decoder wird beim ersten Mal von Cisco geladen (etwa 0,5 MB).",
         H264State.Ready => $"Der Decoder von Cisco (OpenH264 {OpenH264Binary.Version}) ist geladen.",
-        _ => $"Der Decoder konnte nicht geladen werden ({_problem}) – das Bild kommt als Kacheln. ThixDesk versucht es später wieder.",
+        _ => $"Der Decoder konnte nicht geladen werden ({_problem}) – das Bild kommt als Kacheln. Die App versucht es später wieder.",
     };
 
     /// <summary>Whether <see cref="PrepareAsync"/> would have to fetch the decoder first (the session says so while it waits).</summary>

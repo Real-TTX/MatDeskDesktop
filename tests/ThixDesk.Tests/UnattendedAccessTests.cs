@@ -351,7 +351,7 @@ public sealed partial class UnattendedAccessTests
         var rig = await SetUpAsync(data, unattended: false);
 
         var old = await Assert.ThrowsAsync<BusinessException>(() => UnattendedAccess.EnableAsync(rig.Account.Id, null));
-        Assert.Contains("Matgate ab 0.70", old.Message, StringComparison.Ordinal);
+        Assert.Contains("MatGate ab 0.70", old.Message, StringComparison.Ordinal);
         Assert.False((await UnattendedAccess.ServerSupportsAsync(rig.Account.Id)).Supported);
 
         await DeskServers.SignOutAsync(rig.Account.Id);

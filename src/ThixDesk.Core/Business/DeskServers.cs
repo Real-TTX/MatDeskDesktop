@@ -341,18 +341,18 @@ public static class DeskServers
             using var response = await http.GetAsync(url + DeskApi.InfoPath, timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
-                return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (Matgate ab 0.66 oder MatDesk).");
+                return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (MatGate ab 0.66 oder MatDesk).");
             }
 
             var info = await response.Content.ReadFromJsonAsync<DeskInfo>(DeskApi.Json, timeout.Token);
             if (info is null || string.IsNullOrWhiteSpace(info.Kind))
             {
-                return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (Matgate ab 0.66 oder MatDesk).");
+                return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (MatGate ab 0.66 oder MatDesk).");
             }
 
             if (info.Api < DeskApi.Version)
             {
-                return new DeskServerCheck(null, $"Dieser Server spricht die Desk-API {info.Api}; ThixDesk braucht mindestens Version {DeskApi.Version}. Bitte den Server aktualisieren.");
+                return new DeskServerCheck(null, $"Dieser Server spricht die Desk-API {info.Api}; diese App braucht mindestens Version {DeskApi.Version}. Bitte den Server aktualisieren.");
             }
 
             return new DeskServerCheck(info, $"{DisplayKind(info.Kind)} {info.Version} ist erreichbar.");
@@ -360,7 +360,7 @@ public static class DeskServers
         catch (Exception exception) when (exception is System.Text.Json.JsonException or NotSupportedException)
         {
             // Something answers, but it is no desk server (a web page, say).
-            return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (Matgate ab 0.66 oder MatDesk).");
+            return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (MatGate ab 0.66 oder MatDesk).");
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
         {
@@ -372,7 +372,7 @@ public static class DeskServers
     /// <summary>"Matgate" or "MatDesk" for the kind a server reports.</summary>
     public static string DisplayKind(string kind) => kind switch
     {
-        DeskApi.KindMatgate => "Matgate",
+        DeskApi.KindMatgate => "MatGate",
         DeskApi.KindMatDesk => "MatDesk",
         _ => kind,
     };
@@ -437,7 +437,7 @@ public static class DeskServers
         IReadOnlyDictionary<string, string> answer;
         try
         {
-            answer = await callback.WaitAsync("ThixDesk", "Fertig – du kannst dieses Fenster schließen und zu ThixDesk zurückkehren.", waiting.Token);
+            answer = await callback.WaitAsync(AppInfo.DisplayName, "Fertig – du kannst dieses Fenster schließen und zur App MatDesk zurückkehren.", waiting.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -536,7 +536,7 @@ public static class DeskServers
     {
         if (IsUnattendedThrough(account.Id))
         {
-            throw new BusinessException($"Der unbeaufsichtigte Zugriff dieses PCs läuft über „{account.Name}“. Bitte ihn erst auf der Startseite ausschalten (dafür braucht ThixDesk die Anmeldung dort) und dann {what}.");
+            throw new BusinessException($"Der unbeaufsichtigte Zugriff dieses PCs läuft über „{account.Name}“. Bitte ihn erst auf der Startseite ausschalten (dafür braucht diese App die Anmeldung dort) und dann {what}.");
         }
     }
 

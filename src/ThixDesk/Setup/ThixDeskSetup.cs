@@ -82,14 +82,14 @@ internal static class ThixDeskSetup
             ],
             MatSetupMode.Update =>
             [
-                MatSetupStep.Welcome(string.Empty, Note("Ein laufendes ThixDesk wird beendet und danach wieder gestartet. Offene Sitzungen werden dabei getrennt; Einstellungen und Server bleiben erhalten.")),
+                MatSetupStep.Welcome(string.Empty, Note("Ein laufendes MatDesk wird beendet und danach wieder gestartet. Offene Sitzungen werden dabei getrennt; Einstellungen und Server bleiben erhalten.")),
             ],
             _ =>
             [
                 // SETUP-03: for the user, without administrator rights, and where to. The folder on a line of its own: wrapped
                 // inside a sentence the path breaks after "C:".
                 MatSetupStep.Welcome(
-                    "ThixDesk ist Fernwartung wie TeamViewer: einen anderen PC über seine ID und sein Kennwort sehen und steuern. Verbunden wird über deinen eigenen Server – Matgate oder MatDesk.",
+                    "MatDesk ist Fernwartung wie TeamViewer: einen anderen PC über seine ID und sein Kennwort sehen und steuern. Verbunden wird über deinen eigenen Server – MatGate oder einen MatDesk-Server.",
                     Note($"Wird für dein Benutzerkonto installiert – ohne Administratorrechte – nach\n{programFolder}")),
                 MatSetupStep.WithOptions(null, [.. Options()]),
             ],
@@ -97,9 +97,9 @@ internal static class ThixDeskSetup
 
         var finish = isUninstall
             ? MatSetupStep.Finish(UninstalledText(deleteData: false), offersStart: false)
-            : MatSetupStep.Finish($"ThixDesk {AppInfo.Version} ist installiert. Öffne es über das Startmenü oder das Symbol im Infobereich.");
+            : MatSetupStep.Finish($"{AppInfo.DisplayName} {AppInfo.Version} ist installiert. Öffne es über das Startmenü oder das Symbol im Infobereich.");
         var version = isUninstall ? installedVersion ?? AppInfo.Version : AppInfo.Version;
-        var window = new MatSetupWindow(new MatSetup(AppInfo.ProductName, version, AppInfo.Channel, mode, steps, work)
+        var window = new MatSetupWindow(new MatSetup(AppInfo.DisplayName, version, AppInfo.Channel, mode, steps, work)
         {
             Logo = Ui.Logo,
             WordMark = WordMark(),
@@ -130,7 +130,7 @@ internal static class ThixDeskSetup
 
         if (config.AutomaticUpdates is { } updates)
         {
-            yield return MatSetupOption.AutomaticUpdates("Neue Versionen ohne Rückfrage, ThixDesk startet danach neu") with { IsOn = updates.Default };
+            yield return MatSetupOption.AutomaticUpdates("Neue Versionen ohne Rückfrage, MatDesk startet danach neu") with { IsOn = updates.Default };
         }
 
         if (config.CliPath is { } cliPath && OperatingSystem.IsWindows())
@@ -152,13 +152,13 @@ internal static class ThixDeskSetup
     /// <summary>The key of the switch "thixdesk-cli on the PATH" in the Options step.</summary>
     internal const string CliOptionKey = "cli";
 
-    /// <summary>The word mark of the title bar ("Thix" and "Desk" in the accent text) for the header of the setup.</summary>
+    /// <summary>The word mark of the title bar ("Mat" and "Desk" in the accent text) for the header of the setup.</summary>
     private static TextBlock WordMark()
     {
         var mark = new TextBlock { FontSize = MatTokens.Type.Fs2xl, FontWeight = Avalonia.Media.FontWeight.SemiBold };
         var accent = new Run("Desk");
         accent.Bind(TextElement.ForegroundProperty, mark.GetResourceObservable("Mat.AccentText"));
-        mark.Inlines = [new Run("Thix"), accent];
+        mark.Inlines = [new Run("Mat"), accent];
         return mark;
     }
 

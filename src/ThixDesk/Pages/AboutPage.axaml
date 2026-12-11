@@ -7,16 +7,17 @@
   <Border Background="{DynamicResource Mat.Surface}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="36,28" MaxWidth="680" HorizontalAlignment="Left" Spacing="18">
-        <TextBlock Text="Über ThixDesk" Theme="{StaticResource MatText.PageTitle}" />
+        <TextBlock Text="Über MatDesk" Theme="{StaticResource MatText.PageTitle}" />
         <Border Theme="{StaticResource MatCard}" Padding="24">
           <StackPanel Spacing="18">
             <StackPanel Orientation="Horizontal" Spacing="18">
               <Image Source="/Assets/logo-256.png" Width="88" Height="88" RenderOptions.BitmapInterpolationMode="HighQuality" />
               <StackPanel VerticalAlignment="Center" Spacing="4">
                 <TextBlock FontSize="{DynamicResource Mat.FontSize2xl}" FontWeight="SemiBold">
-                  <Run Text="Thix" /><Run Text="Desk" Foreground="{DynamicResource Mat.AccentText}" />
+                  <Run Text="Mat" /><Run Text="Desk" Foreground="{DynamicResource Mat.AccentText}" />
                 </TextBlock>
-                <TextBlock Text="Fernwartung wie TeamViewer – für Windows und macOS" Theme="{StaticResource MatText.Muted}" />
+                <TextBlock Text="MatDesk Desktop – für Windows und macOS" FontWeight="SemiBold" />
+                <TextBlock Text="Fernwartung wie TeamViewer" Theme="{StaticResource MatText.Muted}" />
                 <SelectableTextBlock x:Name="VersionText" FontSize="{DynamicResource Mat.FontSizeSm}" />
               </StackPanel>
             </StackPanel>
@@ -34,7 +35,7 @@
               </Grid>
             </Border>
             <TextBlock TextWrapping="Wrap" LineHeight="21"
-                       Text="ThixDesk zeigt (nur ansehen) oder steuert einen anderen PC über seine Desk-ID und sein Kennwort – die Person dort muss jeden Zugriff erlauben und entscheidet, ob man nur zusehen oder auch steuern darf. Der eigene PC hat eine feste Desk-ID, die der Server vergibt. Verbunden wird immer über einen Server, der die Desk-API spricht: Matgate oder MatDesk; QuickDesk ist das Programm ohne Installation für den, den du unterstützt. Das Bild kommt als verlustfreie Kacheln, Maus und Tastatur gehen mit Scancodes zurück." />
+                       Text="MatDesk Desktop ist MatDesk für Windows und macOS: Es zeigt (nur ansehen) oder steuert einen anderen PC über seine Desk-ID und sein Kennwort – die Person dort muss jeden Zugriff erlauben und entscheidet, ob man nur zusehen oder auch steuern darf. Der eigene PC hat eine feste Desk-ID, die der Server vergibt. Verbunden wird immer über einen Server, der die Desk-API spricht: MatGate oder ein MatDesk-Server; QuickDesk ist das Programm ohne Installation für den, den du unterstützt. Das Bild kommt als verlustfreie Kacheln, Maus und Tastatur gehen mit Scancodes zurück." />
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
               <TextBlock Text="Kanal" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Column="1" x:Name="ChannelText" Margin="0,3" />
@@ -52,7 +53,7 @@
                 <SelectableTextBlock x:Name="CodecLicense" TextWrapping="Wrap" FontSize="11.5" />
               </Expander>
             </StackPanel>
-            <TextBlock Text="© Matthias Schmoldt. Gestaltung und Symbole: MatDesign (Symbole: Lucide, ISC-Lizenz). Desk-API und Bildformat aus Matgate (Mat.Remote). Avalonia und .NET (MIT)." TextWrapping="Wrap" Theme="{StaticResource MatText.Faint}" />
+            <TextBlock Text="© Matthias Schmoldt. Gestaltung und Symbole: MatDesign (Symbole: Lucide, ISC-Lizenz). Desk-API und Bildformat aus MatGate (Mat.Remote). Avalonia und .NET (MIT)." TextWrapping="Wrap" Theme="{StaticResource MatText.Faint}" />
           </StackPanel>
         </Border>
         <controls:ActionBar>

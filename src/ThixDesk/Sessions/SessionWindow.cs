@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using MatDesktop;
 using ThixDesk.Controls;
+using ThixDesk.Core.Infrastructure;
 using ThixDesk.Core.Models;
 
 namespace ThixDesk.Sessions;
@@ -36,7 +37,7 @@ public sealed class SessionWindow : Window
     private void Minimize(object? sender, EventArgs e) => WindowState = WindowState.Minimized;
 
     /// <summary>"Sie steuern MUELLER-PC – ThixDesk · td…": the direction and the mark of the view (<see cref="SessionView.SelfMark"/>).</summary>
-    internal static string TitleOf(SessionView view) => $"{view.DirectionText} – ThixDesk · {view.SelfMark}";
+    internal static string TitleOf(SessionView view) => $"{view.DirectionText} – {AppInfo.DisplayName} · {view.SelfMark}";
 
     /// <summary>The session in this window.</summary>
     public SessionView View { get; }

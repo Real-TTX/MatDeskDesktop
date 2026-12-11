@@ -4,6 +4,7 @@ using Avalonia.Threading;
 using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Desk;
 using ThixDesk.Core.Business;
+using ThixDesk.Core.Infrastructure;
 using ThixDesk.Share;
 
 namespace ThixDesk.Sharing;
@@ -26,7 +27,7 @@ internal static class ShareCoordinator
         CurrentScreens,
         () => _ = ShareThisPc.EndSessionAsync(),
         share => ShareThisPc.SetAllowed(share.Clipboard, share.Files, share.Audio),
-        "ThixDesk",
+        AppInfo.DisplayName,
         "Sitzung beenden",
         () => _ = ShareThisPc.RevokeControlAsync());
 
@@ -48,7 +49,7 @@ internal static class ShareCoordinator
 
     private static Task<bool> AskAsync(DeskRequest request) => Dispatcher.UIThread.InvokeAsync(async () =>
     {
-        var dialog = new AccessDialog(request, ShareThisPc.State.ServerAddress, "ThixDesk", "in der roten Leiste");
+        var dialog = new AccessDialog(request, ShareThisPc.State.ServerAddress, AppInfo.DisplayName, "in der roten Leiste");
         Dialog = dialog;
         dialog.Opened += (_, _) => _screens = [.. dialog.Screens.All];
         dialog.Show();

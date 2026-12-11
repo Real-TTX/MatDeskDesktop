@@ -607,8 +607,8 @@ public sealed class SharePanel : UserControl
                 _hint.Text = !allowed
                     ? "Ein Administrator hat das Freigeben dieses PCs ausgeschaltet."
                     : !any
-                        ? "ThixDesk braucht einen Server (Matgate oder MatDesk), über den es freigibt – trag ihn unter Einstellungen › Server ein."
-                        : "Solange der Schalter an ist und ThixDesk läuft, steht oben die ID dieses PCs mit einem Kennwort. Wer beides kennt, kann fragen – und bekommt erst nach deinem Ja etwas zu sehen.";
+                        ? "Diese App braucht einen Server (MatGate oder MatDesk), über den sie freigibt – trag ihn unter Einstellungen › Server ein."
+                        : "Solange der Schalter an ist und MatDesk läuft, steht oben die ID dieses PCs mit einem Kennwort. Wer beides kennt, kann fragen – und bekommt erst nach deinem Ja etwas zu sehen.";
                 (_shareProblemShort, _shareProblem) = !allowed ? ("Vom Administrator gesperrt", _hint.Text) : !any ? ("Erst einen Server einrichten (Einstellungen › Server)", _hint.Text) : ("", "");
                 break;
             case SharePhase.Connecting:
@@ -636,19 +636,19 @@ public sealed class SharePanel : UserControl
             case SharePhase.Agent:
                 _state.Show("Über den Agent erreichbar", "check", Tone.Success);
                 ToolTip.SetTip(_state, "Erreichbar über den unbeaufsichtigten Zugriff");
-                _hint.Text = $"Der Agent dieses PCs ist mit „{state.ServerName}“ verbunden und hält diese ID – ThixDesk meldet keinen zweiten Host mit derselben ID an. Wer zugreifen darf, steht beim unbeaufsichtigten Zugriff (dein Konto, die Gruppe). Ein Kennwort gibt es dafür nicht. Geht der Agent weg, übernimmt ThixDesk die ID.";
+                _hint.Text = $"Der Agent dieses PCs ist mit „{state.ServerName}“ verbunden und hält diese ID – diese App meldet keinen zweiten Host mit derselben ID an. Wer zugreifen darf, steht beim unbeaufsichtigten Zugriff (dein Konto, die Gruppe). Ein Kennwort gibt es dafür nicht. Geht der Agent weg, übernimmt die App die ID.";
                 break;
             case SharePhase.Reconnecting when state.DeskId is null:
                 // ThixDesk started with the switch on and the server was not there (yet): it keeps trying.
                 _state.Show("Wartet auf den Server", "refresh", Tone.Warning);
                 ToolTip.SetTip(_state, null);
-                _hint.Text = $"{state.Problem} ThixDesk versucht es weiter; der Schalter bleibt an.";
+                _hint.Text = $"{state.Problem} Die App versucht es weiter; der Schalter bleibt an.";
                 (_shareProblemShort, _shareProblem) = ("Server antwortet nicht – wird weiter versucht", _hint.Text);
                 break;
             case SharePhase.Reconnecting:
                 _state.Show("Verbindung unterbrochen", "refresh", Tone.Warning);
                 ToolTip.SetTip(_state, null);
-                _hint.Text = "ThixDesk verbindet sich wieder; die ID bleibt zwei Minuten deine.";
+                _hint.Text = "Die App verbindet sich wieder; die ID bleibt zwei Minuten deine.";
                 (_shareProblemShort, _shareProblem) = ("Verbindet sich wieder – die ID bleibt zwei Minuten", _hint.Text);
                 break;
             default:
@@ -781,7 +781,7 @@ public sealed class SharePanel : UserControl
 
         if (UnattendedAccess.HasUnknownAgent && !AccessPolicy.IsUnattendedDisabled)
         {
-            _problems.Children.Add(ProblemLine("Unbekannter Matgate-Agent auf diesem PC – „Optionen“", _orphan.Text ?? "", Tone.Warning));
+            _problems.Children.Add(ProblemLine("Unbekannter MatGate-Agent auf diesem PC – „Optionen“", _orphan.Text ?? "", Tone.Warning));
         }
 
         _problems.IsVisible = _problems.Children.Count > 0;
@@ -852,7 +852,7 @@ public sealed class SharePanel : UserControl
         if (state is { ServerRemovalPending: true })
         {
             ShowUnattendedState("Wird abgebaut", "refresh", Tone.Warning, "wird abgebaut");
-            _unattendedHint.Text = "Der Agent ist entfernt; der Server wurde nicht erreicht. ThixDesk versucht es beim nächsten Start noch einmal.";
+            _unattendedHint.Text = "Der Agent ist entfernt; der Server wurde nicht erreicht. Die App versucht es beim nächsten Start noch einmal.";
             return;
         }
 
@@ -869,7 +869,7 @@ public sealed class SharePanel : UserControl
             ? "Zuerst einen Server einrichten."
             : !account.IsSignedIn
                 ? $"Zuerst bei „{account.Name}“ anmelden: Der PC wird auf dem Server deinem Konto zugeordnet."
-                : "Dieser PC lässt sich dann von deinem Konto aus steuern, ohne dass jemand davor sitzt: auch bei gesperrtem Bildschirm und nach einem Neustart. Dazu richtet ThixDesk den Matgate-Agent als Dienst ein – das braucht Administratorrechte (Windows fragt, macOS fragt nach dem Kennwort).";
+                : "Dieser PC lässt sich dann von deinem Konto aus steuern, ohne dass jemand davor sitzt: auch bei gesperrtem Bildschirm und nach einem Neustart. Dazu richtet die App den MatGate-Agent als Dienst ein – das braucht Administratorrechte (Windows fragt, macOS fragt nach dem Kennwort).";
     }
 
     // The pill in the options and the short word in the tile ("Unbeaufsichtigt: an").
@@ -888,7 +888,7 @@ public sealed class SharePanel : UserControl
         _removeOrphan.IsVisible = unknown;
         if (unknown)
         {
-            _orphan.Show("Auf diesem PC läuft ein Matgate-Agent, von dem ThixDesk nichts mehr weiß (die Einstellungen sind verloren oder ein Einrichten wurde unterbrochen). Wurde er von ThixDesk eingerichtet, kann er so entfernt werden; ein von Hand installierter bleibt.", InfoSeverity.Warning);
+            _orphan.Show("Auf diesem PC läuft ein MatGate-Agent, von dem diese App nichts mehr weiß (die Einstellungen sind verloren oder ein Einrichten wurde unterbrochen). Wurde er von dieser App eingerichtet, kann er so entfernt werden; ein von Hand installierter bleibt.", InfoSeverity.Warning);
         }
         else if (_orphan.IsVisible && _orphan.Text?.StartsWith("Auf diesem PC läuft", StringComparison.Ordinal) == true)
         {
@@ -1041,7 +1041,7 @@ public sealed class SharePanel : UserControl
                 var group = ChosenGroup;
                 var who = group is null ? $"„{account.DisplayName.NullIfEmpty() ?? account.UserName.NullIfEmpty() ?? "dein Konto"}“" : $"die Mitglieder der Gruppe „{(_group.SelectedItem as GroupItem)?.GroupName}“";
                 var agreed = await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Unbeaufsichtigten Zugriff einrichten?",
-                    $"Dieser PC ist danach über „{account.Name}“ jederzeit erreichbar, auch ohne dass jemand davor sitzt – für {who} und für die Administratoren dieses Servers (sie dürfen dort jede Verbindung benutzen). ThixDesk richtet dafür den Matgate-Agent als Dienst ein und fragt dazu nach Administratorrechten. Der Agent zeigt nur den Bildschirm und nimmt keine Programme vom Server an. Mit dem Schalter lässt es sich wieder ausschalten.",
+                    $"Dieser PC ist danach über „{account.Name}“ jederzeit erreichbar, auch ohne dass jemand davor sitzt – für {who} und für die Administratoren dieses Servers (sie dürfen dort jede Verbindung benutzen). Diese App richtet dafür den MatGate-Agent als Dienst ein und fragt dazu nach Administratorrechten. Der Agent zeigt nur den Bildschirm und nimmt keine Programme vom Server an. Mit dem Schalter lässt es sich wieder ausschalten.",
                     "Einrichten");
                 if (!agreed)
                 {
@@ -1056,7 +1056,7 @@ public sealed class SharePanel : UserControl
                 {
                     // The agent on this PC is somebody else's (a supporter's permanent access, another server): it said so and changed nothing. Only the user's yes repeats the setup with --replace.
                     var replace = await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Bestehende Fernwartung ersetzen?",
-                        $"Auf diesem PC ist schon {needed.Existing ?? "eine andere Fernwartung"} eingerichtet (Matgate-Agent). Wenn Sie fortfahren, wird sie durch den unbeaufsichtigten Zugriff über „{account.Name}“ ersetzt. Die bisherige Person kann dann nicht mehr auf diesen PC zugreifen; ihr Eintrag bleibt auf deren Server stehen, sie kann ihn dort entfernen.",
+                        $"Auf diesem PC ist schon {needed.Existing ?? "eine andere Fernwartung"} eingerichtet (MatGate-Agent). Wenn Sie fortfahren, wird sie durch den unbeaufsichtigten Zugriff über „{account.Name}“ ersetzt. Die bisherige Person kann dann nicht mehr auf diesen PC zugreifen; ihr Eintrag bleibt auf deren Server stehen, sie kann ihn dort entfernen.",
                         "Ersetzen");
                     if (!replace)
                     {

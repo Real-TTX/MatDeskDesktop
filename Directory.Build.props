@@ -8,7 +8,7 @@
     <Deterministic>true</Deterministic>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <Company>Matthias Schmoldt</Company>
-    <Product>ThixDesk</Product>
+    <Product>MatDesk</Product>
     <Authors>Matthias Schmoldt</Authors>
     <Copyright>© Matthias Schmoldt</Copyright>
     <SatelliteResourceLanguages>de;en</SatelliteResourceLanguages>
@@ -66,7 +66,7 @@
   <ItemGroup>
     <AssemblyMetadata Include="ThixDeskChannel" Value="$(Channel)" />
     <AssemblyMetadata Include="ThixDeskBuildNumber" Value="$(BuildNumber)" />
-    <AssemblyMetadata Include="ThixDeskRepository" Value="Real-TTX/ThixDesk" />
+    <AssemblyMetadata Include="ThixDeskRepository" Value="Real-TTX/MatDeskDesktop" />
   </ItemGroup>
 
 </Project>

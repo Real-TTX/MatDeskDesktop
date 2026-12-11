@@ -113,7 +113,7 @@ public static class SampleData
                 }
 
                 var office = uri.Host == new Uri(OfficeUrl).Host;
-                return Task.FromResult(Json(new DeskInfo(1, office ? DeskApi.KindMatgate : DeskApi.KindMatDesk, office ? "Matgate Büro" : "MatDesk Labor", office ? "0.72.0" : "0.2.0", true, [.. DeskApi.Features, DeskApi.FeatureUnattended, DeskApi.FeatureQuickDeskUnattended])
+                return Task.FromResult(Json(new DeskInfo(1, office ? DeskApi.KindMatgate : DeskApi.KindMatDesk, office ? "MatGate Büro" : "MatDesk Labor", office ? "0.72.0" : "0.2.0", true, [.. DeskApi.Features, DeskApi.FeatureUnattended, DeskApi.FeatureQuickDeskUnattended])
                 {
                     QuickDeskMode = office ? DeskApi.QuickOn : DeskApi.QuickInvite,
                 }));

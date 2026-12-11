@@ -589,7 +589,7 @@ public sealed partial class UiTests
         // TRAY-01: name and version, the state, Open, ThixDesk's own items, Settings and the log folder, Quit last.
         Assert.Equal([MatTrayRole.Title, MatTrayRole.State, MatTrayRole.Separator, MatTrayRole.Open, MatTrayRole.Separator], roles.Take(5));
         Assert.Equal([MatTrayRole.Settings, MatTrayRole.LogFolder, MatTrayRole.Separator, MatTrayRole.Quit], roles.TakeLast(4));
-        Assert.Equal($"ThixDesk {AppInfo.Version}", entries[0].Text);
+        Assert.Equal($"MatDesk {AppInfo.Version}", entries[0].Text);
         Assert.Contains(entries, entry => entry.Role == MatTrayRole.Own && entry.Text == "Server: Support Büro (angemeldet)" && !entry.IsEnabled);
         Assert.Contains(entries, entry => entry.Role == MatTrayRole.Own && entry.Text == "Anderen PC fernsteuern …" && entry.IsEnabled);
         Assert.Contains(entries, entry => entry.Role == MatTrayRole.Own && entry.Text == "Freigabe: aus" && !entry.IsEnabled);

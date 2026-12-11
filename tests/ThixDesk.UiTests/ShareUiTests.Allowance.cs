@@ -126,7 +126,7 @@ public sealed partial class UiTests
         panel.OptionsOpen = true; // "Agent entfernen" is in the options of the left tile
 
         Assert.True(panel.RemoveAgentButton.IsVisible);
-        Assert.Contains("von dem ThixDesk nichts mehr weiß", panel.AgentMessage.Text, StringComparison.Ordinal);
+        Assert.Contains("von dem diese App nichts mehr weiß", panel.AgentMessage.Text, StringComparison.Ordinal);
         // a problem: the tile says it too, with the options closed
         Assert.Contains(panel.ProblemLines, line => line.Contains("nichts mehr weiß", StringComparison.Ordinal));
         Save(window, "unattended-unknown-agent");

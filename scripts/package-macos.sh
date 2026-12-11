@@ -66,9 +66,11 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key>
   <string>info.schmoldt.thixdesk</string>
   <key>CFBundleName</key>
-  <string>ThixDesk</string>
+  <string>MatDesk</string>
   <key>CFBundleDisplayName</key>
-  <string>ThixDesk</string>
+  <string>MatDesk</string>
+  <key>LSHasLocalizedDisplayName</key>
+  <true/>
   <key>CFBundleExecutable</key>
   <string>ThixDesk</string>
   <key>CFBundleIconFile</key>
@@ -80,7 +82,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key>
   <string>${build}</string>
   <key>CFBundleGetInfoString</key>
-  <string>ThixDesk ${version}</string>
+  <string>MatDesk Desktop ${version}</string>
   <key>NSHumanReadableCopyright</key>
   <string>© Matthias Schmoldt</string>
   <key>LSMinimumSystemVersion</key>
@@ -92,12 +94,19 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleDevelopmentRegion</key>
   <string>de</string>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>ThixDesk verbindet sich mit Rechnern in deinem lokalen Netzwerk (Remote Desktop, VNC, SSH).</string>
+  <string>MatDesk verbindet sich mit Rechnern in deinem lokalen Netzwerk (Remote Desktop, VNC, SSH).</string>
   <key>NSAppleEventsUsageDescription</key>
-  <string>ThixDesk öffnet SSH-Verbindungen im Terminal.</string>
+  <string>MatDesk öffnet SSH-Verbindungen im Terminal.</string>
 </dict>
 </plist>
 PLIST
+
+# The bundle stays ThixDesk.app (updates and the launcher find it there, Matthix.Apps docs/NAMING.md §5); Finder, Dock and Launchpad show
+# the name of the product through the localized display name.
+for lang in de en Base; do
+  mkdir -p "$app/Contents/Resources/$lang.lproj"
+  printf '"CFBundleDisplayName" = "MatDesk";\n"CFBundleName" = "MatDesk";\n' > "$app/Contents/Resources/$lang.lproj/InfoPlist.strings"
+done
 
 # Ad-hoc signature: Apple Silicon runs only signed code. A Developer ID signature + notarization can replace it later.
 codesign --force --deep --sign - "$app"
@@ -116,7 +125,7 @@ dmg_root="$work/dmg"
 mkdir -p "$dmg_root"
 cp -R "$app" "$dmg_root/"
 ln -s /Applications "$dmg_root/Programme"
-hdiutil create -volname "ThixDesk" -srcfolder "$dmg_root" -ov -format UDZO "$out/ThixDesk-macOS-${arch}.dmg" >/dev/null
+hdiutil create -volname "MatDesk" -srcfolder "$dmg_root" -ov -format UDZO "$out/ThixDesk-macOS-${arch}.dmg" >/dev/null
 
 # The command line alone (servers, scripts): a folder thixdesk-cli/ with the program and its runtime.
 if [ -n "$cli" ]; then
