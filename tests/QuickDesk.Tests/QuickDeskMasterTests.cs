@@ -3,7 +3,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using QuickDesk.Business;
 using QuickDesk.Windows;
-using ThixDesk.Core.Business;
+using MatDesk.Core.Business;
 
 namespace QuickDesk.Tests;
 

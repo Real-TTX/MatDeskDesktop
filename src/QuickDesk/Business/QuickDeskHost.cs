@@ -1,7 +1,7 @@
 using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Desk;
 using Matgate.Agent.Install;
-using ThixDesk.Core.Business;
+using MatDesk.Core.Business;
 
 namespace QuickDesk.Business;
 

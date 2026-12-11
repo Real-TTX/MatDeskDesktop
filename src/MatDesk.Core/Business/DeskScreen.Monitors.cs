@@ -1,0 +1,474 @@
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using Mat.Remote.Contracts.Desk;
+
+namespace MatDesk.Core.Business;
+
+/// <summary>
+/// What a session knows before it opens (docs/matdesk-plan.md, Desk-API "Bildschirm: Selbstansicht, Auflösung, Monitore", step 12): <see cref="SelfMark"/> = the random mark this session's window
+/// carries in its title (the other computer looks for it among its windows - found, the viewer sits at that very PC); <see cref="ChosenMonitor"/> = the monitor the person chose for this
+/// computer (remembered per computer, <see cref="DeskMonitorChoices"/>); <see cref="SelfSeen"/>/<see cref="SelfOverride"/>/<see cref="SelfAwayMonitor"/> = what the session before on this view
+/// learnt about a self view (it stays so for the view: a new socket asks for the other monitor at once and keeps the lock or the "Trotzdem steuern").
+/// </summary>
+public sealed record DeskScreenOptions(string? SelfMark = null, int? ChosenMonitor = null, bool SelfSeen = false, bool SelfOverride = false, int? SelfAwayMonitor = null)
+{
+    public static readonly DeskScreenOptions None = new();
+}
+
+/// <summary>A monitor of the other computer: <see cref="Index"/> 0 is its primary one; <see cref="Left"/>/<see cref="Top"/> place it on its desktop (negative: left of or above the primary).</summary>
+public sealed record DeskMonitor(int Index, string Name, int Width, int Height, bool Primary, int Left, int Top)
+{
+    /// <summary>What the picker shows: "1: 1920×1080 · Hauptbildschirm".</summary>
+    public string Label => $"{Index + 1}: {Width}×{Height}" + (Primary ? $" · {DeskScreenWords.Primary}" : "");
+}
+
+/// <summary>The monitors of the other computer (by index, the primary first) and the one the picture shows (-1 while it is not known).</summary>
+public sealed record DeskMonitorState(IReadOnlyList<DeskMonitor> Monitors, int Shown)
+{
+    public static readonly DeskMonitorState None = new([], -1);
+
+    /// <summary>There is something to choose: two monitors or more.</summary>
+    public bool Several => Monitors.Count > 1;
+}
+
+/// <summary>
+/// The viewer sits at the PC it shows (<c>screen.self</c>): <see cref="Seen"/> = it was found once in this view (it stays so), <see cref="Now"/> = it is found right now, <see cref="ViewerMonitor"/> =
+/// the monitor this session's window is on (-1: not known), <see cref="Locked"/> = nothing of mouse and keys goes out (until "Trotzdem steuern": <see cref="Overridden"/>).
+/// </summary>
+public sealed record DeskSelfView(bool Seen, bool Now, int ViewerMonitor, bool Overridden)
+{
+    public static readonly DeskSelfView None = new(false, false, -1, false);
+
+    public bool Locked => Seen && !Overridden;
+}
+
+/// <summary>The other computer's pointer: its hotspot in the picture's pixels, and whether it shows.</summary>
+public readonly record struct DeskPointer(int X, int Y, bool Visible);
+
+/// <summary>The German words of step 12 (those of Matgate's browser viewer, which MatDesk shows as it is).</summary>
+public static class DeskScreenWords
+{
+    public const string SelfView = "Sie sehen gerade den PC, an dem Sie sitzen – das Bild zeigt sich selbst. Auflösung und Steuerung sind deshalb aus.";
+    public const string SelfControl = "Trotzdem steuern";
+    public const string SelfControlTip = "Maus und Tastatur gehen wieder an diesen PC – also an den, an dem Sie sitzen.";
+    public const string SelfControlled = "Sie steuern den PC, an dem Sie sitzen.";
+    public const string Primary = "Hauptbildschirm";
+    public const string Monitor = "Bildschirm";
+    public const string MonitorTip = "Welcher Bildschirm des anderen PCs gezeigt wird";
+    public const string NextMonitor = "Nächster Bildschirm";
+    public const string NextMonitorTip = "Nächster Bildschirm (Strg+Alt+Umschalt+→, zurück mit ←)";
+    public const string SessionRdp = "Remotedesktop-Sitzung";
+}
+
+public sealed partial class DeskScreen
+{
+    /// <summary>The resolution MatDesk asks for: always the other computer's own ("native"); the picture is scaled in the window. "auto" (the PC follows the window) is never asked for.</summary>
+    public const string Resolution = "native";
+
+    /// <summary>How long moves wait after this session asked for another monitor, at most (the host drops them meanwhile too, until its <c>screen.monitor</c>).</summary>
+    internal static TimeSpan MonitorSwitchHold { get; set; } = TimeSpan.FromSeconds(3);
+
+    private readonly object _monitorGate = new();
+    private readonly string? _selfMark;
+    private readonly int? _openMonitor;
+    private int? _chosenMonitor;
+    private int? _selfTarget;
+    private bool _selfSeen;
+    private bool _selfOverride;
+    private bool _selfNow;
+    private int _viewerMonitor = -1;
+    private IReadOnlyList<DeskMonitor> _monitors = [];
+    private int _shownMonitor = -1;
+    private long _moveHoldUntil;
+    private string _sessionKind = "";
+
+    /// <summary>A new random mark for a session's window title (<see cref="ScreenFrames.IsMark"/>: 6 to 40 letters, digits or "-").</summary>
+    public static string NewSelfMark()
+    {
+        const string letters = "abcdefghijklmnopqrstuvwxyz0123456789";
+        return "td" + new string(RandomNumberGenerator.GetItems<char>(letters, 12));
+    }
+
+    /// <summary>The mark this session's window carries in its title (null: none).</summary>
+    public string? SelfMark => _selfMark;
+
+    /// <summary>The other computer's monitors and the one shown.</summary>
+    public DeskMonitorState Monitors
+    {
+        get
+        {
+            lock (_monitorGate)
+            {
+                return new DeskMonitorState(_monitors, _shownMonitor);
+            }
+        }
+    }
+
+    /// <summary>What is known about the viewer sitting at the PC it shows.</summary>
+    public DeskSelfView SelfView
+    {
+        get
+        {
+            lock (_monitorGate)
+            {
+                return new DeskSelfView(_selfSeen, _selfNow, _viewerMonitor, _selfOverride);
+            }
+        }
+    }
+
+    /// <summary>The monitor shown instead of the viewer's own, not chosen by the person (asked for again with the next socket of the view, not remembered).</summary>
+    public int? SelfAwayMonitor
+    {
+        get
+        {
+            lock (_monitorGate)
+            {
+                return _selfTarget;
+            }
+        }
+    }
+
+    /// <summary>The monitor the person chose for this computer (null: none - the primary, or another one than the viewer's own in a self view).</summary>
+    public int? ChosenMonitor
+    {
+        get
+        {
+            lock (_monitorGate)
+            {
+                return _chosenMonitor;
+            }
+        }
+    }
+
+    /// <summary>The Windows session the picture is of, when the host says: "console" or "rdp" (<see cref="ScreenFrames.SessionKind"/>); "" otherwise.</summary>
+    public string SessionKind
+    {
+        get
+        {
+            lock (_monitorGate)
+            {
+                return _sessionKind;
+            }
+        }
+    }
+
+    /// <summary>The viewer sits at this very PC and the person has not said "Trotzdem steuern": mouse, keys and Strg+Alt+Entf stay here (the picture would steer itself).</summary>
+    public bool IsSelfLocked
+    {
+        get
+        {
+            lock (_monitorGate)
+            {
+                return _selfSeen && !_selfOverride;
+            }
+        }
+    }
+
+    /// <summary>"Trotzdem steuern": the person wants to steer the PC they sit at all the same.</summary>
+    public void ControlAnyway()
+    {
+        lock (_monitorGate)
+        {
+            if (_selfOverride)
+            {
+                return;
+            }
+
+            _selfOverride = true;
+        }
+
+        RaiseSelf();
+    }
+
+    /// <summary>
+    /// The person chose a monitor (the picker, "Nächster Bildschirm"): the other computer shows it (<c>screen.config { monitor }</c>), and it counts as their choice from now on. False: the picture does
+    /// not run or there is no such monitor.
+    /// </summary>
+    public bool ChooseMonitor(int index)
+    {
+        bool request;
+        lock (_monitorGate)
+        {
+            if (Phase != DeskPhase.Open || _monitors.All(monitor => monitor.Index != index))
+            {
+                return false;
+            }
+
+            _chosenMonitor = index;
+            _selfTarget = null;
+            request = index != _shownMonitor;
+        }
+
+        if (request)
+        {
+            RequestMonitor(index);
+        }
+
+        return true;
+    }
+
+    /// <summary>"Nächster Bildschirm" (<paramref name="step"/> 1) or the one before (-1), round the list; returns the monitor chosen, null when there is nothing to choose.</summary>
+    public int? NextMonitor(int step = 1)
+    {
+        int next;
+        lock (_monitorGate)
+        {
+            if (_monitors.Count < 2)
+            {
+                return null;
+            }
+
+            var at = Math.Max(0, _monitors.ToList().FindIndex(monitor => monitor.Index == _shownMonitor));
+            next = _monitors[(((at + step) % _monitors.Count) + _monitors.Count) % _monitors.Count].Index;
+        }
+
+        return ChooseMonitor(next) ? next : null;
+    }
+
+    // screen.ready: the monitors and the one shown. The mark goes once more (not every server passes it on in the open), and the monitor wanted is asked for where the open did not get it.
+    private void Ready(JsonObject data)
+    {
+        int shown;
+        int? wanted;
+        lock (_monitorGate)
+        {
+            if (ParseMonitors(data["monitors"]) is { } monitors)
+            {
+                _monitors = monitors;
+            }
+
+            shown = _shownMonitor = data["monitor"] is JsonValue ? Number(data, "monitor") : -1;
+            wanted = null;
+            if (_chosenMonitor is { } chosen && _monitors.Any(monitor => monitor.Index == chosen))
+            {
+                wanted = chosen;
+            }
+            else if (_chosenMonitor is null && _selfTarget is { } away && _monitors.Any(monitor => monitor.Index == away))
+            {
+                wanted = away;
+            }
+            else if (_chosenMonitor is null)
+            {
+                // An older host or server may have opened the first monitor a graphics card lists, not the primary one.
+                wanted = _monitors.FirstOrDefault(monitor => monitor.Primary)?.Index;
+            }
+        }
+
+        if (_selfMark is not null)
+        {
+            Post("screen.config", new JsonObject { [ScreenFrames.SelfMark] = _selfMark });
+        }
+
+        if (!SelfAway(shown) && wanted is { } index && shown >= 0 && index != shown)
+        {
+            RequestMonitor(index);
+        }
+
+        RaiseMonitors();
+    }
+
+    // screen.monitor: the monitor shown now (another one, another size, the whole list where the host sends it); moves count again.
+    private void MonitorShown(JsonObject data)
+    {
+        var shown = data["monitor"] is JsonValue ? Number(data, "monitor") : -1;
+        lock (_monitorGate)
+        {
+            if (ParseMonitors(data["monitors"]) is { } monitors)
+            {
+                _monitors = monitors;
+            }
+            else if (shown >= 0)
+            {
+                var width = Number(data, "monitorWidth") is > 0 and var w ? w : Number(data, "width");
+                var height = Number(data, "monitorHeight") is > 0 and var h ? h : Number(data, "height");
+                _monitors = [.. _monitors.Select(monitor => monitor.Index == shown ? monitor with { Width = width, Height = height } : monitor)];
+            }
+
+            if (shown >= 0)
+            {
+                _shownMonitor = shown;
+            }
+
+            _moveHoldUntil = 0;
+            if (Text(data, ScreenFrames.SessionKind) is { } kind)
+            {
+                _sessionKind = kind;
+            }
+        }
+
+        if (data[ScreenFrames.SelfView] is JsonValue self && self.TryGetValue<bool>(out var seen) && seen)
+        {
+            Self(true, null, shown >= 0 ? shown : null);
+        }
+        else
+        {
+            SelfAway(shown);
+        }
+
+        RaiseMonitors();
+    }
+
+    // screen.monitors: a monitor came, went or changed its size or place.
+    private void MonitorsListed(JsonObject data)
+    {
+        int shown;
+        lock (_monitorGate)
+        {
+            if (ParseMonitors(data["monitors"]) is { } monitors)
+            {
+                _monitors = monitors;
+            }
+
+            if (data["monitor"] is JsonValue)
+            {
+                _shownMonitor = Number(data, "monitor");
+            }
+
+            shown = _shownMonitor;
+        }
+
+        SelfAway(shown);
+        RaiseMonitors();
+    }
+
+    // screen.self: this session's window is (or is no longer) on the desktop the picture shows. Once seen it stays so for the session: no input until "Trotzdem steuern", and -
+    // when the person chose no monitor - another monitor than the one with the window.
+    private void Self(bool selfView, int? viewerMonitor, int? monitor)
+    {
+        var release = false;
+        lock (_monitorGate)
+        {
+            if (viewerMonitor is { } where)
+            {
+                _viewerMonitor = where;
+            }
+
+            if (selfView)
+            {
+                release = !_selfSeen && !_selfOverride;
+                _selfSeen = true;
+            }
+
+            _selfNow = selfView;
+        }
+
+        if (release && !IsViewOnly)
+        {
+            // What this side holds down is let go while it still can be said; then nothing more goes out.
+            Post("screen.input", new JsonObject { ["t"] = "r" });
+        }
+
+        if (selfView && monitor is { } current)
+        {
+            SelfAway(current);
+        }
+
+        RaiseSelf();
+    }
+
+    // Not chosen by the person: another monitor than the one this session's window is on, where there is one. True when another one was asked for.
+    private bool SelfAway(int current)
+    {
+        int target;
+        lock (_monitorGate)
+        {
+            if (!_selfSeen || _chosenMonitor is not null || _viewerMonitor < 0 || _viewerMonitor != current || _monitors.Count < 2)
+            {
+                return false;
+            }
+
+            var others = _monitors.Where(monitor => monitor.Index != _viewerMonitor).ToList();
+            if (others.Count == 0)
+            {
+                return false;
+            }
+
+            target = (others.FirstOrDefault(monitor => monitor.Primary) ?? others[0]).Index;
+            _selfTarget = target;
+        }
+
+        RequestMonitor(target);
+        return true;
+    }
+
+    private void RequestMonitor(int index)
+    {
+        lock (_monitorGate)
+        {
+            _moveHoldUntil = Environment.TickCount64 + (long)MonitorSwitchHold.TotalMilliseconds;
+        }
+
+        Post("screen.config", new JsonObject { ["monitor"] = index });
+    }
+
+    // A move says for which picture size it was computed (w/h; the view puts the size of the picture it showed): the other computer scales it to its monitor as it is when the move arrives. Between asking
+    // for another monitor and the host's screen.monitor the move would land on the wrong one: it is dropped (as the host drops it).
+    private bool MoveMayGo(JsonObject data)
+    {
+        if (Text(data, "t") != "m")
+        {
+            return true;
+        }
+
+        lock (_monitorGate)
+        {
+            if (_moveHoldUntil != 0 && Environment.TickCount64 < _moveHoldUntil)
+            {
+                return false;
+            }
+        }
+
+        if (data[ScreenFrames.MoveWidth] is null || data[ScreenFrames.MoveHeight] is null)
+        {
+            int width;
+            int height;
+            lock (_frameGate)
+            {
+                (width, height) = (_width, _height);
+            }
+
+            if (width > 0 && height > 0)
+            {
+                data[ScreenFrames.MoveWidth] = (double)width;
+                data[ScreenFrames.MoveHeight] = (double)height;
+            }
+        }
+
+        return true;
+    }
+
+    private void Pointer(JsonObject data)
+    {
+        if (data["x"] is JsonValue && data["y"] is JsonValue)
+        {
+            _callbacks.PointerMoved?.Invoke(new DeskPointer(Number(data, "x"), Number(data, "y"), data["visible"] is not JsonValue visible || !visible.TryGetValue<bool>(out var shows) || shows));
+        }
+    }
+
+    private void RaiseMonitors() => _callbacks.MonitorsChanged?.Invoke(Monitors);
+
+    private void RaiseSelf() => _callbacks.SelfViewChanged?.Invoke(SelfView);
+
+    // The list as the host sends it (index, name, width, height, primary, left, top), by index - the primary first; null when the message has none.
+    private static List<DeskMonitor>? ParseMonitors(JsonNode? node)
+    {
+        if (node is not JsonArray list)
+        {
+            return null;
+        }
+
+        var monitors = new List<DeskMonitor>();
+        foreach (var item in list.OfType<JsonObject>())
+        {
+            if (item["index"] is not JsonValue)
+            {
+                continue;
+            }
+
+            var primary = item["primary"] is JsonValue flag && flag.TryGetValue<bool>(out var isPrimary) && isPrimary;
+            monitors.Add(new DeskMonitor(Number(item, "index"), Text(item, "name") ?? "", Number(item, "width"), Number(item, "height"), primary, Number(item, "left"), Number(item, "top")));
+        }
+
+        return [.. monitors.GroupBy(monitor => monitor.Index).Select(group => group.First()).OrderBy(monitor => monitor.Index)];
+    }
+}

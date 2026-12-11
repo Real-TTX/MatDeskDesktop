@@ -4,13 +4,13 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using MatDesktop;
 using Matgate.Agent.Desk;
-using ThixDesk.Core.Business;
-using ThixDesk.Share;
+using MatDesk.Core.Business;
+using MatDesk.Share;
 
 namespace QuickDesk.Windows;
 
 /// <summary>
-/// The question "Dauerhaften Zugriff erlauben?" (docs/thixdesk-plan.md, step 11 B.2): a supporter, in a running session, offers that this PC can be reached without asking from now on - also when QuickDesk is not running. A window of its
+/// The question "Dauerhaften Zugriff erlauben?" (docs/matdesk-plan.md, step 11 B.2): a supporter, in a running session, offers that this PC can be reached without asking from now on - also when QuickDesk is not running. A window of its
 /// own, always on top, the default (Enter, Esc) is "Ablehnen"; nothing happens without a click on "Erlauben", and QuickDesk never offers this by itself. It says WHO asks (the name and the server come from the server - the supporter
 /// cannot make them up), WHAT it means (a program, the Matgate agent, is installed as a service; this PC is reachable without a question; the red frame shows when somebody looks) and HOW to remove it (Windows: the entry in
 /// the list of apps; macOS: the file in the Programs folder). It closes by itself - as "no" - when the question has become pointless (the supporter left, the time is up).

@@ -2,8 +2,8 @@
 
   <!--
     Tests of QuickDesk (plan, step 6): the address that is typed, the host against a fake server with the handshake of the Desk-API (the question to the person,
-    the states it goes through), and the windows headless (the question, the red frame and the bar, light and dark; THIXDESK_SCREENSHOTS=<folder> keeps screenshots).
-    Their own project: QuickDesk carries its own copy of MatDesktop's types, which must not meet ThixDesk's in one assembly.
+    the states it goes through), and the windows headless (the question, the red frame and the bar, light and dark; MATDESK_SCREENSHOTS=<folder> keeps screenshots).
+    Their own project: QuickDesk carries its own copy of MatDesktop's types, which must not meet MatDesk's in one assembly.
   -->
   <PropertyGroup>
     <TargetFramework>$(DesktopTargetFramework)</TargetFramework>

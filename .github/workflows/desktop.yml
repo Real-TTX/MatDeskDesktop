@@ -1,7 +1,7 @@
 name: desktop
 
-# Builds, tests and packages the ThixDesk desktop app for Windows and macOS - started by hand (Actions > desktop > Run workflow, on the
-# branch to build) or by a tag (v*), never by a push to a branch (the repository is private and the runners cost: ThixDesk is built on demand).
+# Builds, tests and packages the MatDesk desktop app for Windows and macOS - started by hand (Actions > desktop > Run workflow, on the
+# branch to build) or by a tag (v*), never by a push to a branch (the repository is private and the runners cost: MatDesk is built on demand).
 # Versioned by branch:
 #   main or a tag v* -> release : <major>.<minor>.<run number>-<date>   e.g. 0.1.42-20261126
 #   dev              -> nightly : nightly-<run number>-<date>          e.g. nightly-43-20261126
@@ -12,17 +12,17 @@ name: desktop
 # with the code.
 #
 # Packages:
-#   Windows : ThixDeskSetup.exe (the program is its own setup: install, update, uninstall)
-#   macOS   : ThixDesk-macOS-<arm64|x64>.dmg (first installation) and .zip (update of installed versions)
+#   Windows : MatDeskSetup.exe (the program is its own setup: install, update, uninstall)
+#   macOS   : MatDesk-macOS-<arm64|x64>.dmg (first installation) and .zip (update of installed versions)
 #   QuickDesk (src/QuickDesk, the program without installation): QuickDesk.exe (Windows, as it is - the server hands it out renamed) and
 #                      QuickDesk-macOS-<arm64|x64>.zip (QuickDesk.app, checked renamed: codesign, spctl, start), with quickdesk.json (version, sha256, size)
-#   every build      : workflow artifact "ThixDesk-<version>" (all packages + update manifests)
+#   every build      : workflow artifact "MatDesk-<version>" (all packages + update manifests)
 #   main (push or manual run) : rolling release "release-channel" (OTA feed of release builds) + versioned release "v<version>"
 #   dev  (push or manual run) : rolling pre-release "nightly-channel" (OTA feed of nightly builds)
 #   main (push or manual run) : also the rolling pre-release "quickdesk-latest" (QuickDesk + quickdesk.json: what Matgate and MatDesk hand out) - here, and with the secret
 #                      MATGATE_RELEASES_TOKEN also in the public Real-TTX/Matgate (where the servers load it from; this repository is private)
-# The update manifest thixdesk-update.json (UpdateService, ThixLauncher: catalog entry "thixdesk") names ThixDeskSetup.exe for
-# win-x64 and ThixDesk-macOS-<arch>.zip for osx-<arch>, plus the install options ("installer", src/ThixDesk.Core/installer.json).
+# The update manifest matdesk-update.json (UpdateService, ThixLauncher: catalog entry "matdesk") names MatDeskSetup.exe for
+# win-x64 and MatDesk-macOS-<arch>.zip for osx-<arch>, plus the install options ("installer", src/MatDesk.Core/installer.json).
 # "publish" needs a green Windows job; when GitHub has no macOS runner the release goes out for Windows and the manifest names only
 # the macOS packages that were built.
 
@@ -69,8 +69,8 @@ jobs:
           esac
           date=$(date -u +%Y%m%d)
           build=${GITHUB_RUN_NUMBER}
-          major=$(sed -n 's:.*<ThixDeskMajor>\(.*\)</ThixDeskMajor>.*:\1:p' Directory.Build.props)
-          minor=$(sed -n 's:.*<ThixDeskMinor>\(.*\)</ThixDeskMinor>.*:\1:p' Directory.Build.props)
+          major=$(sed -n 's:.*<MatDeskMajor>\(.*\)</MatDeskMajor>.*:\1:p' Directory.Build.props)
+          minor=$(sed -n 's:.*<MatDeskMinor>\(.*\)</MatDeskMinor>.*:\1:p' Directory.Build.props)
           case "$channel" in
             release) version="${major}.${minor}.${build}-${date}" ;;
             nightly) version="nightly-${build}-${date}" ;;
@@ -83,7 +83,7 @@ jobs:
             echo "version=$version"
             echo "props=-p:Channel=$channel -p:BuildNumber=$build -p:BuildDate=$date"
           } >> "$GITHUB_OUTPUT"
-          printf '### ThixDesk (Desktop)\n\n- version: `%s`\n- channel: `%s`\n' "$version" "$channel" >> "$GITHUB_STEP_SUMMARY"
+          printf '### MatDesk (Desktop)\n\n- version: `%s`\n- channel: `%s`\n' "$version" "$channel" >> "$GITHUB_STEP_SUMMARY"
 
   windows:
     needs: version
@@ -98,21 +98,21 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Restore
-        run: dotnet restore ThixDesk.slnx
+        run: dotnet restore MatDesk.slnx
 
       - name: Build
-        run: dotnet build ThixDesk.slnx -c Release --no-restore ${{ needs.version.outputs.props }}
+        run: dotnet build MatDesk.slnx -c Release --no-restore ${{ needs.version.outputs.props }}
 
-      # ThixDesk.Tests: the desk servers against a fake (Desk-API v1), setup; ThixDesk.UiTests: the UI rendered headless, a session through
-      # the handshake against a fake server. The end-to-end test against a real Matgate and agent (DeskEndToEndTests) needs THIXDESK_E2E_DESK
+      # MatDesk.Tests: the desk servers against a fake (Desk-API v1), setup; MatDesk.UiTests: the UI rendered headless, a session through
+      # the handshake against a fake server. The end-to-end test against a real Matgate and agent (DeskEndToEndTests) needs MATDESK_E2E_DESK
       # and is skipped here.
       - name: Test
-        run: dotnet test ThixDesk.slnx -c Release --no-build --logger GitHubActions
+        run: dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions
         env:
-          THIXDESK_SCREENSHOTS: ${{ github.workspace }}/screenshots
+          MATDESK_SCREENSHOTS: ${{ github.workspace }}/screenshots
 
       - name: Publish (win-x64, self-contained single file)
-        run: dotnet publish src/ThixDesk/ThixDesk.csproj -c Release -r win-x64 -o publish ${{ needs.version.outputs.props }}
+        run: dotnet publish src/MatDesk/MatDesk.csproj -c Release -r win-x64 -o publish ${{ needs.version.outputs.props }}
 
       # The published program is trimmed: it checks itself (SelfTest.cs) – JSON, the servers and the Desk-API types, the picture format, the
       # token store, shortcuts (COM) and every window – before anybody downloads it.
@@ -120,7 +120,7 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: |
-          $process = Start-Process -FilePath publish\ThixDesk.exe -ArgumentList '--self-test', "$PWD\self-test.txt" -Wait -PassThru
+          $process = Start-Process -FilePath publish\MatDesk.exe -ArgumentList '--self-test', "$PWD\self-test.txt" -Wait -PassThru
           if (Test-Path self-test.txt) { Get-Content self-test.txt } else { Write-Host 'no report written' }
           if ($process.ExitCode -ne 0) { throw "self test failed (exit code $($process.ExitCode))" }
 
@@ -146,13 +146,13 @@ jobs:
           }
           Remove-Item "publish-quickdesk\QuickDesk_$code (1).exe"
 
-      # ThixDesk.exe is its own setup (InstallService): started from the download it installs itself per user, "--update" is the
+      # MatDesk.exe is its own setup (InstallService): started from the download it installs itself per user, "--update" is the
       # silent update, "--uninstall" the uninstaller. No installer tool needed.
       - name: Package setup
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force artifacts | Out-Null
-          Copy-Item publish\ThixDesk.exe artifacts\ThixDeskSetup.exe
+          Copy-Item publish\MatDesk.exe artifacts\MatDeskSetup.exe
           Copy-Item publish-quickdesk\QuickDesk.exe artifacts\QuickDesk.exe
           Get-ChildItem artifacts | Select-Object Name, Length
 
@@ -182,16 +182,16 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Restore
-        run: dotnet restore ThixDesk.slnx
+        run: dotnet restore MatDesk.slnx
 
       - name: Build
-        run: dotnet build ThixDesk.slnx -c Release --no-restore ${{ needs.version.outputs.props }}
+        run: dotnet build MatDesk.slnx -c Release --no-restore ${{ needs.version.outputs.props }}
 
       # The same tests as on Windows, here with the macOS defaults (Keychain, LaunchAgent).
       - name: Test
-        run: dotnet test ThixDesk.slnx -c Release --no-build --logger GitHubActions
+        run: dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions
         env:
-          THIXDESK_SCREENSHOTS: ${{ github.workspace }}/screenshots
+          MATDESK_SCREENSHOTS: ${{ github.workspace }}/screenshots
 
       - name: Publish and package (arm64 and x64)
         shell: bash
@@ -199,7 +199,7 @@ jobs:
           set -euo pipefail
           chmod +x scripts/package-macos.sh
           for rid in osx-arm64 osx-x64; do
-            dotnet publish src/ThixDesk/ThixDesk.csproj -c Release -r "$rid" -o "publish/$rid" ${{ needs.version.outputs.props }}
+            dotnet publish src/MatDesk/MatDesk.csproj -c Release -r "$rid" -o "publish/$rid" ${{ needs.version.outputs.props }}
             scripts/package-macos.sh "publish/$rid" "$rid" "${{ needs.version.outputs.version }}" "${{ needs.version.outputs.build }}" artifacts
           done
 
@@ -237,7 +237,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: source
-          sparse-checkout: src/ThixDesk.Core/installer.json
+          sparse-checkout: src/MatDesk.Core/installer.json
           sparse-checkout-cone-mode: false
 
       - uses: actions/download-artifact@v4
@@ -259,25 +259,25 @@ jobs:
           set -euo pipefail
           cd artifacts
           sha() { sha256sum "$1" | cut -d' ' -f1; }
-          packages="\"win-x64\": { \"file\": \"ThixDeskSetup.exe\", \"sha256\": \"$(sha ThixDeskSetup.exe)\" }"
+          packages="\"win-x64\": { \"file\": \"MatDeskSetup.exe\", \"sha256\": \"$(sha MatDeskSetup.exe)\" }"
           for arch in arm64 x64; do
-            if [ -f "ThixDesk-macOS-${arch}.zip" ]; then
-              packages="${packages}, \"osx-${arch}\": { \"file\": \"ThixDesk-macOS-${arch}.zip\", \"sha256\": \"$(sha "ThixDesk-macOS-${arch}.zip")\" }"
+            if [ -f "MatDesk-macOS-${arch}.zip" ]; then
+              packages="${packages}, \"osx-${arch}\": { \"file\": \"MatDesk-macOS-${arch}.zip\", \"sha256\": \"$(sha "MatDesk-macOS-${arch}.zip")\" }"
             fi
           done
-          cat > thixdesk-update.json <<JSON
+          cat > matdesk-update.json <<JSON
           {
             "version": "${{ needs.version.outputs.version }}",
             "channel": "${{ needs.version.outputs.channel }}",
             "buildNumber": ${{ needs.version.outputs.build }},
-            "setup": "ThixDeskSetup.exe",
-            "sha256": "$(sha ThixDeskSetup.exe)",
+            "setup": "MatDeskSetup.exe",
+            "sha256": "$(sha MatDeskSetup.exe)",
             "publishedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-            "installer": $(cat ../source/src/ThixDesk.Core/installer.json),
+            "installer": $(cat ../source/src/MatDesk.Core/installer.json),
             "packages": { ${packages} }
           }
           JSON
-          python3 -m json.tool thixdesk-update.json
+          python3 -m json.tool matdesk-update.json
           ls -l
 
       # QuickDesk's own feed, read by Matgate (and MatDesk) as it reads the agent's: quickdesk.json with the version and, per system, file, sha256 and size.
@@ -308,7 +308,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ThixDesk-${{ needs.version.outputs.version }}
+          name: MatDesk-${{ needs.version.outputs.version }}
           path: artifacts/
           retention-days: 30
 
@@ -325,14 +325,14 @@ jobs:
           channel="${{ needs.version.outputs.channel }}"
           version="${{ needs.version.outputs.version }}"
           tag="${channel}-channel"
-          if [ "$channel" = "release" ]; then prerelease=""; title="ThixDesk (Release-Kanal)"; else prerelease="--prerelease"; title="ThixDesk (Nightly-Kanal)"; fi
+          if [ "$channel" = "release" ]; then prerelease=""; title="MatDesk (Release-Kanal)"; else prerelease="--prerelease"; title="MatDesk (Nightly-Kanal)"; fi
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$GITHUB_SHA" --title "$title" $prerelease \
-              --notes "Neuester Build des Kanals ${channel}. Windows: ThixDeskSetup.exe installiert oder aktualisiert ThixDesk. macOS: ThixDesk-macOS-arm64.dmg (Apple Silicon) bzw. -x64.dmg (Intel) öffnen und ThixDesk in „Programme“ ziehen. Installierte Versionen aktualisieren sich von hier aus selbst."
+              --notes "Neuester Build des Kanals ${channel}. Windows: MatDeskSetup.exe installiert oder aktualisiert MatDesk. macOS: MatDesk-macOS-arm64.dmg (Apple Silicon) bzw. -x64.dmg (Intel) öffnen und MatDesk in „Programme“ ziehen. Installierte Versionen aktualisieren sich von hier aus selbst."
           fi
           shopt -s nullglob
-          gh release upload "$tag" artifacts/ThixDeskSetup.exe artifacts/ThixDesk-macOS-*.zip artifacts/ThixDesk-macOS-*.dmg --clobber
-          gh release upload "$tag" artifacts/thixdesk-update.json --clobber
+          gh release upload "$tag" artifacts/MatDeskSetup.exe artifacts/MatDesk-macOS-*.zip artifacts/MatDesk-macOS-*.dmg --clobber
+          gh release upload "$tag" artifacts/matdesk-update.json --clobber
           gh release edit "$tag" --title "$title – $version"
           echo "Published $version to $tag"
 
@@ -346,15 +346,15 @@ jobs:
           set -euo pipefail
           version="${{ needs.version.outputs.version }}"
           cd artifacts
-          files=("ThixDeskSetup-${version}.exe")
-          cp ThixDeskSetup.exe "ThixDeskSetup-${version}.exe"
+          files=("MatDeskSetup-${version}.exe")
+          cp MatDeskSetup.exe "MatDeskSetup-${version}.exe"
           for arch in arm64 x64; do
-            if [ -f "ThixDesk-macOS-${arch}.dmg" ]; then
-              cp "ThixDesk-macOS-${arch}.dmg" "ThixDesk-${version}-macOS-${arch}.dmg"
-              files+=("ThixDesk-${version}-macOS-${arch}.dmg")
+            if [ -f "MatDesk-macOS-${arch}.dmg" ]; then
+              cp "MatDesk-macOS-${arch}.dmg" "MatDesk-${version}-macOS-${arch}.dmg"
+              files+=("MatDesk-${version}-macOS-${arch}.dmg")
             fi
           done
-          gh release create "v${version}" --target "$GITHUB_SHA" --title "ThixDesk ${version}" --generate-notes "${files[@]}"
+          gh release create "v${version}" --target "$GITHUB_SHA" --title "MatDesk ${version}" --generate-notes "${files[@]}"
 
       # The rolling release the servers load QuickDesk from - only builds of the release channel (main,
       # a tag): a nightly is for testing, not for the people who are supported. The files go up BEFORE the manifest, so no server reads a manifest whose file is not there.
@@ -369,12 +369,12 @@ jobs:
           version="${{ needs.version.outputs.version }}"
           if ! gh release view quickdesk-latest >/dev/null 2>&1; then
             gh release create quickdesk-latest --target "$GITHUB_SHA" --prerelease --title "QuickDesk (latest)" \
-              --notes "QuickDesk ${version}: das Programm ohne Installation. Matgate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
+              --notes "QuickDesk ${version}: das Programm ohne Installation. MatGate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
           fi
           shopt -s nullglob
           gh release upload quickdesk-latest artifacts/QuickDesk.exe artifacts/QuickDesk-macOS-*.zip --clobber
           gh release upload quickdesk-latest artifacts/quickdesk.json --clobber
-          gh release edit quickdesk-latest --notes "QuickDesk ${version}: das Programm ohne Installation. Matgate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
+          gh release edit quickdesk-latest --notes "QuickDesk ${version}: das Programm ohne Installation. MatGate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
           echo "Published QuickDesk $version to quickdesk-latest"
 
       # The same files into the PUBLIC repository of Matgate, where Matgate looks by default (https://github.com/Real-TTX/Matgate/releases/download/quickdesk-latest/, like agent-latest):
@@ -390,11 +390,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${GH_TOKEN}" ]; then
-            echo "::warning title=QuickDesk not public::The secret MATGATE_RELEASES_TOKEN is not set: QuickDesk is only in this private repository's release, which no server can load. See docs/thixdesk-plan.md, step 6."
+            echo "::warning title=QuickDesk not public::The secret MATGATE_RELEASES_TOKEN is not set: QuickDesk is only in this private repository's release, which no server can load. See docs/matdesk-plan.md, step 6."
             exit 0
           fi
           version="${{ needs.version.outputs.version }}"
-          notes="QuickDesk ${version}: das Programm ohne Installation (ThixDesk, Schritt 6 des Plans). Matgate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
+          notes="QuickDesk ${version}: das Programm ohne Installation (MatDesk, Schritt 6 des Plans). MatGate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
           if ! gh release view quickdesk-latest >/dev/null 2>&1; then
             gh release create quickdesk-latest --target main --prerelease --title "QuickDesk (latest)" --notes "$notes"
           fi

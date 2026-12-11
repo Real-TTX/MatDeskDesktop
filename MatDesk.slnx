@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MatDesk.Core/MatDesk.Core.csproj" />
+    <Project Path="src/MatDesk/MatDesk.csproj" />
+    <Project Path="src/QuickDesk/QuickDesk.csproj" />
+  </Folder>
+  <Folder Name="/external/">
+    <Project Path="external/Matgate/Mat.Remote.Contracts/Mat.Remote.Contracts.csproj" />
+    <Project Path="external/Matgate/Mat.Remote/Mat.Remote.csproj" />
+    <Project Path="external/Matgate/agent/Mat.Agent/Mat.Agent.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MatDesk.Tests/MatDesk.Tests.csproj" />
+    <Project Path="tests/MatDesk.UiTests/MatDesk.UiTests.csproj" />
+    <Project Path="tests/QuickDesk.Tests/QuickDesk.Tests.csproj" />
+  </Folder>
+</Solution>

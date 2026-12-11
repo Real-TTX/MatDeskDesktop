@@ -9,16 +9,16 @@ using Mat.Remote.Contracts.Desk;
 using MatDesktop;
 using Matgate.Agent.Desk;
 using QuickDesk.Business;
-using ThixDesk.Core.Business;
-using ThixDesk.Share;
+using MatDesk.Core.Business;
+using MatDesk.Share;
 
 namespace QuickDesk.Windows;
 
 /// <summary>
 /// The one window of QuickDesk: whom the person is connected to (the server's ADDRESS large - the one thing nobody can choose freely - and what the server or the file name calls itself small under it), the ID and the session password to tell the
 /// supporter, what is going on, and "Beenden". Without a server in the file name it connects to the master server (desk.thixapps.de) at once; "Andere Adresse" asks for "Adresse Ihres Supports" (not remembered).
-/// It also asks the question before an access (<see cref="ThixDesk.Share.AccessDialog"/>) and puts up the red frame and the bar while somebody watches
-/// (<see cref="ThixDesk.Share.SessionOverlay"/>). Closing the window ends QuickDesk entirely - the host is stopped, the frame is taken down, nothing stays behind.
+/// It also asks the question before an access (<see cref="MatDesk.Share.AccessDialog"/>) and puts up the red frame and the bar while somebody watches
+/// (<see cref="MatDesk.Share.SessionOverlay"/>). Closing the window ends QuickDesk entirely - the host is stopped, the frame is taken down, nothing stays behind.
 /// </summary>
 public sealed class QuickDeskWindow : MatWindow
 {

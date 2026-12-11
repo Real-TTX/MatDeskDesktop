@@ -3,9 +3,9 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using MatDesktop;
 
-namespace ThixDesk.Share;
+namespace MatDesk.Share;
 
-/// <summary>The few helpers the windows of the share need (the question, the red bar): buttons with an icon, texts in the colours of the theme. Shared by ThixDesk and QuickDesk.</summary>
+/// <summary>The few helpers the windows of the share need (the question, the red bar): buttons with an icon, texts in the colours of the theme. Shared by MatDesk and QuickDesk.</summary>
 internal static class ShareUi
 {
     /// <summary>A button with an icon of the sprite and a text.</summary>

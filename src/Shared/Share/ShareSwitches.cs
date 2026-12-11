@@ -1,4 +1,4 @@
-namespace ThixDesk.Share;
+namespace MatDesk.Share;
 
 /// <summary>What the person lets the one who watches do besides looking and steering: the clipboard, files into the Downloads folder, the sound. Shared by QuickDesk and "Diesen PC freigeben".</summary>
 public sealed record ShareSwitches(bool Clipboard, bool Files, bool Audio)

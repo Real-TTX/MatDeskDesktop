@@ -5,7 +5,7 @@ using System.Text;
 using Mat.Remote.Contracts.Desk;
 using QuickDesk.Business;
 using QuickDesk.Windows;
-using ThixDesk.Core.Business;
+using MatDesk.Core.Business;
 
 namespace QuickDesk;
 

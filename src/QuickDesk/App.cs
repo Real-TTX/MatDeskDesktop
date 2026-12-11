@@ -4,14 +4,14 @@ using Avalonia.Threading;
 using MatDesktop;
 using QuickDesk.Business;
 using QuickDesk.Windows;
-using ThixDesk.Core.Business;
+using MatDesk.Core.Business;
 
 namespace QuickDesk;
 
-/// <summary>QuickDesk: the look of MatDesktop in ThixDesk's accent, one window, and the end of the program with it.</summary>
+/// <summary>QuickDesk: the look of MatDesktop in MatDesk's accent, one window, and the end of the program with it.</summary>
 public sealed class App : Application
 {
-    /// <summary>ThixDesk's accent (the same as the app that makes the invitations).</summary>
+    /// <summary>MatDesk's accent (the same as the app that makes the invitations).</summary>
     public const string Accent = "#9333EA";
 
     private readonly QuickDeskName? _target;
@@ -33,6 +33,8 @@ public sealed class App : Application
         // QuickDesk speaks German, the texts of MatDesktop too.
         MatText.Language = "de";
         MatTheme.Install(this, new MatThemeOptions(Accent) { Icon = Ui.AppIcon });
+        // the menu of the program on macOS (instead of "About Avalonia"): QuickDesk has no About and no settings, only ausblenden and beenden
+        MatAppMenu.Install(this, "QuickDesk");
     }
 
     public override void OnFrameworkInitializationCompleted()

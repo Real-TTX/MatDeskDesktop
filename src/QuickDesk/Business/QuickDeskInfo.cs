@@ -1,7 +1,7 @@
 using System.Net.Http.Json;
 using System.Reflection;
 using Mat.Remote.Contracts.Desk;
-using ThixDesk.Core.Business;
+using MatDesk.Core.Business;
 
 namespace QuickDesk.Business;
 

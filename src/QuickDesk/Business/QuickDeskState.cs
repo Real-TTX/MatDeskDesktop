@@ -74,7 +74,7 @@ public sealed record QuickDeskShare(bool Clipboard, bool Files, bool Audio)
 }
 
 /// <summary>
-/// Where "Dauerhafter Zugriff" is (docs/thixdesk-plan.md, step 11 B), for the window: the question is open (<see cref="DeskPermanentStep.Asking"/> - the dialog has it), the installer runs (the person answers the question for
+/// Where "Dauerhafter Zugriff" is (docs/matdesk-plan.md, step 11 B), for the window: the question is open (<see cref="DeskPermanentStep.Asking"/> - the dialog has it), the installer runs (the person answers the question for
 /// administrator rights), it is done or it failed (<see cref="Result"/> says how, in words).
 /// </summary>
 public sealed record QuickDeskPermanent(Matgate.Agent.Desk.DeskPermanentStep Step, string? Supporter, Matgate.Agent.Desk.DeskPermanentResult? Result);

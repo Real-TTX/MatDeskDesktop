@@ -1,5 +1,5 @@
 {
-  "name": "thixdesk-tools",
+  "name": "matdesk-tools",
   "private": true,
   "description": "Build helpers: renders the logo into PNG/ICO files (render-icons.js) with the installed Microsoft Edge.",
   "scripts": {
