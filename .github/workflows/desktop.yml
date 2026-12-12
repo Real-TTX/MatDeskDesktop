@@ -106,10 +106,18 @@ jobs:
       # MatDesk.Tests: the desk servers against a fake (Desk-API v1), setup; MatDesk.UiTests: the UI rendered headless, a session through
       # the handshake against a fake server. The end-to-end test against a real Matgate and agent (DeskEndToEndTests) needs MATDESK_E2E_DESK
       # and is skipped here.
+      # A test that hangs is stopped after 10 minutes with a full dump of the test host (the step after it prints the tests in the order they ran
+      # and the stacks of every thread: scripts/test-hang-stacks.sh), the whole step after 30.
       - name: Test
-        run: dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions
+        timeout-minutes: 30
+        run: dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions --logger "console;verbosity=normal" --blame-hang-timeout 10m --blame-hang-dump-type full --results-directory TestResults
         env:
           MATDESK_SCREENSHOTS: ${{ github.workspace }}/screenshots
+
+      - name: Stacks of a hanging test
+        if: failure()
+        shell: bash
+        run: bash scripts/test-hang-stacks.sh TestResults
 
       - name: Publish (win-x64, self-contained single file)
         run: dotnet publish src/MatDesk/MatDesk.csproj -c Release -r win-x64 -o publish ${{ needs.version.outputs.props }}
@@ -188,10 +196,18 @@ jobs:
         run: dotnet build MatDesk.slnx -c Release --no-restore ${{ needs.version.outputs.props }}
 
       # The same tests as on Windows, here with the macOS defaults (Keychain, LaunchAgent).
+      # A test that hangs is stopped after 10 minutes with a full dump of the test host (the step after it prints the tests in the order they ran
+      # and the stacks of every thread: scripts/test-hang-stacks.sh), the whole step after 30.
       - name: Test
-        run: dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions
+        timeout-minutes: 30
+        run: dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions --logger "console;verbosity=normal" --blame-hang-timeout 10m --blame-hang-dump-type full --results-directory TestResults
         env:
           MATDESK_SCREENSHOTS: ${{ github.workspace }}/screenshots
+
+      - name: Stacks of a hanging test
+        if: failure()
+        shell: bash
+        run: bash scripts/test-hang-stacks.sh TestResults
 
       - name: Publish and package (arm64 and x64)
         shell: bash
