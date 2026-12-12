@@ -304,6 +304,10 @@ jobs:
           }
           JSON
           python3 -m json.tool matdesk-update.json
+          # ThixDesk (the old name, until the rename) still asks thixdesk-update.json: the same manifest under that name lets its updater install
+          # this version (it takes the setup by "setup"/"packages" and, on macOS, any *.app of the zip); the program then takes over the old
+          # installation (LegacyInstallation, MatDesktop's MatLegacyInstall).
+          cp matdesk-update.json thixdesk-update.json
           ls -l
 
       # QuickDesk's own feed, read by Matgate (and MatDesk) as it reads the agent's: quickdesk.json with the version and, per system, file, sha256 and size.
@@ -358,7 +362,7 @@ jobs:
           fi
           shopt -s nullglob
           gh release upload "$tag" artifacts/MatDeskSetup.exe artifacts/MatDesk-macOS-*.zip artifacts/MatDesk-macOS-*.dmg --clobber
-          gh release upload "$tag" artifacts/matdesk-update.json --clobber
+          gh release upload "$tag" artifacts/matdesk-update.json artifacts/thixdesk-update.json --clobber
           gh release edit "$tag" --title "$title – $version"
           echo "Published $version to $tag"
 
