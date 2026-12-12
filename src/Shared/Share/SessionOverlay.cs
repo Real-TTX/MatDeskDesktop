@@ -56,6 +56,7 @@ public sealed class SessionOverlay
     private ToggleButton _audio = new();
     private ShareSwitches _share = ShareSwitches.All;
     private TextBlock? _text;
+    private TextBlock? _headline;
     private TextBlock? _notice;
     private Window? _bar;
     private string _noticeText = "";
@@ -151,7 +152,7 @@ public sealed class SessionOverlay
     }
 
     /// <summary>The text in the bar (tests).</summary>
-    public string? BarText => _text?.Text;
+    public string? BarText => _text is null ? null : (_headline is { IsVisible: true } headline ? headline.Text : "") + _text.Text;
 
     /// <summary>The texts of the hints on the other monitors (tests): they say the same as the bar.</summary>
     public IReadOnlyList<string?> HintTexts => [.. _hintTexts.Select(text => text.Text)];
@@ -292,6 +293,7 @@ public sealed class SessionOverlay
         _placed.Clear();
         _hintTexts.Clear();
         _text = null;
+        _headline = null;
         _notice = null;
         _revokeButton = null;
         _icon = null;
@@ -350,13 +352,24 @@ public sealed class SessionOverlay
         _relayout.Start();
     }
 
+    // The bar's first line. An anonymous session (step 13): "ANONYME VERBINDUNG · noch 12:41 – " is a text of its own that is never cut, the rest ("Anonym steuert Ihren PC") ends in "…" where
+    // the bar is narrow - the banner and the time stay readable at every width. Together they are the words of Describe.
+    private void ShowBarText()
+    {
+        if (_text is null || _headline is null)
+        {
+            return;
+        }
+
+        _headline.IsVisible = _anonymous;
+        _headline.Text = _anonymous ? AnonymousWords.Headline(_until) + " – " : "";
+        _text.Text = _anonymous ? Describe(AnonymousWords.Name, _mode, _controlRequested) : Describe(_who, _mode, _controlRequested);
+    }
+
     private void ShowTexts()
     {
         var text = Describe(_who, _mode, _controlRequested, _anonymous, _until);
-        if (_text is not null)
-        {
-            _text.Text = text;
-        }
+        ShowBarText();
 
         foreach (var hint in _hintTexts)
         {
@@ -480,6 +493,10 @@ public sealed class SessionOverlay
         _bar = window;
         _text = new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         _text.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
+        // step 13: the banner and the time of an anonymous session - docked left of the rest of the line, so they are cut last
+        _headline = new TextBlock { FontWeight = FontWeight.Bold, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = false };
+        _headline.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
+        DockPanel.SetDock(_headline, Dock.Left);
         _notice = new TextBlock { Text = _noticeText, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = _noticeText.Length > 0 };
         _notice.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
         var end = ShareUi.Button("power", "Beenden");
@@ -498,6 +515,12 @@ public sealed class SessionOverlay
             IconOnly(_revokeButton);
             ToolTip.SetTip(_revokeButton, "Nur noch ansehen lassen: nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.");
         }
+        else if (_anonymous)
+        {
+            // step 13: "ANONYME VERBINDUNG · noch 12:41" needs its room - "Nur noch ansehen lassen" is an icon (its words stay tip and automation name), "Beenden" keeps its word
+            IconOnly(_revokeButton);
+            ToolTip.SetTip(_revokeButton, "Nur noch ansehen lassen: nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.");
+        }
 
         var content = new DockPanel { Margin = new Thickness(16, 0, 8, 0), LastChildFill = true };
         DockPanel.SetDock(end, Dock.Right);
@@ -511,7 +534,9 @@ public sealed class SessionOverlay
         content.Children.Add(_revokeButton);
         DockPanel.SetDock(switches, Dock.Right);
         content.Children.Add(switches);
-        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _text, _notice } };
+        var line = new DockPanel { LastChildFill = true, Children = { _headline, _text } };
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { line, _notice } };
+        ShowBarText();
         _icon = new MatIcon { Icon = "eye", Size = 18, VerticalAlignment = VerticalAlignment.Center };
         _icon.Use(MatIcon.ForegroundProperty, "Mat.OnDanger");
         // The icon and the text take what is left after the buttons and the switches (the last child of the DockPanel): a DockPanel again, so the text ends in "…" there and never runs

@@ -252,7 +252,11 @@ public sealed class QuickDeskWindow : MatWindow
         _hint = new StackPanel { Spacing = 8, Margin = new Thickness(2, 14, 2, 0), Children = { promise, _moreHints } };
 
         // The card of the codes: the state with its dot, the ID large, the password, what the support may not yet do (revoke), a problem.
-        var state = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Children = { _statusDot, _status } };
+        // A DockPanel, not a horizontal StackPanel: a long state (an anonymous session with its time, a broken connection) wraps inside the card instead of running out of it.
+        _statusDot.VerticalAlignment = VerticalAlignment.Top;
+        _statusDot.Margin = new Thickness(0, 6, 8, 0);
+        DockPanel.SetDock(_statusDot, Dock.Left);
+        var state = new DockPanel { HorizontalAlignment = HorizontalAlignment.Center, LastChildFill = true, Children = { _statusDot, _status } };
         var codes = new Border
         {
             Padding = new Thickness(20, 18, 20, 20),

@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Mat.Remote.Contracts.Desk;
 using MatDesk.Controls;
 using MatDesk.Core.Business;
 using MatDesk.Core.Infrastructure;
@@ -30,6 +31,26 @@ public sealed partial class SessionView
 
     /// <summary>The countdown's tick (tests call it - headless no timer runs): the pills say the time that is left.</summary>
     internal void TickLimit() => ShowLimit();
+
+    /// <summary>"Neu verbinden" (tests).</summary>
+    public Button ReconnectButton => _reconnect;
+
+    /// <summary>The snapshots (<c>--snapshot</c>): a view that never connects - call before it is shown.</summary>
+    internal void PrepareSnapshot() => _started = true;
+
+    /// <summary>The snapshots: an anonymous session that runs, with the pill counting down to <paramref name="until"/> (no picture, nothing connected).</summary>
+    internal void SnapshotAnonymous(DateTimeOffset until)
+    {
+        _isConnected = true;
+        ShowState("Verbunden", "check", Tone.Success, null);
+        ApplyMode(new DeskModeChange(DeskModes.Control, DeskModeReasons.Start));
+        StartLimit();
+        ApplyLimit(until);
+        _limitTimer.Stop();
+    }
+
+    /// <summary>The snapshots: the end after the 15 minutes, with "Neu verbinden".</summary>
+    internal void SnapshotTimeLimit() => EndedByLimit();
 
     // The pill as it stands at the start of a session: "Anonym" for an anonymous one (the time comes with the yes), nothing for any other.
     private void StartLimit()
