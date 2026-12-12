@@ -10,17 +10,17 @@ namespace QuickDesk.Tests;
 /// <summary>
 /// The master server: a QuickDesk whose file name names no server connects to it at once (no invitation, no name of a support); "Andere Adresse" still lets the person type
 /// another one; the master's "invite" mode refuses a host without an invitation, which the window says in words - once, no retry. The master is always a stand-in here
-/// (the window takes its address as a parameter): no test reaches desk.thixapps.de.
+/// (the window takes its address as a parameter): no test reaches desk.matcloud.info.
 /// </summary>
 public sealed class QuickDeskMasterTests
 {
     private static readonly Uri StandIn = new("https://desk.example.net");
 
     [Fact]
-    public void TheMasterIsDeskThixappsDeAndAPlainFileNamesNoServer()
+    public void TheMasterIsDeskMatcloudInfoAndAPlainFileNamesNoServer()
     {
-        Assert.Equal("https://desk.thixapps.de", QuickDeskName.MasterUrl);
-        Assert.Equal("desk.thixapps.de", QuickDeskInfo.AddressOf(new Uri(QuickDeskName.MasterUrl)));
+        Assert.Equal("https://desk.matcloud.info", QuickDeskName.MasterUrl);
+        Assert.Equal("desk.matcloud.info", QuickDeskInfo.AddressOf(new Uri(QuickDeskName.MasterUrl)));
 
         // the own name stays "none" (the self test prints that): the master is the window's fallback, not a name of the file
         Assert.False(QuickDeskName.TryParse("QuickDesk", out _));
@@ -28,6 +28,12 @@ public sealed class QuickDeskMasterTests
 
         // a code or --server still wins
         Assert.Equal("https://support.firma.de/", Program.ReadTarget(["--server", "https://support.firma.de"])!.Server.ToString());
+
+        // step 13: a file whose code names the former master keeps working - it connects there (the server keeps that address)
+        Assert.Equal(["https://desk.thixapps.de"], QuickDeskName.FormerMasterUrls);
+        var code = Convert.ToBase64String("{\"v\":1,\"u\":\"https://desk.thixapps.de\",\"i\":\"K7Q2\"}"u8.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        Assert.True(QuickDeskName.TryParse($"QuickDesk_{code}.exe", out var former));
+        Assert.Equal(("desk.thixapps.de", "K7Q2"), (QuickDeskInfo.AddressOf(former!.Server), former.Invite));
     }
 
     [AvaloniaFact]
@@ -147,15 +153,15 @@ public sealed class QuickDeskMasterTests
     [AvaloniaFact]
     public void PicturesOfTheMaster()
     {
-        // what the person sees with a plain QuickDesk: desk.thixapps.de large, then its refusal in words (the host is a stand-in: nothing goes to the real server)
+        // what the person sees with a plain QuickDesk: desk.matcloud.info large, then its refusal in words (the host is a stand-in: nothing goes to the real server)
         var window = new QuickDeskWindow(null, (target, _) => new FakeHost { State = new QuickDeskState(QuickDeskPhase.Connecting, "", QuickDeskInfo.AddressOf(target.Server), null, "", null, null, false) },
             master: new Uri(QuickDeskName.MasterUrl));
         window.Show();
         QuickDeskWindowTests.Settle();
-        Assert.Equal("desk.thixapps.de", window.ServerHostText);
+        Assert.Equal("desk.matcloud.info", window.ServerHostText);
         QuickDeskWindowTests.Save(window, "master-connecting");
 
-        window.Render(new QuickDeskState(QuickDeskPhase.Failed, "MatDesk", "desk.thixapps.de", null, "", null, QuickDeskInfo.ProblemText(QuickDeskInfo.InviteRequired, QuickDeskPhase.Failed), false));
+        window.Render(new QuickDeskState(QuickDeskPhase.Failed, "MatDesk", "desk.matcloud.info", null, "", null, QuickDeskInfo.ProblemText(QuickDeskInfo.InviteRequired, QuickDeskPhase.Failed), false));
         Assert.Equal(QuickDeskInfo.InviteRequiredText, window.ProblemText);
         Assert.True(window.OtherAddressButton.IsVisible);
         QuickDeskWindowTests.Save(window, "master-invite-only");
