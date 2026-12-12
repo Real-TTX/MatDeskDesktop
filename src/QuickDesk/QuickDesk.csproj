@@ -6,7 +6,7 @@
     No installation, no registry, no autostart, no service, no administrator rights; closing it ends everything.
 
     One signed program serves every server: it reads the server's address and the invitation from its own file name (MatDesk.Core/Business/
-    QuickDeskName.cs, compiled in here - no other part of MatDesk.Core, which would bring Mat.Remote and its 20 MB of database and SSH packages).
+    QuickDeskName.cs, compiled in here - no other part of MatDesk.Core, which QuickDesk does not need).
     The host itself is Mat.Agent's DeskHost (external/Matgate/agent/Mat.Agent). The look is MatDesktop's, the same files as MatDesk's copy (linked, not copied again).
     Windows: published self-contained as one file (QuickDesk.exe); macOS: published self-contained and packed into QuickDesk.app (scripts/package-quickdesk-macos.sh).
   -->
