@@ -200,14 +200,24 @@ jobs:
       # and the stacks of every thread: scripts/test-hang-stacks.sh), the whole step after 30.
       - name: Test
         timeout-minutes: 30
-        run: dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions --logger "console;verbosity=normal" --blame-hang-timeout 10m --blame-hang-dump-type full --results-directory TestResults
+        shell: bash
+        run: |
+          # dotnet-dump cannot read a macOS hang dump: a watcher writes the stacks of the test hosts after 4 minutes and every 90 seconds
+          bash scripts/test-watch-stacks.sh TestResults/stacks 240 90 &
+          watcher=$!
+          status=0
+          dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions --logger "console;verbosity=normal" --blame-hang-timeout 10m --blame-hang-dump-type mini --results-directory TestResults || status=$?
+          kill $watcher 2>/dev/null || true
+          exit $status
         env:
           MATDESK_SCREENSHOTS: ${{ github.workspace }}/screenshots
 
       - name: Stacks of a hanging test
         if: failure()
         shell: bash
-        run: bash scripts/test-hang-stacks.sh TestResults
+        run: |
+          for f in TestResults/stacks/*.txt; do [ -e "$f" ] || continue; echo "== $f"; head -n 3000 "$f"; done
+          bash scripts/test-hang-stacks.sh TestResults
 
       - name: Publish and package (arm64 and x64)
         shell: bash
