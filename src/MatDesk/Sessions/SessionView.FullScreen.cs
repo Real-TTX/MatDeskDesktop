@@ -139,7 +139,7 @@ public sealed partial class SessionView
         {
             Orientation = Orientation.Horizontal,
             Spacing = 10,
-            Children = { _pin, dot, title, _fullBadge, route, _fullSpark, _fullStatus, separator, _fullRequestControl, BuildFullMonitors(), shareButton, secureAttention, minimize, leave, disconnect },
+            Children = { _pin, dot, title, _fullBadge, _fullLimitBadge, route, _fullSpark, _fullStatus, separator, _fullRequestControl, BuildFullMonitors(), shareButton, secureAttention, minimize, leave, disconnect },
         };
         _fullBar.Padding = new Thickness(8, 6, 8, 6);
         _fullBar.Margin = new Thickness(12, 10, 12, 0);

@@ -39,7 +39,7 @@ public sealed partial class SessionView
     /// <summary>The offer button shows while the picture runs, the host is not known to be a device and the server lists the feature.</summary>
     private void UpdatePermanentButton()
     {
-        var offered = !_permanentDone && _isConnected && !_overlay.IsVisible && _target.HostKind != "device" && _backend?.ServerLists(DeskApi.FeatureQuickDeskUnattended) == true;
+        var offered = !_permanentDone && _isConnected && !_overlay.IsVisible && _target.HostKind != "device" && !_target.Anonymous && _backend?.ServerLists(DeskApi.FeatureQuickDeskUnattended) == true;
         _offerPermanent.IsVisible = offered;
         _offerPermanent.IsEnabled = !_permanentOpen;
         _offerPermanent.Content = new IconLabel { Icon = "shield", Text = _permanentOpen ? DeskPermanentWords.Waiting : DeskPermanentWords.Offer };

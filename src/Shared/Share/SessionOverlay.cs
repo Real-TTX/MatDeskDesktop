@@ -34,6 +34,12 @@ public sealed class SessionOverlay
     /// <summary>A bar narrower than this (device-independent pixels) has "Beenden" and "Nur noch ansehen lassen" as icons only, so the text keeps its room.</summary>
     public const double CompactBelow = 700;
 
+    /// <summary>step 13: the font size of the headline of an anonymous compact bar, which has a row of its own over the whole width (the bar can be 48 DIP high: 8 % of 600 px; 49 DIP at 1366x768, 125 %).</summary>
+    public const double HeadlineSizeStacked = 12;
+
+    /// <summary>step 13: the height of the buttons and switches under the headline's own row of an anonymous compact bar.</summary>
+    public const double StackedButtonHeight = 28;
+
     /// <summary>How long a burst of display changes settles before the overlay is laid out again.</summary>
     internal static TimeSpan Settle { get; set; } = TimeSpan.FromMilliseconds(300);
 
@@ -56,6 +62,7 @@ public sealed class SessionOverlay
     private ToggleButton _audio = new();
     private ShareSwitches _share = ShareSwitches.All;
     private TextBlock? _text;
+    private TextBlock? _headline;
     private TextBlock? _notice;
     private Window? _bar;
     private string _noticeText = "";
@@ -66,6 +73,10 @@ public sealed class SessionOverlay
     private bool _controlRequested;
     private OverlayRect? _captured;
     private string? _fingerprint;
+    private bool _anonymous;
+    private bool _builtAnonymous;
+    private DateTimeOffset? _until;
+    private readonly DispatcherTimer _countdown = new() { Interval = TimeSpan.FromSeconds(1) };
 
     /// <param name="screens">the screens of this computer</param>
     /// <param name="end">what "Beenden" does: ends QuickDesk altogether, or in MatDesk the session alone</param>
@@ -93,6 +104,7 @@ public sealed class SessionOverlay
             _relayout.Stop();
             Relayout();
         };
+        _countdown.Tick += (_, _) => Tick();
     }
 
     /// <summary>The windows that are up (tests): the four edges, the hints on the other monitors, the bar last.</summary>
@@ -124,8 +136,30 @@ public sealed class SessionOverlay
             ? $"{who} sieht Ihren Bildschirm" + (controlRequested ? " – Steuerung angefragt" : "")
             : $"{who} steuert Ihren PC";
 
+    /// <summary>
+    /// The same for an anonymous viewer (step 13): the banner and the time that is left come FIRST - "ANONYME VERBINDUNG · noch 12:41 – Anonym steuert Ihren PC" (English banner, name and time on an
+    /// English system) -, so a bar that has to cut the text with "…" still shows them. The name is always <see cref="AnonymousWords.Name"/>, never <paramref name="who"/>.
+    /// </summary>
+    public static string Describe(string who, string mode, bool controlRequested, bool anonymous, DateTimeOffset? until) =>
+        anonymous ? $"{AnonymousWords.Headline(until)} – {Describe(AnonymousWords.Name, mode, controlRequested)}" : Describe(who, mode, controlRequested);
+
+    /// <summary>The session shown is an anonymous one (step 13): the bar and the hints count down to its end every second.</summary>
+    public bool IsAnonymous => _anonymous;
+
+    /// <summary>The countdown runs (tests).</summary>
+    public bool IsCounting => _countdown.IsEnabled;
+
+    /// <summary>Puts the time that is left into the texts again (the countdown's tick; tests call it - headless no timer runs). Nothing is laid out anew.</summary>
+    public void Tick()
+    {
+        if (IsShown && _anonymous)
+        {
+            ShowTexts();
+        }
+    }
+
     /// <summary>The text in the bar (tests).</summary>
-    public string? BarText => _text?.Text;
+    public string? BarText => _text is null ? null : (_headline is { IsVisible: true } headline ? headline.Text : "") + _text.Text;
 
     /// <summary>The texts of the hints on the other monitors (tests): they say the same as the bar.</summary>
     public IReadOnlyList<string?> HintTexts => [.. _hintTexts.Select(text => text.Text)];
@@ -185,16 +219,30 @@ public sealed class SessionOverlay
     /// <paramref name="captured"/> (the host's <c>ViewedMonitor</c> in physical pixels; null: the primary one). Called again it changes only the texts and the button "Nur noch ansehen lassen" -
     /// unless the monitors or the monitor that is seen changed (<see cref="OverlayLayout.Fingerprint"/>): then everything is laid out anew.
     /// </summary>
-    public void Show(string who, string mode = DeskModes.Control, bool controlRequested = false, OverlayRect? captured = null)
+    /// <param name="anonymous">step 13: the viewer has no account - the bar starts with "ANONYME VERBINDUNG" and names him <see cref="AnonymousWords.Name"/></param>
+    /// <param name="until">when that session ends by itself (the host's <c>SessionUntil</c>): the bar counts down to it every second</param>
+    public void Show(string who, string mode = DeskModes.Control, bool controlRequested = false, OverlayRect? captured = null, bool anonymous = false, DateTimeOffset? until = null)
     {
+        _anonymous = anonymous;
+        _until = anonymous ? until : null;
+        if (_anonymous)
+        {
+            _countdown.Start();
+        }
+        else
+        {
+            _countdown.Stop();
+        }
+
         _who = who;
         _mode = mode == DeskModes.View ? DeskModes.View : DeskModes.Control;
         _controlRequested = controlRequested;
         _captured = captured is { Width: > 0, Height: > 0 } ? captured : null;
         var screens = ScreensOf(_screens());
-        if (IsShown && (!IsComplete || OverlayLayout.Fingerprint(screens, _captured) != _fingerprint))
+        if (IsShown && (!IsComplete || OverlayLayout.Fingerprint(screens, _captured) != _fingerprint || _anonymous != _builtAnonymous))
         {
-            // a window of the frame went missing, a monitor came, went or changed, or the viewer looks at another one: put the whole thing up again
+            // a window of the frame went missing, a monitor came, went or changed, or the viewer looks at another one: put the whole thing up again (also a bar that becomes anonymous
+            // or stops being so: "Nur noch ansehen lassen" is an icon then, and a compact bar has a row of its own for the headline)
             TakeDown();
         }
 
@@ -212,7 +260,7 @@ public sealed class SessionOverlay
     {
         if (IsShown)
         {
-            Show(_who, _mode, _controlRequested, _captured);
+            Show(_who, _mode, _controlRequested, _captured, _anonymous, _until);
         }
     }
 
@@ -220,6 +268,9 @@ public sealed class SessionOverlay
     public void Hide()
     {
         _relayout.Stop();
+        _countdown.Stop();
+        _anonymous = false;
+        _until = null;
         Interlocked.Exchange(ref _watch, null)?.Dispose();
         if (_watchedScreens is { } watched)
         {
@@ -250,6 +301,7 @@ public sealed class SessionOverlay
         _placed.Clear();
         _hintTexts.Clear();
         _text = null;
+        _headline = null;
         _notice = null;
         _revokeButton = null;
         _icon = null;
@@ -261,7 +313,7 @@ public sealed class SessionOverlay
     {
         _fingerprint = OverlayLayout.Fingerprint(screens, _captured);
         var pieces = OverlayLayout.Plan(screens, _captured, hints: true, BarWidth, BarHeight);
-        var text = Describe(_who, _mode, _controlRequested);
+        var text = Describe(_who, _mode, _controlRequested, _anonymous, _until);
 
         // The edges first, then the hints, the bar last (it is the one on top of everything, and tests find it there).
         foreach (var piece in pieces.Where(piece => piece.Part is OverlayPart.Top or OverlayPart.Bottom or OverlayPart.Left or OverlayPart.Right))
@@ -308,13 +360,25 @@ public sealed class SessionOverlay
         _relayout.Start();
     }
 
+    // The bar's first line. An anonymous session (step 13): "ANONYME VERBINDUNG · noch 12:41 – " is a text of its own - docked left of the line in a wide bar, a row of its own over the
+    // whole width in a compact one (AddBar) -, the rest ("Anonym steuert Ihren PC") ends in "…" where the bar is narrow: the banner and the time stay readable at every width. Together they
+    // are the words of Describe.
+    private void ShowBarText()
+    {
+        if (_text is null || _headline is null)
+        {
+            return;
+        }
+
+        _headline.IsVisible = _anonymous;
+        _headline.Text = _anonymous ? AnonymousWords.Headline(_until) + " – " : "";
+        _text.Text = _anonymous ? Describe(AnonymousWords.Name, _mode, _controlRequested) : Describe(_who, _mode, _controlRequested);
+    }
+
     private void ShowTexts()
     {
-        var text = Describe(_who, _mode, _controlRequested);
-        if (_text is not null)
-        {
-            _text.Text = text;
-        }
+        var text = Describe(_who, _mode, _controlRequested, _anonymous, _until);
+        ShowBarText();
 
         foreach (var hint in _hintTexts)
         {
@@ -438,6 +502,10 @@ public sealed class SessionOverlay
         _bar = window;
         _text = new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         _text.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
+        // step 13: the banner and the time of an anonymous session - docked left of the rest of the line, so they are cut last
+        _headline = new TextBlock { FontWeight = FontWeight.Bold, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = false };
+        _headline.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
+        DockPanel.SetDock(_headline, Dock.Left);
         _notice = new TextBlock { Text = _noticeText, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = _noticeText.Length > 0 };
         _notice.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
         var end = ShareUi.Button("power", "Beenden");
@@ -456,6 +524,12 @@ public sealed class SessionOverlay
             IconOnly(_revokeButton);
             ToolTip.SetTip(_revokeButton, "Nur noch ansehen lassen: nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.");
         }
+        else if (_anonymous)
+        {
+            // step 13: "ANONYME VERBINDUNG · noch 12:41" needs its room - "Nur noch ansehen lassen" is an icon (its words stay tip and automation name), "Beenden" keeps its word
+            IconOnly(_revokeButton);
+            ToolTip.SetTip(_revokeButton, "Nur noch ansehen lassen: nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.");
+        }
 
         var content = new DockPanel { Margin = new Thickness(16, 0, 8, 0), LastChildFill = true };
         DockPanel.SetDock(end, Dock.Right);
@@ -469,7 +543,12 @@ public sealed class SessionOverlay
         content.Children.Add(_revokeButton);
         DockPanel.SetDock(switches, Dock.Right);
         content.Children.Add(switches);
-        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _text, _notice } };
+        // step 13: in a compact bar the switches and the buttons leave the line too little for "ANONYME VERBINDUNG · noch 12:41" (115 DIP of 266 at 409 DIP): the headline gets a row of its
+        // own over the whole width of the bar, the rest of the line (the words, the notice, the switches and the buttons) goes under it - the banner and the time are never cut.
+        var stacked = _anonymous && IsCompact;
+        var line = stacked ? new DockPanel { LastChildFill = true, Children = { _text } } : new DockPanel { LastChildFill = true, Children = { _headline, _text } };
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { line, _notice } };
+        ShowBarText();
         _icon = new MatIcon { Icon = "eye", Size = 18, VerticalAlignment = VerticalAlignment.Center };
         _icon.Use(MatIcon.ForegroundProperty, "Mat.OnDanger");
         // The icon and the text take what is left after the buttons and the switches (the last child of the DockPanel): a DockPanel again, so the text ends in "…" there and never runs
@@ -478,7 +557,31 @@ public sealed class SessionOverlay
         _icon.Margin = new Thickness(0, 0, 10, 0);
         content.Children.Add(new DockPanel { ClipToBounds = true, LastChildFill = true, Children = { _icon, texts } });
         ShowMode();
-        window.Content = new Border { Child = content };
+        if (stacked)
+        {
+            _headline.FontSize = HeadlineSizeStacked;
+            _headline.Margin = new Thickness(16, 1, 8, 0);
+            DockPanel.SetDock(_headline, Dock.Top);
+
+            // what is left under it can be 31 DIP high: the buttons and the switches a little lower, the words and the notice a little smaller
+            foreach (var button in new Button[] { end, _revokeButton, _clipboard, _files, _audio })
+            {
+                button.MinHeight = 0;
+                button.Height = StackedButtonHeight;
+                button.Padding = new Thickness(6, 0);
+                button.VerticalAlignment = VerticalAlignment.Center;
+            }
+
+            _text.FontSize = 12;
+            _notice.FontSize = 11;
+            window.Content = new Border { Child = new DockPanel { LastChildFill = true, Children = { _headline, content } } };
+        }
+        else
+        {
+            window.Content = new Border { Child = content };
+        }
+
+        _builtAnonymous = _anonymous;
         ShowPlaced(window, piece.Area);
     }
 }

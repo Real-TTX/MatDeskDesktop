@@ -10,7 +10,7 @@ namespace MatDesk.UiTests;
 
 /// <summary>
 /// The built-in master in the UI: in the list without "Entfernen" and marked, its form with the address fixed and no "Entfernen" (renaming works), and a fresh MatDesk
-/// that has only the master: the start page has a server. The master is a stand-in address that <see cref="SampleData.Server"/> answers - no test reaches desk.thixapps.de.
+/// that has only the master: the start page has a server. The master is a stand-in address that <see cref="SampleData.Server"/> answers - no test reaches desk.matcloud.info.
 /// </summary>
 public sealed partial class UiTests
 {

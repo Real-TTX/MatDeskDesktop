@@ -68,6 +68,15 @@ public sealed record ShareState(SharePhase Phase, Guid? ServerId, string ServerN
     /// <summary>The monitor the one who watches sees, in physical pixels (the host's <c>DeskHost.ViewedMonitor</c>; step 12): the red frame and the bar go there. Null while nobody watches.</summary>
     public Matgate.Agent.Overlay.OverlayRect? ViewedMonitor { get; init; }
 
+    /// <summary>
+    /// Step 13: the one who asks or watches has no account (an anonymous connection: the password and the question always, at most 15 minutes). The question, the red bar, the page and the
+    /// tray say "ANONYME VERBINDUNG" and name him "Anonym" - never <see cref="Viewer"/>.
+    /// </summary>
+    public bool Anonymous { get; init; }
+
+    /// <summary>Step 13: when the anonymous session that was let in ends by itself (the host's <c>SessionUntil</c>); null while nobody watches or without a limit.</summary>
+    public DateTimeOffset? Until { get; init; }
+
     /// <summary>"View": somebody is let in and only watches; the person can let them steer again only by a request, and can take the control back with <see cref="ShareThisPc.RevokeControlAsync"/>.</summary>
     public bool IsViewing => ViewerMode == DeskModes.View;
 
@@ -147,7 +156,11 @@ public static class ShareThisPc
     }
 
     /// <summary>One use of the clipboard, the sound or a file, with the time and who watched: the page lists the last few (nothing happens unnoticed).</summary>
-    public sealed record ShareNoticeEntry(DateTime Time, DeskNotice Notice, string? Viewer);
+    public sealed record ShareNoticeEntry(DateTime Time, DeskNotice Notice, string? Viewer)
+    {
+        /// <summary>Step 13: the one who watched had no account (the page names him "Anonym", never <see cref="Viewer"/>).</summary>
+        public bool Anonymous { get; init; }
+    }
 
     private static readonly List<ShareNoticeEntry> Recent = [];
 
@@ -163,11 +176,11 @@ public static class ShareThisPc
         }
     }
 
-    private static void Remember(DeskNotice notice, string? viewer)
+    private static void Remember(DeskNotice notice, string? viewer, bool anonymous)
     {
         lock (Gate)
         {
-            Recent.Add(new ShareNoticeEntry(AppClock.UtcNow.LocalDateTime, notice, viewer));
+            Recent.Add(new ShareNoticeEntry(AppClock.UtcNow.LocalDateTime, notice, viewer) { Anonymous = anonymous });
             if (Recent.Count > 5)
             {
                 Recent.RemoveAt(0);
@@ -661,7 +674,8 @@ public static class ShareThisPc
         private bool _accepted;
         private bool _renewing;
         private string? _lastViewer;
-        private (string Mode, DeskRequestKind Kind)? _asked;
+        private (string Mode, DeskRequestKind Kind, bool Anonymous)? _asked;
+        private bool _lastAnonymous;
 
         public Running(DeskServerAccount account, string? invite)
         {
@@ -681,12 +695,15 @@ public static class ShareThisPc
                 Log = text => System.Diagnostics.Debug.WriteLine("Share this PC: " + text),
                 RetryDelay = RetryDelayForTests ?? TimeSpan.FromSeconds(1),
                 NewPassword = PasswordForTests,
+                // Step 13: anonymous viewers (no account, always the password and the question, at most 15 minutes) - the windows show them as such: "ANONYME VERBINDUNG" in the
+                // question (AccessDialog), the name "Anonym" and the countdown to SessionUntil in the red bar, the page and the tray (ShareState.Anonymous/Until).
+                AllowAnonymous = true,
             });
             Host.Changed += OnHostChanged;
             Host.Policy.Changed += () => ShareThisPc.Changed?.Invoke();
             Host.Notice += notice =>
             {
-                Remember(notice, LastViewer);
+                Remember(notice, LastViewer, LastAnonymous);
                 ShareThisPc.Notice?.Invoke(notice);
                 ShareThisPc.Changed?.Invoke();
             };
@@ -703,6 +720,17 @@ public static class ShareThisPc
                 lock (_gate)
                 {
                     return _lastViewer;
+                }
+            }
+        }
+
+        public bool LastAnonymous
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _lastAnonymous;
                 }
             }
         }
@@ -734,7 +762,7 @@ public static class ShareThisPc
         {
             var viewer = Host.Viewer;
             bool accepted;
-            (string Mode, DeskRequestKind Kind)? asked;
+            (string Mode, DeskRequestKind Kind, bool Anonymous)? asked;
             lock (_gate)
             {
                 accepted = _accepted;
@@ -763,6 +791,8 @@ public static class ShareThisPc
                 IdKeptDays = Host.IdKeptDays,
                 FixedIdBusy = Host.FixedIdBusy,
                 ViewedMonitor = Host.ViewedMonitor is { } viewed ? new Matgate.Agent.Overlay.OverlayRect(viewed.Left, viewed.Top, viewed.Width, viewed.Height) : null,
+                Anonymous = viewer is not null && (Host.ViewerAnonymous || asked is { Anonymous: true }),
+                Until = phase == SharePhase.Watching ? Host.SessionUntil : null,
             };
         }
 
@@ -771,7 +801,8 @@ public static class ShareThisPc
             lock (_gate)
             {
                 _lastViewer = request.Viewer;
-                _asked = (request.Mode, request.Kind);
+                _asked = (request.Mode, request.Kind, request.Anonymous);
+                _lastAnonymous = request.Anonymous;
             }
 
             ShareThisPc.Changed?.Invoke();
@@ -802,7 +833,7 @@ public static class ShareThisPc
                 return allowed;
             }
 
-            Log.Info($"Share this PC: {request.Viewer} (through {request.Server}) asks to {(request.Mode == DeskModes.View ? "watch" : "steer")} the screen.");
+            Log.Info($"Share this PC: {request.Viewer}{(request.Anonymous ? " (anonymous, no account)" : "")} (through {request.Server}) asks to {(request.Mode == DeskModes.View ? "watch" : "steer")} the screen.");
             var ask = Ask;
             var yes = ask is not null && await ask(request);
             if (yes && !request.Cancelled.IsCancellationRequested)

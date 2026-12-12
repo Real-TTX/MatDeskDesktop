@@ -75,6 +75,9 @@ public sealed class DeskScreenCallbacks
 
     /// <summary>Where the other computer's pointer is - its hotspot, in the picture's pixels - and whether it shows (any thread; <c>screen.pointer</c>).</summary>
     public Action<DeskPointer>? PointerMoved { get; init; }
+
+    /// <summary>Step 13: an anonymous session said until when it runs (<c>desk.accepted { until }</c>; any thread) - the view counts down to it.</summary>
+    public Action<DateTimeOffset>? LimitChanged { get; init; }
 }
 
 /// <summary>
@@ -103,9 +106,9 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     private readonly int _fitWidth;
     private readonly int _fitHeight;
     private readonly string? _h264Library;
-    private readonly string _token;
+    private readonly string? _token;
     private readonly DeskTarget _target;
-    private readonly string _session;
+    private string _session;
     private readonly IScreenHost _host;
     private readonly DeskScreenCallbacks _callbacks;
     private readonly SemaphoreSlim _sending = new(1, 1);
@@ -135,7 +138,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     private PendingTransfer? _transfer;
     private string _mode;
 
-    private DeskScreen(string serverUrl, int fitWidth, int fitHeight, string? h264Library, string token, DeskTarget target, string session, IScreenHost host, DeskScreenCallbacks callbacks, DeskScreenOptions options)
+    private DeskScreen(string serverUrl, int fitWidth, int fitHeight, string? h264Library, string? token, DeskTarget target, string session, IScreenHost host, DeskScreenCallbacks callbacks, DeskScreenOptions options)
     {
         _selfMark = ScreenFrames.IsMark(options.SelfMark) ? options.SelfMark : null;
         _chosenMonitor = options.ChosenMonitor is >= 0 ? options.ChosenMonitor : null;
@@ -161,10 +164,17 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     /// carries it and the library opens - otherwise (null, an older server, a refused library) for tiles.
     /// <paramref name="options"/>: the mark in this session's window title, the monitor the person chose for this computer, what is known of a self view from the session before (step 12).
     /// </summary>
+    /// <remarks>An anonymous target (<see cref="DeskTarget.Anonymous"/>, step 13) needs no sign-in: <see cref="ConnectAsync"/> asks the server for the session (a new one per connect).</remarks>
     public static DeskScreen For(DeskTarget target, int fitWidth, int fitHeight, IScreenHost host, DeskScreenCallbacks callbacks, string? h264Library = null, DeskScreenOptions? options = null)
     {
-        var (account, token) = DeskServers.RequireSignedIn(target.ServerId);
         var session = "d" + Guid.NewGuid().ToString("N");
+        if (target.Anonymous)
+        {
+            var server = DeskServers.Find(target.ServerId) ?? throw new BusinessException("Diesen Server gibt es nicht mehr.");
+            return new DeskScreen(server.ServerUrl, fitWidth, fitHeight, h264Library, null, target, session, host, callbacks, options ?? DeskScreenOptions.None);
+        }
+
+        var (account, token) = DeskServers.RequireSignedIn(target.ServerId);
         return new DeskScreen(account.ServerUrl, fitWidth, fitHeight, h264Library, token, target, session, host, callbacks, options ?? DeskScreenOptions.None);
     }
 
@@ -173,10 +183,31 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     /// when one is wanted (without it the host shows its primary monitor), <paramref name="selfMark"/> only when it is a valid mark (<see cref="ScreenFrames.IsMark"/>).
     /// </summary>
     internal static Uri ScreenUri(string serverUrl, string deskId, string session, int fitWidth, int fitHeight, string picture = DeskApi.PictureTiles, int? monitor = null, string? selfMark = null) =>
-        ServerSocket.WebSocketAddress(serverUrl, DeskApi.ScreenPath(deskId),
-            $"session={Uri.EscapeDataString(session)}&picture={picture}&fitWidth={Math.Max(0, fitWidth)}&fitHeight={Math.Max(0, fitHeight)}&resolution={Resolution}"
-            + (monitor is >= 0 ? $"&monitor={monitor}" : "")
-            + (ScreenFrames.IsMark(selfMark) ? $"&{ScreenFrames.SelfMark}={Uri.EscapeDataString(selfMark!)}" : ""));
+        ServerSocket.WebSocketAddress(serverUrl, DeskApi.ScreenPath(deskId), ScreenQuery(session, fitWidth, fitHeight, picture, monitor, selfMark));
+
+    /// <summary>
+    /// Step 13: the socket of an anonymous session - the relay address the server answered (<c>wss://server1.desk.matcloud.info/r/&lt;session&gt;</c>, or the server's own <c>/r/&lt;session&gt;</c>)
+    /// with the ticket in the query (no Authorization header) and the usual query of the screen.
+    /// </summary>
+    internal static Uri RelayUri(string relay, string ticket, string session, int fitWidth, int fitHeight, string picture = DeskApi.PictureTiles, int? monitor = null, string? selfMark = null) =>
+        new UriBuilder(relay) { Query = $"ticket={Uri.EscapeDataString(ticket)}&" + ScreenQuery(session, fitWidth, fitHeight, picture, monitor, selfMark) }.Uri;
+
+    private static string ScreenQuery(string session, int fitWidth, int fitHeight, string picture, int? monitor, string? selfMark) =>
+        $"session={Uri.EscapeDataString(session)}&picture={picture}&fitWidth={Math.Max(0, fitWidth)}&fitHeight={Math.Max(0, fitHeight)}&resolution={Resolution}"
+        + (monitor is >= 0 ? $"&monitor={monitor}" : "")
+        + (ScreenFrames.IsMark(selfMark) ? $"&{ScreenFrames.SelfMark}={Uri.EscapeDataString(selfMark!)}" : "");
+
+    /// <summary>Step 13: the session runs without a sign-in (at most 15 minutes, always with the password).</summary>
+    public bool IsAnonymous => _target.Anonymous;
+
+    /// <summary>Step 13: when the session ends by itself (<c>desk.accepted { until }</c> of an anonymous one); null without a limit or before the other PC said yes.</summary>
+    public DateTimeOffset? Until { get; private set; }
+
+    /// <summary>
+    /// Why the other side ended the session, as its code (<c>screen.ended { reason }</c>): <see cref="ScreenEnded.TimeLimit"/> (an anonymous session ran 15 minutes - connect anew),
+    /// <see cref="ScreenEnded.Admin"/> (an administrator ended it), ...; null while it runs or when it ended any other way.
+    /// </summary>
+    public string? EndReason { get; private set; }
 
     /// <summary>The picture format that comes now: <see cref="DeskApi.PictureH264"/> or <see cref="DeskApi.PictureTiles"/> (what was asked for until the other computer says).</summary>
     public string PictureFormat => _picture;
@@ -237,13 +268,31 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         }
 
         var picture = await ChoosePictureAsync(features, cancellationToken);
-        var uri = ScreenUri(_serverUrl, _target.DeskId, _session, _fitWidth, _fitHeight, picture, _openMonitor, _selfMark);
+        Uri uri;
+        if (_target.Anonymous)
+        {
+            // Step 13: no sign-in - the server gives the session, the address of its socket (a relay node or the server itself) and a ticket that is good once, for a minute.
+            var anonymous = await DeskClient.AnonymousAsync(_target.ServerId, _target.DeskId, _target.Mode, cancellationToken);
+            _session = anonymous.Session;
+            uri = RelayUri(anonymous.Relay, anonymous.Ticket, _session, _fitWidth, _fitHeight, picture, _openMonitor, _selfMark);
+        }
+        else
+        {
+            uri = ScreenUri(_serverUrl, _target.DeskId, _session, _fitWidth, _fitHeight, picture, _openMonitor, _selfMark);
+        }
+
         try
         {
             _socket = await ServerSocket.ConnectAsync(uri, _token, cancellationToken);
         }
         catch (ServerSocketException exception)
         {
+            if (_target.Anonymous)
+            {
+                // the ticket is the only thing that counts here: a 401 is a used or old ticket, never a sign-out
+                throw new BusinessException(DeskAnonymousWords.SocketRefusal(exception.Status, _target.ServerName));
+            }
+
             if (exception.Status == HttpStatusCode.Unauthorized)
             {
                 DeskServers.MarkSignedOut(_target.ServerId);
@@ -256,7 +305,11 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         _serverFeatures = await WaitForFeaturesAsync(features, cancellationToken);
         _reading = Task.Run(ReadAsync, CancellationToken.None);
         SetPhase(DeskPhase.Greeting);
-        await SendAsync(DeskOps.Hello, ToData(new DeskHello(_session, Mode: HelloMode())));
+        // An anonymous viewer is "Anonym" to the host (the server or the node puts that in anyway - never a name the viewer chose).
+        var hello = _target.Anonymous
+            ? new DeskHello(_session, Viewer: DeskApi.AnonymousViewer, Mode: HelloMode()) { Anonymous = true }
+            : new DeskHello(_session, Mode: HelloMode());
+        await SendAsync(DeskOps.Hello, ToData(hello));
         using var registration = cancellationToken.Register(() => _ready.TrySetCanceled(cancellationToken));
         await _ready.Task;
     }
@@ -603,8 +656,16 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
                 var (op, data, payload) = DeskWire.Decode(message.Value);
                 switch (op)
                 {
-                    case "screen.ended":
-                        reason = Text(data, "message") ?? (Text(data, "reason") == "taken" ? "Die Sitzung wird jetzt an anderer Stelle angezeigt." : null);
+                    case ScreenEnded.Op:
+                        EndReason = Text(data, "reason");
+                        reason = EndReason == ScreenEnded.TimeLimit
+                            ? DeskAnonymousWords.TimeLimitEnded
+                            : Text(data, "message") ?? EndReason switch
+                            {
+                                "taken" => "Die Sitzung wird jetzt an anderer Stelle angezeigt.",
+                                ScreenEnded.Admin => $"Ein Administrator von „{_target.ServerName}“ hat die Sitzung beendet.",
+                                _ => null,
+                            };
                         goto ended;
                     case "screen.error":
                         reason = Text(data, "message") ?? $"„{_target.ServerName}“ konnte die Sitzung nicht öffnen.";
@@ -646,6 +707,13 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
                 if (!AcceptMode(Text(data, "mode")))
                 {
                     break;
+                }
+
+                // Step 13: an anonymous session says until when it runs (the host's yes + 15 minutes, never later than the relay's own limit).
+                if (Text(data, "until") is { } until && DateTimeOffset.TryParse(until, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var end))
+                {
+                    Until = end;
+                    _callbacks.LimitChanged?.Invoke(end);
                 }
 
                 SetPhase(DeskPhase.Opening);
@@ -810,7 +878,8 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     /// </summary>
     public bool OfferPermanent()
     {
-        if (Phase != DeskPhase.Open)
+        // never from an anonymous session (step 13: the server and the host refuse it as well)
+        if (Phase != DeskPhase.Open || _target.Anonymous)
         {
             return false;
         }

@@ -19,7 +19,13 @@ public sealed record QuickDeskName(Uri Server, string? Invite, string? Name)
     /// The master server (a MatDesk): MatDesk always has it as an account (<c>DeskServers</c>), and a QuickDesk whose file name names no server connects to it at once.
     /// Here because this file is the one QuickDesk and MatDesk.Core share.
     /// </summary>
-    public const string MasterUrl = "https://desk.thixapps.de";
+    public const string MasterUrl = "https://desk.matcloud.info";
+
+    /// <summary>
+    /// Where the master was before (step 13: it moved from desk.thixapps.de to desk.matcloud.info; the old address stays a second address of the same instance, so QuickDesk files whose
+    /// code names it keep working). MatDesk recognises an account with one of them as the master and moves it to <see cref="MasterUrl"/>.
+    /// </summary>
+    public static readonly IReadOnlyList<string> FormerMasterUrls = ["https://desk.thixapps.de"];
 
     /// <summary>The start of the name; what follows is the code.</summary>
     public const string Prefix = "QuickDesk_";

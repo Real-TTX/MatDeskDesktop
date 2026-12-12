@@ -103,7 +103,7 @@ internal static class SelfTest
             SettingsStore.Reset();
             var accounts = DeskServers.Accounts();
             Ensure(accounts.Count == 3 && DeskServers.Default()?.Id == SampleData.OfficeServerId, "servers not read back");
-            Ensure(DeskServers.Master() is { Name: "desk.thixapps.de", ServerUrl: DeskServers.MasterUrl } master && master.Id == DeskServers.MasterId, "the master server is not there");
+            Ensure(DeskServers.Master() is { Name: "desk.matcloud.info", ServerUrl: DeskServers.MasterUrl } master && master.Id == DeskServers.MasterId, "the master server is not there");
             Ensure(DeskServers.ReadToken(DeskServers.Find(SampleData.OfficeServerId)!) == "mgd_sample", "the token is not in the vault");
             var check = await DeskServers.CheckAsync(SampleData.OfficeUrl);
             Ensure(check.IsDeskServer, check.Message);

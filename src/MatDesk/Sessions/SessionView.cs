@@ -86,9 +86,11 @@ public sealed partial class SessionView : UserControl, IScreenHost
         bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, _controlInstead, request, BuildPermanent(), BuildShare(), BuildMonitors(), _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
         bar.Children.Add(Ui.Docked(new Border { Margin = new Thickness(0, 0, 12, 0), Child = _pill, VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
         // The badge and the name of the other computer (it shrinks with an ellipsis when the window is narrow); the direction in words and the way it goes (the server) are in the tip, the status bar below and the tab.
-        var left = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
+        var left = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"), ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
         left.Children.Add(Ui.Cell(badge, 0, 0));
-        left.Children.Add(Ui.Cell(direction, 0, 1));
+        // step 13: "Anonym · noch 12:41" beside the badge while a session without a sign-in runs
+        left.Children.Add(Ui.Cell(_limitBadge, 0, 1));
+        left.Children.Add(Ui.Cell(direction, 0, 2));
         bar.Children.Add(left);
 
         _overlayTitle.Use(TextBlock.ForegroundProperty, "Mat.Text");
@@ -265,8 +267,10 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 MonitorsChanged = state => Ui.Post(() => ShowMonitors(state)),
                 SelfViewChanged = self => Ui.Post(() => ApplySelf(self)),
                 PointerMoved = pointer => Ui.Post(() => MovePointer(pointer)),
+                LimitChanged = until => Ui.Post(() => ApplyLimit(until)),
             }, decoder, ScreenOptions());
             _backend = backend;
+            Ui.Post(StartLimit);
             await backend.ConnectAsync(token);
             _isConnected = true;
             _everConnected = true;
@@ -285,7 +289,15 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 ApplySelf(backend.SelfView);
             });
             var reason = await backend.RunAsync(token);
-            Ui.Post(() => Ended(reason is { Length: > 0 } ? $"Die Sitzung wurde beendet: {reason}" : "Die Sitzung wurde beendet."));
+            if (backend.EndReason == ScreenEnded.TimeLimit)
+            {
+                // step 13: the 15 minutes of an anonymous session are over - "Neu verbinden" asks for a new session (password and question again)
+                Ui.Post(EndedByLimit);
+            }
+            else
+            {
+                Ui.Post(() => Ended(reason is { Length: > 0 } ? $"Die Sitzung wurde beendet: {reason}" : "Die Sitzung wurde beendet."));
+            }
         }
         catch (OperationCanceledException)
         {
@@ -359,8 +371,18 @@ public sealed partial class SessionView : UserControl, IScreenHost
         ResetMode();
         ResetPermanent();
         ResetScreens();
+        ResetLimit();
         OfferRemember();
         ShowState("Getrennt", "x-circle", Tone.Muted, "Getrennt", message, "x-circle");
+        _reconnect.IsVisible = true;
+    }
+
+    /// <summary>Step 13: an anonymous session ran its 15 minutes - said so, and "Neu verbinden" (a new session: the password and the question at the other PC again).</summary>
+    private void EndedByLimit()
+    {
+        Ended(DeskAnonymousWords.TimeLimitEnded);
+        EndedByTimeLimit = true;
+        ShowState(DeskAnonymousWords.TimeLimitTitle, "clock", Tone.Warning, DeskAnonymousWords.TimeLimitTitle, DeskAnonymousWords.TimeLimitEnded + " Mit „Neu verbinden“ beginnt eine neue – mit Kennwort und Nachfrage am anderen PC.", "clock");
         _reconnect.IsVisible = true;
     }
 
@@ -372,6 +394,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         EndShare();
         ResetMode();
         ResetScreens();
+        ResetLimit();
         var (word, title) = exception.Reason switch
         {
             DeskDeniedReasons.ViewUnsupported => ("Nur ansehen nicht möglich", "„Nur ansehen“ geht hier nicht"),

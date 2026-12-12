@@ -43,7 +43,7 @@ internal sealed class FakeDeskHostServer : IAsyncDisposable
     /// <summary>The answer says the ID is this PC's fixed one (the host sent a key and the server keeps it).</summary>
     public bool PcId { get; set; }
 
-    /// <summary>QuickDesk mode "invite" (as desk.thixapps.de): a registration without an invitation is refused with 403 invite_required, as Mat.Desk.Server does.</summary>
+    /// <summary>QuickDesk mode "invite" (as desk.matcloud.info): a registration without an invitation is refused with 403 invite_required, as Mat.Desk.Server does.</summary>
     public bool InviteOnly { get; set; }
 
     public static async Task<FakeDeskHostServer> StartAsync()
@@ -116,6 +116,34 @@ internal sealed class FakeDeskHostServer : IAsyncDisposable
 
         return SendAsync(DeskOps.Hello, hello);
     }
+
+    /// <summary>
+    /// Step 13: an anonymous viewer as the server (or a relay node) sends it - the name is always "Anonym", never an invitation of its own, the limit in seconds. A name the viewer would like
+    /// (<paramref name="viewer"/>) must never show.
+    /// </summary>
+    public Task AnonymousHelloAsync(string session, int limit = 900, string viewer = DeskApi.AnonymousViewer, string? mode = null)
+    {
+        var hello = new JsonObject { ["session"] = session, ["viewer"] = viewer, ["server"] = Name, ["inviteOwner"] = false, ["anonymous"] = true, ["limit"] = limit };
+        if (mode is not null)
+        {
+            hello["mode"] = mode;
+        }
+
+        return SendAsync(DeskOps.Hello, hello);
+    }
+
+    /// <summary>The first frame of the host on the attach socket: its agent hello (with "deskFeatures"). Call it before anything else is read.</summary>
+    public async Task<AgentFrame?> AgentHelloAsync()
+    {
+        var socket = await HostAsync();
+        _pending ??= ReadAsync(socket);
+        var frame = await _pending.WaitAsync(TimeSpan.FromSeconds(15));
+        _pending = null;
+        return frame;
+    }
+
+    /// <summary>The next frame of the host whatever it is (screen.ended of the time limit, say). Null when the socket closed.</summary>
+    public async Task<AgentFrame?> NextFrameAsync() => await AgentHelloAsync();
 
     /// <summary>The viewer, who only watches, asks to steer now.</summary>
     public Task RequestControlAsync(string session) => SendAsync(DeskOps.RequestControl, new JsonObject { ["session"] = session });
