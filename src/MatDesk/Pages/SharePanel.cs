@@ -276,6 +276,9 @@ public sealed class SharePanel : UserControl
     /// <summary>The lines of the tile that say a problem (tests): the fixed ID is busy, the server refused, the connection is lost, an unknown agent.</summary>
     public IReadOnlyList<string> ProblemLines => _problems.IsVisible ? [.. _problems.Children.OfType<Control>().Select(line => ToolTip.GetTip(line) as string ?? "")] : [];
 
+    /// <summary>The controls of the rows built from children - facts, problems, notices (tests: they stay the same while what they show does not change).</summary>
+    public IReadOnlyList<Control> RowControls => [.. _facts.Children, .. _problems.Children, .. _notices.Children];
+
     /// <summary>The short words of those lines as they stand in the tile (tests).</summary>
     public IReadOnlyList<string> ProblemWords => _problems.IsVisible ? [.. _problems.Children.OfType<Control>().Select(line => line.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault()?.Text ?? "")] : [];
 
@@ -538,7 +541,40 @@ public sealed class SharePanel : UserControl
 
     // ---- state ----
 
-    private void OnShareChanged() => Ui.Post(ShowShare);
+    // ShareThisPc.Changed comes from any thread and often in bursts (every try while the server is away, every notice): one ShowShare waits at most -
+    // the later ones are covered by it, since it reads the state when it runs. Posting one per event let the queue grow faster than a slow machine drew it
+    // (the UI tests hung on the macOS runner with a retry every 50 ms, 12.12.2026).
+    private int _shareShowPosted;
+
+    private void OnShareChanged()
+    {
+        if (Interlocked.Exchange(ref _shareShowPosted, 1) == 1)
+        {
+            return;
+        }
+
+        Ui.Post(() =>
+        {
+            Volatile.Write(ref _shareShowPosted, 0);
+            ShowShare();
+        });
+    }
+
+    // What the rows built from children show now: they are built again only when it changed (a rebuild attaches new controls every time).
+    private string? _noticesKey;
+    private string? _factsKey;
+    private string? _problemsKey;
+
+    private static bool Unchanged(ref string? key, string next)
+    {
+        if (key == next)
+        {
+            return true;
+        }
+
+        key = next;
+        return false;
+    }
 
     private void OnSettingsChanged(object? sender, AppSettings settings) => Ui.Post(() =>
     {
@@ -633,13 +669,17 @@ public sealed class SharePanel : UserControl
         _allowanceOff.Text = agent
             ? "Solange der Agent die ID hält, gelten die Regeln des unbeaufsichtigten Zugriffs."
             : "Zwischenablage, Dateien und Ton für den, der zusieht, stellst du hier ein, sobald die Freigabe an ist.";
-        _notices.Children.Clear();
-        foreach (var entry in ShareThisPc.RecentNotices)
+        var notices = ShareThisPc.RecentNotices
+            .Select(entry => (entry.Time, Line: ShareNotices.Describe(entry.Notice, entry.Anonymous ? AnonymousWords.Name : entry.Viewer)))
+            .Where(entry => entry.Line.Length > 0)
+            .Select(entry => $"{entry.Time:HH:mm}  {entry.Line}")
+            .ToList();
+        if (!Unchanged(ref _noticesKey, string.Join("\n", notices)))
         {
-            var line = ShareNotices.Describe(entry.Notice, entry.Anonymous ? AnonymousWords.Name : entry.Viewer);
-            if (line.Length > 0)
+            _notices.Children.Clear();
+            foreach (var notice in notices)
             {
-                _notices.Children.Add(new TextBlock { Text = $"{entry.Time:HH:mm}  {line}", TextWrapping = TextWrapping.Wrap, FontSize = 12 }.Use(TextBlock.ForegroundProperty, "Mat.Text"));
+                _notices.Children.Add(new TextBlock { Text = notice, TextWrapping = TextWrapping.Wrap, FontSize = 12 }.Use(TextBlock.ForegroundProperty, "Mat.Text"));
             }
         }
 
@@ -761,8 +801,14 @@ public sealed class SharePanel : UserControl
     private void ShowFacts()
     {
         var state = ShareThisPc.State;
+        var withAllowed = state.IsOn && state.Phase != SharePhase.Agent;
+        if (Unchanged(ref _factsKey, $"{withAllowed}|{state.Allowed}|{_narrow}|{_unattendedShort}|{_unattendedTone}"))
+        {
+            return;
+        }
+
         _facts.Children.Clear();
-        if (state.IsOn && state.Phase != SharePhase.Agent)
+        if (withAllowed)
         {
             var allowed = state.Allowed;
             var parts = new List<(string Icon, string Text)>();
@@ -820,29 +866,38 @@ public sealed class SharePanel : UserControl
     // What is wrong stays in the tile, in one short line each (the whole sentence is the tip): the fixed ID is busy, the share's problem, the switch that did not work, an agent nobody knows.
     private void ShowProblems()
     {
-        _problems.Children.Clear();
+        var lines = new List<(string Text, string Whole, Tone Tone)>();
         var state = ShareThisPc.State;
         if (state.IsOn && state.DeskId is not null && state.FixedIdBusy && state.Phase != SharePhase.Agent)
         {
-            _problems.Children.Add(ProblemLine("Feste ID belegt – diese ID gilt nur für diesen Start", ShareThisPc.FixedIdBusyText, Tone.Warning));
+            lines.Add(("Feste ID belegt – diese ID gilt nur für diesen Start", ShareThisPc.FixedIdBusyText, Tone.Warning));
         }
 
         if (_shareProblem.Length > 0)
         {
-            _problems.Children.Add(ProblemLine(_shareProblemShort.Length > 0 ? _shareProblemShort : Shortened(_shareProblem), _shareProblem, state.Phase is SharePhase.Off or SharePhase.Connecting ? Tone.Muted : Tone.Warning));
+            lines.Add((_shareProblemShort.Length > 0 ? _shareProblemShort : Shortened(_shareProblem), _shareProblem, state.Phase is SharePhase.Off or SharePhase.Connecting ? Tone.Muted : Tone.Warning));
         }
 
         if (_switchError.Length > 0)
         {
-            _problems.Children.Add(ProblemLine("Nicht freigegeben: " + Shortened(_switchError), _switchError, Tone.Danger));
+            lines.Add(("Nicht freigegeben: " + Shortened(_switchError), _switchError, Tone.Danger));
         }
 
         if (UnattendedAccess.HasUnknownAgent && !AccessPolicy.IsUnattendedDisabled)
         {
-            _problems.Children.Add(ProblemLine("Unbekannter MatGate-Agent auf diesem PC – „Optionen“", _orphan.Text ?? "", Tone.Warning));
+            lines.Add(("Unbekannter MatGate-Agent auf diesem PC – „Optionen“", _orphan.Text ?? "", Tone.Warning));
         }
 
-        _problems.IsVisible = _problems.Children.Count > 0;
+        if (!Unchanged(ref _problemsKey, string.Join("\n", lines.Select(line => $"{line.Tone}|{line.Text}|{line.Whole}"))))
+        {
+            _problems.Children.Clear();
+            foreach (var (text, whole, tone) in lines)
+            {
+                _problems.Children.Add(ProblemLine(text, whole, tone));
+            }
+        }
+
+        _problems.IsVisible = lines.Count > 0;
     }
 
     /// <summary>The first part of a sentence (up to a bracket, a dash, a semicolon or the end of the first sentence): what fits into one short line; the whole sentence is the tip.</summary>
