@@ -21,4 +21,10 @@ public sealed record DeskTarget(Guid ServerId, string ServerName, string DeskId,
 
     /// <summary>What the host is, when the list said so: <c>"quick"</c> (a QuickDesk program) or <c>"device"</c> (an installed agent); null for an ID that was typed (the server answers "not_a_quickdesk" to an offer for a device).</summary>
     public string? HostKind { get; init; }
+
+    /// <summary>
+    /// Step 13: connect WITHOUT a sign-in (this computer is not signed in to the server, the server lists <c>anonymous</c>): the session is asked for at <c>POST /api/desk/anonymous</c>
+    /// (a new one per connect), runs over the ticket's relay address, always asks the password, and ends after at most 15 minutes. Never to a device of the unattended access.
+    /// </summary>
+    public bool Anonymous { get; init; }
 }

@@ -46,6 +46,7 @@ internal static class Snapshot
         "main-start", "main-start-computers", "main-start-options", "main-start-incoming", "main-start-invite", "main-server-form", "main-server-form-master",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
         "main-about", "main-folded", "toast",
+        "share-question-anonymous", "share-bar-anonymous", "session-anonymous", "session-time-limit",
     ];
 
     /// <summary>Every file a snapshot writes (the tray icons are the same in both themes).</summary>
@@ -129,6 +130,7 @@ internal static class Snapshot
                 RenderSetup(folder, theme, report);
                 RenderMainWindow(folder, theme, report);
                 RenderToast(folder, theme, report);
+                RenderAnonymous(folder, theme, report);
             }
 
             RenderTrayIcons(folder, report);
@@ -300,6 +302,55 @@ internal static class Snapshot
         Save(toast, folder, $"toast-{theme}.png", report);
         toast.Close();
         Settle(toast);
+    }
+
+    /// <summary>
+    /// Step 13, anonymous connections: at this PC the question of an anonymous viewer ("ANONYME VERBINDUNG" on top, "Anonym", the 15 minutes) and the red bar with the countdown - in German, as
+    /// a German system shows them -, and as the viewer the session without a sign-in with its pill "Anonym · noch 12:41" and its end after the 15 minutes. Nothing connects.
+    /// </summary>
+    private static void RenderAnonymous(string folder, string theme, SnapshotReport report)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentUICulture;
+        var clock = Share.AnonymousWords.Clock;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+        Share.AnonymousWords.Clock = () => AppClock.UtcNow;
+        var until = AppClock.UtcNow.AddMinutes(12).AddSeconds(41);
+        try
+        {
+            var request = new Matgate.Agent.Desk.DeskRequest(DeskApi.AnonymousViewer, "MatDesk", false, CancellationToken.None) { Anonymous = true, Limit = DeskApi.AnonymousLimit };
+            var dialog = new Share.AccessDialog(request, "desk.matcloud.info", AppInfo.DisplayName);
+            dialog.Show();
+            Settle(dialog);
+            Save(dialog, folder, $"share-question-anonymous-{theme}.png", report);
+            dialog.Close();
+
+#pragma warning disable CS0618 // Avalonia marks the constructor of Screen as one for platforms: the picture is one.
+            var screen = new Avalonia.Platform.Screen(1.0, new PixelRect(0, 0, 1920, 1080), new PixelRect(0, 0, 1920, 1080), true);
+#pragma warning restore CS0618
+            var overlay = new Share.SessionOverlay(() => [screen], () => { }, product: AppInfo.DisplayName, endDescription: "Sitzung beenden", revoke: () => { });
+            overlay.Show(DeskApi.AnonymousViewer, DeskModes.Control, anonymous: true, until: until);
+            Settle(overlay.Bar!);
+            Save(overlay.Bar!, folder, $"share-bar-anonymous-{theme}.png", report);
+            overlay.Hide();
+
+            var view = new Sessions.SessionView(new DeskTarget(SampleData.LabServerId, "Support Labor", SampleData.MuellerDeskId, "MUELLER-PC") { Anonymous = true });
+            view.PrepareSnapshot();
+            var window = new Window { Width = 1280, Height = 720, Content = view, Title = "MatDesk" };
+            window.Use(Avalonia.Controls.Primitives.TemplatedControl.BackgroundProperty, "Mat.Surface");
+            window.Show();
+            view.SnapshotAnonymous(until);
+            Settle(window);
+            Save(window, folder, $"session-anonymous-{theme}.png", report);
+            view.SnapshotTimeLimit();
+            Settle(window);
+            Save(window, folder, $"session-time-limit-{theme}.png", report);
+            window.Close();
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = culture;
+            Share.AnonymousWords.Clock = clock;
+        }
     }
 
     /// <summary>

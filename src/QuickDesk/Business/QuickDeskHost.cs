@@ -49,7 +49,7 @@ public sealed class QuickDeskHost : IQuickDeskHost
     private string _serverName;
     private bool _accepted;
     private bool _started;
-    private (string Mode, DeskRequestKind Kind)? _asked;
+    private (string Mode, DeskRequestKind Kind, bool Anonymous)? _asked;
     private readonly string _machineName;
     private readonly string _version;
 
@@ -76,6 +76,9 @@ public sealed class QuickDeskHost : IQuickDeskHost
             // "Dauerhafter Zugriff": offered only with a dialog of its own (a program without one does not say "permanent" in its hello, and no supporter can offer it)
             ConfirmPermanent = confirmPermanent,
             InstallPermanent = confirmPermanent is null ? null : installPermanent ?? InstallAsync,
+            // Step 13: anonymous viewers (no account, the password and the question always, at most 15 minutes) - the window shows them as such: "ANONYME VERBINDUNG" in the question
+            // (AccessDialog), the name "Anonym" and the countdown to SessionUntil in the window and the red bar (QuickDeskState.Anonymous/Until).
+            AllowAnonymous = true,
         };
         _machineName = hostOptions.Name;
         _version = hostOptions.Version;
@@ -116,7 +119,7 @@ public sealed class QuickDeskHost : IQuickDeskHost
                 _ => QuickDeskPhase.Stopped,
             };
             string name;
-            (string Mode, DeskRequestKind Kind)? asked;
+            (string Mode, DeskRequestKind Kind, bool Anonymous)? asked;
             lock (_gate)
             {
                 name = _serverName;
@@ -145,6 +148,8 @@ public sealed class QuickDeskHost : IQuickDeskHost
                 FixedIdBusy = _host.FixedIdBusy,
                 ViewedMonitor = _host.ViewedMonitor is { } viewed ? new Matgate.Agent.Overlay.OverlayRect(viewed.Left, viewed.Top, viewed.Width, viewed.Height) : null,
                 Permanent = _host.Permanent is { Step: not DeskPermanentStep.Idle } permanent ? new QuickDeskPermanent(permanent.Step, permanent.Supporter, permanent.Result) : null,
+                Anonymous = viewer is not null && (_host.ViewerAnonymous || asked is { Anonymous: true }),
+                Until = phase == QuickDeskPhase.Watching ? _host.SessionUntil : null,
             };
         }
     }
@@ -197,7 +202,7 @@ public sealed class QuickDeskHost : IQuickDeskHost
     {
         lock (_gate)
         {
-            _asked = (request.Mode, request.Kind);
+            _asked = (request.Mode, request.Kind, request.Anonymous);
         }
 
         Changed?.Invoke();

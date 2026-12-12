@@ -40,7 +40,7 @@
   -->
   <PropertyGroup>
     <MatDeskMajor>0</MatDeskMajor>
-    <MatDeskMinor>4</MatDeskMinor>
+    <MatDeskMinor>5</MatDeskMinor>
 
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
     <Channel Condition="'$(Channel)' == ''">local</Channel>

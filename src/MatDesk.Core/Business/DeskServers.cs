@@ -76,7 +76,7 @@ public static class DeskServers
 
     // ---- The built-in master server ----
 
-    /// <summary>The master server (desk.thixapps.de, a MatDesk) that every MatDesk has as an account; the same constant QuickDesk connects to.</summary>
+    /// <summary>The master server (desk.matcloud.info, a MatDesk; before step 13 desk.thixapps.de) that every MatDesk has as an account; the same constant QuickDesk connects to.</summary>
     public const string MasterUrl = QuickDeskName.MasterUrl;
 
     /// <summary>The id the master gets when MatDesk adds it: the same on every computer, so ThixCloud sees one account and not one per computer.</summary>
@@ -94,12 +94,29 @@ public static class DeskServers
     /// </summary>
     public static string? MasterAddress { get; internal set; } = MasterUrl;
 
-    /// <summary>"desk.thixapps.de": the host of the master, its first name and the name in its messages.</summary>
-    public static string MasterHost => MasterAddress is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.IdnHost : "desk.thixapps.de";
+    /// <summary>
+    /// The addresses the master had before (<see cref="QuickDeskName.FormerMasterUrls"/>: desk.thixapps.de). An account with one of them IS the master and is moved to <see cref="MasterAddress"/>
+    /// by <see cref="EnsureMaster"/>. Tests point it at stand-ins.
+    /// </summary>
+    public static IReadOnlyList<string> FormerMasterAddresses { get; internal set; } = QuickDeskName.FormerMasterUrls;
 
-    /// <summary>Whether an account is the built-in master: the one with the master's address (whatever its id - one typed in by hand before is the master too).</summary>
-    public static bool IsMaster(DeskServerAccount? account) =>
-        account is not null && MasterAddress is { } url && string.Equals(account.ServerUrl.TrimEnd('/'), url, StringComparison.OrdinalIgnoreCase);
+    /// <summary>"desk.matcloud.info": the host of the master, its first name and the name in its messages.</summary>
+    public static string MasterHost => MasterAddress is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.IdnHost : "desk.matcloud.info";
+
+    /// <summary>
+    /// Whether an account is the built-in master: the one with the master's address - or one it had before (<see cref="FormerMasterAddresses"/>, until <see cref="EnsureMaster"/> moves it) -,
+    /// whatever its id (one typed in by hand before is the master too).
+    /// </summary>
+    public static bool IsMaster(DeskServerAccount? account) => account is not null && IsMasterAddress(account.ServerUrl);
+
+    /// <summary>The address is the master's or one the master had before (none while there is no master).</summary>
+    public static bool IsMasterAddress(string? serverUrl) =>
+        MasterAddress is { } url && serverUrl is not null
+        && (string.Equals(serverUrl.TrimEnd('/'), url, StringComparison.OrdinalIgnoreCase) || IsFormerMasterAddress(serverUrl));
+
+    /// <summary>The address is one the master had before (desk.thixapps.de).</summary>
+    public static bool IsFormerMasterAddress(string? serverUrl) =>
+        MasterAddress is not null && serverUrl is not null && FormerMasterAddresses.Any(former => string.Equals(serverUrl.TrimEnd('/'), former.TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
 
     public static bool IsMaster(Guid id) => IsMaster(Find(id));
 
@@ -126,15 +143,18 @@ public static class DeskServers
         {
             var settings = SettingsService.Get();
             var master = settings.Servers.FirstOrDefault(IsMaster);
-            if (master is not null && settings.Servers.Any(server => server.Id == settings.DefaultServerId))
+            if (master is not null && settings.Servers.Any(server => server.Id == settings.DefaultServerId) && !settings.Servers.Any(server => IsFormerMasterAddress(server.ServerUrl))
+                && settings.Servers.Count(IsMaster) == 1)
             {
                 return master;
             }
 
+            var dropped = new List<DeskServerAccount>();
             var saved = SettingsService.UpdateServers(current =>
             {
-                var next = current;
-                var known = current.Servers.FirstOrDefault(IsMaster);
+                dropped.Clear();
+                var next = WithOneMaster(MovedToMasterAddress(current, url), dropped);
+                var known = next.Servers.FirstOrDefault(IsMaster);
                 var shown = known ?? current.Servers.FirstOrDefault(); // what Default() shows for a default that points nowhere
                 if (known is null)
                 {
@@ -164,6 +184,11 @@ public static class DeskServers
 
                 return next.Servers.Any(server => server.Id == next.DefaultServerId) ? next : next with { DefaultServerId = (shown ?? known).Id };
             });
+            foreach (var account in dropped.Where(account => account.IsSignedIn))
+            {
+                ForgetSignIn(account.Id); // the sign-in of a master account that went: the token belongs to that id
+            }
+
             CloudSyncService.Kick();
             return saved.Servers.FirstOrDefault(IsMaster);
         }
@@ -172,6 +197,78 @@ public static class DeskServers
             Log.Warning($"The master server could not be added: {exception.Message}");
             return null;
         }
+    }
+
+    /// <summary>
+    /// Step 13: the master moved (desk.thixapps.de -> desk.matcloud.info, the same instance under a second address). An account with a former address is moved IN PLACE: its address becomes
+    /// <paramref name="url"/>, its id, its device, its user and its protected token stay (the vault keys the token by the account's id; the server is the same, so the sign-in still counts) - never
+    /// through <see cref="SaveAsync"/>, which forgets the sign-in on a new address. A name that is just the old host becomes the new one, and the change stamp moves on, so ThixCloud carries the
+    /// new address to the other computers.
+    /// </summary>
+    private static AppSettings MovedToMasterAddress(AppSettings settings, string url)
+    {
+        if (!settings.Servers.Any(server => IsFormerMasterAddress(server.ServerUrl)))
+        {
+            return settings;
+        }
+
+        var host = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.IdnHost : url;
+        return settings with
+        {
+            Servers = [.. settings.Servers.Select(server =>
+            {
+                if (!IsFormerMasterAddress(server.ServerUrl))
+                {
+                    return server;
+                }
+
+                var oldHost = Uri.TryCreate(server.ServerUrl, UriKind.Absolute, out var old) ? old.IdnHost : server.ServerUrl;
+                Log.Info($"The master server moved: the account of {server.ServerUrl} now goes to {url} (sign-in kept).");
+                return server with
+                {
+                    ServerUrl = url,
+                    Name = string.Equals(server.Name.Trim(), oldHost, StringComparison.OrdinalIgnoreCase) || server.Name.Trim().Length == 0 ? host : server.Name,
+                    UpdateDate = SyncLedger.NextStamp(server.UpdateDate),
+                };
+            })],
+        };
+    }
+
+    /// <summary>
+    /// Step 13: after the move the master can be there twice - the moved account of the former address and one that had the new address already: a copy an older MatDesk made of the move
+    /// (<see cref="CloudSyncItems.MovedMasterId"/>, maybe signed in since), or one the user typed in by hand before. Both would be the master and neither could be removed, so ONE stays: the one
+    /// the unattended access hangs on, else a signed-in one, else the one the share goes through, else <see cref="MasterId"/>, else not a moved-master copy, else the first. The others go here
+    /// only (no tombstone: other computers skip such an item as the master known under another id); their favourites, the default and the share's server go to the one that stays, and their
+    /// sign-in is forgotten (<paramref name="dropped"/>; the token is keyed by their id).
+    /// </summary>
+    private static AppSettings WithOneMaster(AppSettings settings, List<DeskServerAccount> dropped)
+    {
+        var masters = settings.Servers.Where(IsMaster).ToList();
+        if (masters.Count < 2)
+        {
+            return settings;
+        }
+
+        var keep = masters
+            .OrderByDescending(server => settings.Unattended?.ServerId == server.Id)
+            .ThenByDescending(server => server.IsSignedIn)
+            .ThenByDescending(server => settings.ShareServerId == server.Id)
+            .ThenByDescending(server => server.Id == MasterId)
+            .ThenByDescending(server => server.Id != CloudSyncItems.MovedMasterId(server.ServerUrl))
+            .First();
+        var gone = masters.Where(server => server.Id != keep.Id).ToList();
+        var ids = gone.Select(server => server.Id).ToHashSet();
+        dropped.AddRange(gone);
+        Log.Info($"The master server was there {masters.Count} times (after its move) - one account stays, {gone.Count} went.");
+        return settings with
+        {
+            Servers = [.. settings.Servers.Where(server => !ids.Contains(server.Id))],
+            Favorites = [.. settings.Favorites.Select(favorite => ids.Contains(favorite.ServerId) ? favorite with { ServerId = keep.Id } : favorite)],
+            DefaultServerId = settings.DefaultServerId is { } chosen && ids.Contains(chosen) ? keep.Id : settings.DefaultServerId,
+            ShareServerId = settings.ShareServerId is { } share && ids.Contains(share) ? keep.Id : settings.ShareServerId,
+            ShareInvite = settings.ShareInvite is { } invite && ids.Contains(invite.ServerId) ? invite with { ServerId = keep.Id } : settings.ShareInvite, // the same server: its invitation still counts
+            MonitorChoices = [.. settings.MonitorChoices.Select(choice => ids.Contains(choice.ServerId) ? choice with { ServerId = keep.Id } : choice)],
+        };
     }
 
     /// <summary>
@@ -246,6 +343,12 @@ public static class DeskServers
         if (existing.Any(item => item.Id != account.Id && string.Equals(item.ServerUrl, url, StringComparison.OrdinalIgnoreCase)))
         {
             throw new BusinessException("Dieser Server ist schon eingerichtet.", nameof(DeskServerAccount.ServerUrl));
+        }
+
+        // The master's address and the ones it had before (desk.thixapps.de) are ONE server: a second account of it would be the master a second time, which cannot be removed.
+        if (IsMasterAddress(url) && existing.Any(item => item.Id != account.Id && IsMaster(item)))
+        {
+            throw new BusinessException($"Dieser Server ist schon eingerichtet (Hauptserver {MasterHost}).", nameof(DeskServerAccount.ServerUrl));
         }
 
         if (Find(account.Id) is { } master && IsMaster(master) && !string.Equals(master.ServerUrl, url, StringComparison.OrdinalIgnoreCase))

@@ -57,6 +57,17 @@ internal sealed class FakeDeskServer : HttpMessageHandler
 
     public HttpStatusCode QuickDeskStatus { get; set; } = HttpStatusCode.OK;
 
+    // ---- step 13: anonymous sessions (POST /api/desk/anonymous, no token) ----
+
+    /// <summary>What was asked for, with the Authorization header (there must be none).</summary>
+    public List<(AnonymousRequest? Request, string? Authorization)> AnonymousRequests { get; } = [];
+
+    /// <summary>When set, an anonymous session is refused with this status and error word (null: no body).</summary>
+    public (HttpStatusCode Status, string? Error)? AnonymousRefusal { get; set; }
+
+    /// <summary>The relay node the answer names (the session's socket is <c>&lt;RelayBase&gt;/r/&lt;session&gt;</c>).</summary>
+    public string RelayBase { get; set; } = "wss://server1.desk.example.net";
+
 
     // ---- devices of "Unbeaufsichtigter Zugriff" ----
 
@@ -144,6 +155,20 @@ internal sealed class FakeDeskServer : HttpMessageHandler
             return file;
         }
 
+        // Step 13: an anonymous session is asked for WITHOUT a token.
+        if (path == DeskApi.AnonymousPath && request.Method == HttpMethod.Post)
+        {
+            var asked = await request.Content!.ReadFromJsonAsync<AnonymousRequest>(DeskApi.Json, cancellationToken);
+            AnonymousRequests.Add((asked, request.Headers.Authorization?.ToString()));
+            if (AnonymousRefusal is { } refused)
+            {
+                return new HttpResponseMessage(refused.Status) { Content = refused.Error is null ? new StringContent("") : JsonContent.Create(new { error = refused.Error }) };
+            }
+
+            var session = "a" + AnonymousRequests.Count.ToString("x32");
+            return Json(new AnonymousResponse(session, $"{RelayBase}/r/{session}", $"ticket-{AnonymousRequests.Count}.sig", DateTimeOffset.UtcNow.AddSeconds(60), 900));
+        }
+
         Authorizations.Add(request.Headers.Authorization?.ToString());
         if (request.Headers.Authorization?.Parameter != Token || !TokenValid)
         {
@@ -228,6 +253,9 @@ internal sealed class FakeDeskScreenServer : IDisposable
 
     public string? Token { get; private set; }
 
+    /// <summary>Every address MatDesk opened, with its token (null: none - an anonymous session).</summary>
+    public List<(Uri Uri, string? Token)> AskedAll { get; } = [];
+
     /// <summary>When set, MatDesk's connect fails as if the server answered with this status.</summary>
     public HttpStatusCode? Refuse { get; set; }
 
@@ -242,10 +270,11 @@ internal sealed class FakeDeskScreenServer : IDisposable
     /// <summary>The server's end of the socket, once MatDesk connected.</summary>
     public Task<WebSocket> Far => _far.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
-    private async Task<WebSocket> ConnectAsync(Uri uri, string token, CancellationToken cancellationToken)
+    private async Task<WebSocket> ConnectAsync(Uri uri, string? token, CancellationToken cancellationToken)
     {
         Asked = uri;
         Token = token;
+        AskedAll.Add((uri, token));
         if (Refuse is { } status)
         {
             throw new ServerSocketException(status, "refused");
