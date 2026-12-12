@@ -34,6 +34,12 @@ public sealed class SessionOverlay
     /// <summary>A bar narrower than this (device-independent pixels) has "Beenden" and "Nur noch ansehen lassen" as icons only, so the text keeps its room.</summary>
     public const double CompactBelow = 700;
 
+    /// <summary>step 13: the font size of the headline of an anonymous compact bar, which has a row of its own over the whole width (the bar can be 48 DIP high: 8 % of 600 px; 49 DIP at 1366x768, 125 %).</summary>
+    public const double HeadlineSizeStacked = 12;
+
+    /// <summary>step 13: the height of the buttons and switches under the headline's own row of an anonymous compact bar.</summary>
+    public const double StackedButtonHeight = 28;
+
     /// <summary>How long a burst of display changes settles before the overlay is laid out again.</summary>
     internal static TimeSpan Settle { get; set; } = TimeSpan.FromMilliseconds(300);
 
@@ -68,6 +74,7 @@ public sealed class SessionOverlay
     private OverlayRect? _captured;
     private string? _fingerprint;
     private bool _anonymous;
+    private bool _builtAnonymous;
     private DateTimeOffset? _until;
     private readonly DispatcherTimer _countdown = new() { Interval = TimeSpan.FromSeconds(1) };
 
@@ -232,9 +239,10 @@ public sealed class SessionOverlay
         _controlRequested = controlRequested;
         _captured = captured is { Width: > 0, Height: > 0 } ? captured : null;
         var screens = ScreensOf(_screens());
-        if (IsShown && (!IsComplete || OverlayLayout.Fingerprint(screens, _captured) != _fingerprint))
+        if (IsShown && (!IsComplete || OverlayLayout.Fingerprint(screens, _captured) != _fingerprint || _anonymous != _builtAnonymous))
         {
-            // a window of the frame went missing, a monitor came, went or changed, or the viewer looks at another one: put the whole thing up again
+            // a window of the frame went missing, a monitor came, went or changed, or the viewer looks at another one: put the whole thing up again (also a bar that becomes anonymous
+            // or stops being so: "Nur noch ansehen lassen" is an icon then, and a compact bar has a row of its own for the headline)
             TakeDown();
         }
 
@@ -352,8 +360,9 @@ public sealed class SessionOverlay
         _relayout.Start();
     }
 
-    // The bar's first line. An anonymous session (step 13): "ANONYME VERBINDUNG · noch 12:41 – " is a text of its own that is never cut, the rest ("Anonym steuert Ihren PC") ends in "…" where
-    // the bar is narrow - the banner and the time stay readable at every width. Together they are the words of Describe.
+    // The bar's first line. An anonymous session (step 13): "ANONYME VERBINDUNG · noch 12:41 – " is a text of its own - docked left of the line in a wide bar, a row of its own over the
+    // whole width in a compact one (AddBar) -, the rest ("Anonym steuert Ihren PC") ends in "…" where the bar is narrow: the banner and the time stay readable at every width. Together they
+    // are the words of Describe.
     private void ShowBarText()
     {
         if (_text is null || _headline is null)
@@ -534,7 +543,10 @@ public sealed class SessionOverlay
         content.Children.Add(_revokeButton);
         DockPanel.SetDock(switches, Dock.Right);
         content.Children.Add(switches);
-        var line = new DockPanel { LastChildFill = true, Children = { _headline, _text } };
+        // step 13: in a compact bar the switches and the buttons leave the line too little for "ANONYME VERBINDUNG · noch 12:41" (115 DIP of 266 at 409 DIP): the headline gets a row of its
+        // own over the whole width of the bar, the rest of the line (the words, the notice, the switches and the buttons) goes under it - the banner and the time are never cut.
+        var stacked = _anonymous && IsCompact;
+        var line = stacked ? new DockPanel { LastChildFill = true, Children = { _text } } : new DockPanel { LastChildFill = true, Children = { _headline, _text } };
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { line, _notice } };
         ShowBarText();
         _icon = new MatIcon { Icon = "eye", Size = 18, VerticalAlignment = VerticalAlignment.Center };
@@ -545,7 +557,31 @@ public sealed class SessionOverlay
         _icon.Margin = new Thickness(0, 0, 10, 0);
         content.Children.Add(new DockPanel { ClipToBounds = true, LastChildFill = true, Children = { _icon, texts } });
         ShowMode();
-        window.Content = new Border { Child = content };
+        if (stacked)
+        {
+            _headline.FontSize = HeadlineSizeStacked;
+            _headline.Margin = new Thickness(16, 1, 8, 0);
+            DockPanel.SetDock(_headline, Dock.Top);
+
+            // what is left under it can be 31 DIP high: the buttons and the switches a little lower, the words and the notice a little smaller
+            foreach (var button in new Button[] { end, _revokeButton, _clipboard, _files, _audio })
+            {
+                button.MinHeight = 0;
+                button.Height = StackedButtonHeight;
+                button.Padding = new Thickness(6, 0);
+                button.VerticalAlignment = VerticalAlignment.Center;
+            }
+
+            _text.FontSize = 12;
+            _notice.FontSize = 11;
+            window.Content = new Border { Child = new DockPanel { LastChildFill = true, Children = { _headline, content } } };
+        }
+        else
+        {
+            window.Content = new Border { Child = content };
+        }
+
+        _builtAnonymous = _anonymous;
         ShowPlaced(window, piece.Area);
     }
 }

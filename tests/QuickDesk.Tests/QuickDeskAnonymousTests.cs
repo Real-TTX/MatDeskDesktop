@@ -207,6 +207,63 @@ public sealed class QuickDeskAnonymousTests
     }
 
     [AvaloniaFact]
+    public void TheHeadlineOfACompactBarIsNeverCutInEitherModeOrLanguage()
+    {
+        // the bars of common monitors (40 % of the width, at most 8 % of the height): 512 DIP (1920x1080 at 150 %, 1280x1024), 437 x 49 (1366x768 at 125 %), 409 (1024x768, a VM's console),
+        // 546 (1366x768), 320 (800x600) - with the revoke button (steering) and without (watching), German and English
+        var monitors = new[] { (1920, 1080, 1.5), (1280, 1024, 1.0), (1366, 768, 1.25), (1024, 768, 1.0), (1366, 768, 1.0), (800, 600, 1.0) };
+        foreach (var (culture, banner) in new[] { (German, "ANONYME VERBINDUNG"), (English, "ANONYMOUS CONNECTION") })
+        {
+            InCulture(culture, () => AtClock(Now, () =>
+            {
+                foreach (var (width, height, scaling) in monitors)
+                {
+                    foreach (var mode in new[] { DeskModes.Control, DeskModes.View })
+                    {
+#pragma warning disable CS0618
+                        var screens = new List<Screen> { new(scaling, new PixelRect(0, 0, width, height), new PixelRect(0, 0, width, height), true) };
+#pragma warning restore CS0618
+                        var overlay = new SessionOverlay(() => screens, () => { }, revoke: () => { });
+                        overlay.Show("Microsoft Support", mode, anonymous: true, until: Now.AddMinutes(12).AddSeconds(41));
+                        overlay.ShowNotice("Datei empfangen: Rechnung.pdf");
+                        Settle();
+                        var at = $"{culture.Name} {width}x{height} @{scaling} {mode}";
+                        Assert.True(overlay.IsCompact, at);
+                        var bar = overlay.Bar!;
+                        var headline = Descendants(bar).OfType<TextBlock>().Single(block => block.Text?.StartsWith(banner, StringComparison.Ordinal) == true && block.IsVisible);
+                        var natural = new TextBlock { Text = headline.Text, FontSize = headline.FontSize, FontWeight = headline.FontWeight, FontFamily = headline.FontFamily };
+                        natural.Measure(Size.Infinity);
+                        Assert.True(headline.Bounds.Width + 0.5 >= natural.DesiredSize.Width, $"{at}: the headline got {headline.Bounds.Width:0} of {natural.DesiredSize.Width:0} DIP");
+                        var box = Box(headline, bar);
+                        Assert.True(box.Bottom <= bar.ClientSize.Height + 0.5 && box.Top >= -0.5, $"{at}: the headline {box} is outside the bar ({bar.ClientSize})");
+
+                        // the buttons and the switches stay in the bar, clear of the headline
+                        foreach (var control in Descendants(bar).Where(control => control is Button && control.IsEffectivelyVisible))
+                        {
+                            var place = Box(control, bar);
+                            Assert.True(place.Bottom <= bar.ClientSize.Height + 0.5 && place.Right <= bar.ClientSize.Width + 0.5, $"{at}: {control} at {place} leaves the bar ({bar.ClientSize})");
+                            Assert.False(place.Intersects(box), $"{at}: {control} at {place} covers the headline {box}");
+                        }
+
+                        // the rest of the line and the notice are under the headline and inside the bar (they may end in "…")
+                        foreach (var line in Descendants(bar).OfType<TextBlock>().Where(block => block != headline && block.IsEffectivelyVisible && block.Text is { Length: > 0 } text
+                            && (text.StartsWith(culture == German ? "Anonym " : "Anonymous ", StringComparison.Ordinal) || text.StartsWith("Datei", StringComparison.Ordinal))))
+                        {
+                            var place = Box(line, bar);
+                            Assert.True(place.Top >= box.Bottom - 0.5 && place.Bottom <= bar.ClientSize.Height + 0.5, $"{at}: \"{line.Text}\" at {place} is not between the headline {box} and the bottom ({bar.ClientSize})");
+                        }
+
+                        overlay.Hide();
+                    }
+                }
+            }));
+        }
+    }
+
+    private static Rect Box(Control control, Visual root) =>
+        control.TranslatePoint(default, root) is { } origin ? new Rect(origin, control.Bounds.Size) : default;
+
+    [AvaloniaFact]
     public void TheWindowNamesTheAnonymousViewerWithTheTimeLeftAndCountsDown()
     {
         InCulture(German, () =>

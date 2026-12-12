@@ -18,6 +18,9 @@ internal sealed class TrayIcon : IDisposable
     private readonly App _app;
     private readonly MatTrayMenu _menu;
     private readonly MatTray _tray;
+
+    // step 13: while an anonymous session is in, the tooltip and the menu line say the time that is left - refreshed every second (no host event comes that often)
+    private readonly Avalonia.Threading.DispatcherTimer _countdown = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _updateAvailable;
     private bool _refreshPosted;
 
@@ -30,6 +33,7 @@ internal sealed class TrayIcon : IDisposable
             Settings = () => _app.ShowMainWindow(window => window.ShowSettings()),
             LogFolder = () => Ui.OpenExternal(AppPaths.LogDirectory),
         };
+        _countdown.Tick += (_, _) => Tick();
         Update();
         _tray = new MatTray(app, _menu, Mark());
         _tray.MenuOpening += (_, _) => Update();
@@ -78,8 +82,24 @@ internal sealed class TrayIcon : IDisposable
     public void ShowNotification(string title, string text, bool isWarning = false, Action<MainWindow>? navigate = null) =>
         MatNotification.Show(title, text, isWarning, () => _app.ShowMainWindow(navigate));
 
+    /// <summary>Whether the countdown of an anonymous session runs (tests).</summary>
+    public bool IsCounting => _countdown.IsEnabled;
+
+    /// <summary>The countdown's tick: the tooltip and the menu say the time that is left again; it stops once no anonymous session is in (tests call it - headless no timer runs).</summary>
+    public void Tick()
+    {
+        if (!AnonymousInside())
+        {
+            _countdown.Stop();
+            return;
+        }
+
+        Refresh();
+    }
+
     public void Dispose()
     {
+        _countdown.Stop();
         SettingsService.Changed -= OnChanged;
         ShareThisPc.Changed -= OnShareChanged;
         _tray.Dispose();
@@ -110,6 +130,15 @@ internal sealed class TrayIcon : IDisposable
     /// <summary>The model: the state, the default server, whether an update waits.</summary>
     private void Update()
     {
+        if (AnonymousInside())
+        {
+            _countdown.Start();
+        }
+        else
+        {
+            _countdown.Stop();
+        }
+
         _menu.State = State;
         _menu.TooltipText = ShareThisPc.State is { Phase: SharePhase.Watching } watching
             ? (watching.Anonymous ? MatDesk.Share.AnonymousWords.Headline(watching.Until) + " – " : "") + (watching.IsViewing ? "Jemand sieht deinen Bildschirm" : "Jemand steuert deinen PC")
@@ -145,10 +174,12 @@ internal sealed class TrayIcon : IDisposable
         };
     }
 
-    // Step 13: an anonymous viewer is "Anonym" with the time that is left when the menu is built ("Anonym (noch 12:41)"), never the name the server passed on.
+    // Step 13: an anonymous viewer is "Anonym" with the time that is left ("Anonym (noch 12:41)"; the countdown builds the menu again every second), never the name the server passed on.
     private static string Who(ShareState share) => MatDesk.Share.AnonymousWords.WhoWithTime(share.Viewer, share.Anonymous, share.Until);
 
     private void OnShareChanged() => Ui.Post(Refresh);
+
+    private static bool AnonymousInside() => ShareThisPc.State is { Phase: SharePhase.Watching, Anonymous: true };
 
     private static string MenuName(string name) => name.Length <= 36 ? name : name[..35] + "…";
 }

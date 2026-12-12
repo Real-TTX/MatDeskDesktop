@@ -151,7 +151,27 @@ public sealed partial class UiTests
             now = now.AddSeconds(1);
             panel.Tick();
             Assert.Equal("ANONYME VERBINDUNG · noch 12:40 – Anonym steuert Ihren PC", panel.IncomingText);
+            Assert.Equal("ANONYME VERBINDUNG · noch 12:40 – Anonym steuert Ihren PC", panel.StateTip); // the state's tip ticks too
+            Assert.True(panel.IsCounting);
             Save(window, "start-incoming-anonymous");
+
+            // the tray: the tooltip and the menu line count down as well, without a host event
+            using (var tray = new Tray.TrayIcon(App.Instance))
+            {
+                Assert.True(tray.IsCounting);
+                Assert.Contains("ANONYME VERBINDUNG · noch 12:40 – Jemand steuert deinen PC", tray.Menu.TooltipText, StringComparison.Ordinal);
+                now = now.AddSeconds(5);
+                tray.Tick();
+                Assert.Contains("ANONYME VERBINDUNG · noch 12:35", tray.Menu.TooltipText, StringComparison.Ordinal);
+                Assert.Contains("Freigabe: Anonym (noch 12:35) steuert den PC", OwnLines(tray), StringComparison.Ordinal);
+                now = now.AddSeconds(-5);
+                ShareThisPc.UseSampleState(null);
+                tray.Tick();
+                Assert.False(tray.IsCounting);
+                // in again, with the time left as before (12:40)
+                ShareThisPc.UseSampleState(new ShareState(SharePhase.Watching, Guid.NewGuid(), "Büro", "desk.example.com", "482195307", "x7k2pq", DeskApi.AnonymousViewer, null) { ViewerMode = DeskModes.Control, Anonymous = true, Until = now.AddMinutes(12).AddSeconds(40) });
+                Settle(window);
+            }
 
             // the red bar of "Diesen PC freigeben"
             ShareCoordinator.Update();
@@ -163,6 +183,10 @@ public sealed partial class UiTests
             ShareCoordinator.Update();
             Settle(window);
             Assert.False(ShareCoordinator.Overlay.IsShown);
+
+            // the session is over: the box is gone and its countdown stopped
+            Assert.Equal("", panel.IncomingText);
+            Assert.False(panel.IsCounting);
             window.Close();
         }
         finally
@@ -172,4 +196,7 @@ public sealed partial class UiTests
             ShareThisPc.UseSampleState(null);
         }
     }
+
+    private static string OwnLines(Tray.TrayIcon tray) =>
+        string.Join("; ", tray.Menu.Build().Where(entry => entry.Role == MatDesktop.MatTrayRole.Own).Select(entry => entry.Text));
 }

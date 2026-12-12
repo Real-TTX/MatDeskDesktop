@@ -213,8 +213,23 @@ public sealed class SharePanel : UserControl
             return;
         }
 
-        ShowIncoming(ShareThisPc.State);
+        var state = ShareThisPc.State;
+        ShowIncoming(state);
+        if (state.Phase == SharePhase.Watching)
+        {
+            ShowWatchingTip(state); // the state's tip says the time left too
+        }
     }
+
+    /// <summary>Whether the countdown of an anonymous session runs (tests).</summary>
+    public bool IsCounting => _countdown.IsEnabled;
+
+    /// <summary>The tip of the state in the head of the tile (tests).</summary>
+    public string StateTip => ToolTip.GetTip(_state) as string ?? "";
+
+    // The tip of the state while somebody is in: the sentence of the bar ("ANONYME VERBINDUNG · noch 12:41 – Anonym steuert Ihren PC" for an anonymous viewer).
+    private void ShowWatchingTip(ShareState state) =>
+        ToolTip.SetTip(_state, SessionOverlay.Describe(state.Viewer ?? "Jemand", state.IsViewing ? DeskModes.View : DeskModes.Control, false, state.Anonymous, state.Until));
 
     /// <summary>The options of this side ("Optionen"): the page puts them under both tiles, over the whole width. Hidden until opened.</summary>
     public Control OptionsArea => _optionsArea;
@@ -660,7 +675,7 @@ public sealed class SharePanel : UserControl
                 break;
             case SharePhase.Watching:
                 _state.Show(state.IsViewing ? "Wird angesehen" : "Wird gesteuert", state.IsViewing ? "eye" : "keyboard", Tone.Danger);
-                ToolTip.SetTip(_state, SessionOverlay.Describe(state.Viewer ?? "Jemand", state.IsViewing ? DeskModes.View : DeskModes.Control, false, state.Anonymous, state.Until));
+                ShowWatchingTip(state);
                 _hint.Text = "Ein roter Rahmen und eine Leiste zeigen das auf jedem Bildschirm. „Beenden“ in der Leiste beendet die Sitzung" + (state.IsViewing ? "." : "; „Nur noch ansehen lassen“ nimmt ihm Maus und Tastatur wieder weg.");
                 break;
             case SharePhase.Agent:
@@ -700,6 +715,14 @@ public sealed class SharePanel : UserControl
         var asking = state.Phase == SharePhase.Asking;
         var inside = state.Phase == SharePhase.Watching;
         _incoming.IsVisible = asking || inside;
+
+        // the countdown runs only while an anonymous session is in - it stops as soon as that session ends (the box is gone then)
+        _incomingCounting = inside && state.Anonymous;
+        if (!_incomingCounting)
+        {
+            _countdown.Stop();
+        }
+
         if (!_incoming.IsVisible)
         {
             return;
@@ -707,7 +730,6 @@ public sealed class SharePanel : UserControl
 
         // Step 13: an anonymous viewer is "Anonym" behind "ANONYME VERBINDUNG" (with the time that is left once he is in), never the name the server passed on.
         var who = AnonymousWords.Who(state.Viewer, state.Anonymous);
-        _incomingCounting = inside && state.Anonymous;
         if (asking)
         {
             var view = state.AskedMode == DeskModes.View;
