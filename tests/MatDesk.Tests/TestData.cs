@@ -31,7 +31,7 @@ internal sealed class TestData : IDisposable
         DeskServers.FormerMasterAddresses = ["https://old-desk.example.net"];
         DeskClient.DownloadsFolderForTests = Path.Combine(Folder, "Downloads");
         ServerSocket.ConnectForTests = null;
-        CloudHandoff.Folder = Path.Combine(Folder, "handoff"); // never the sign-in a real ThixLauncher left
+        CloudHandoff.Folder = Path.Combine(Folder, "handoff"); // never the sign-in a real MatLauncher left
         CloudClient.HandlerForTests = null;
         CloudSyncService.ResetForTests();
         ResetSharing();
