@@ -8,7 +8,7 @@ using MatDesk.Core.Models;
 namespace MatDesk.Core.Business;
 
 /// <summary>
-/// MatDesk's items in the general sync of ThixCloud (app "desk"): the collections "servers" and "favorites" (key = the GUID, data = JSON of
+/// MatDesk's items in the general sync of MatCloud (app "desk"): the collections "servers" and "favorites" (key = the GUID, data = JSON of
 /// the item). A server travels WITHOUT its sign-in (no device, no token, no user): the other computer knows the server and only has to sign in
 /// there. A favourite is a name and a Desk-ID, no password. Deleting is a tombstone. The last writer wins by UpdatedAt (MatCloud's rule).
 /// </summary>
@@ -122,7 +122,7 @@ internal static class CloudSyncItems
 
             if (DeskServers.IsMaster(local))
             {
-                // Only an older MatDesk can remove the built-in master: it stays, as a change newer than that removal, so it goes up again and ThixCloud has it back.
+                // Only an older MatDesk can remove the built-in master: it stays, as a change newer than that removal, so it goes up again and MatCloud has it back.
                 Log.Info("Sync: the master server was removed on another computer (an older MatDesk) - it stays and goes up again.");
                 SettingsService.UpdateServers(current => current with
                 {
@@ -226,7 +226,7 @@ internal static class CloudSyncItems
     /// <summary>
     /// An older MatDesk (one without the built-in master) moved the master's account to another server: the master stays here as it is - its address, kind,
     /// version, name and sign-in - and goes up again as a newer change; the server the user moved it to is kept as an account of its own (the user's intent, not
-    /// lost), under an id made from its address, so every computer that corrects the same change adds the same account (one in ThixCloud, not one per computer).
+    /// lost), under an id made from its address, so every computer that corrects the same change adds the same account (one in MatCloud, not one per computer).
     /// </summary>
     private static void KeepMasterAndAddMovedServer(DeskServerAccount master, DeskServerAccount moved, SyncItemDto item)
     {

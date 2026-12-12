@@ -4,13 +4,13 @@
              xmlns:controls="using:MatDesk.Controls"
              xmlns:pages="using:MatDesk.Pages"
              x:Class="MatDesk.Pages.SettingsPage">
-  <!-- Settings in tabs: Allgemein | Sitzungen | Server | ThixCloud | Updates | Erweitert. A switch applies at once (like macOS). -->
+  <!-- Settings in tabs: Allgemein | Sitzungen | Server | MatCloud | Updates | Erweitert. A switch applies at once (like macOS). -->
   <Border Background="{DynamicResource Mat.Surface}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="36,28,36,28" MaxWidth="880" HorizontalAlignment="Left">
         <TextBlock Text="Einstellungen" Theme="{StaticResource MatText.PageTitle}" />
         <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,4,0,0"
-                   Text="Die Einstellungen dieses Computers: Erscheinungsbild, Sitzungen, die Server, über die du verbindest, die ThixCloud und Updates. Server und Favoriten gleicht die ThixCloud ab, diese Einstellungen nicht." />
+                   Text="Die Einstellungen dieses Computers: Erscheinungsbild, Sitzungen, die Server, über die du verbindest, die MatCloud und Updates. Server und Favoriten gleicht die MatCloud ab, diese Einstellungen nicht." />
         <controls:InfoBar x:Name="PolicyNote" Margin="0,14,0,0" />
         <controls:InfoBar x:Name="PageMessage" Margin="0,14,0,0" />
 
@@ -87,25 +87,25 @@
           </TabItem>
 
           <!-- ===== Cloud ===== -->
-          <TabItem x:Name="CloudTabItem" Header="ThixCloud">
+          <TabItem x:Name="CloudTabItem" Header="MatCloud">
             <StackPanel>
               <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,0,0,16"
-                         Text="Mit der ThixCloud kennen alle deine Computer dieselben Server und Favoriten – du meldest dich nur noch beim Server an. Anmeldungen bei den Servern, Kennwörter und Einstellungen bleiben auf jedem Computer." />
+                         Text="Mit der MatCloud kennen alle deine Computer dieselben Server und Favoriten – du meldest dich nur noch beim Server an. Anmeldungen bei den Servern, Kennwörter und Einstellungen bleiben auf jedem Computer." />
               <controls:InfoBar x:Name="CloudMessage" />
 
               <!-- Not connected: sign in, in the browser (every account, also MatIdentity) or with user name and password -->
               <StackPanel x:Name="CloudLogin" MaxWidth="520" HorizontalAlignment="Left">
-                <mat:MatFormField Label="Adresse der Cloud" controls:FormErrors.Field="ServerUrl" Hint="Die Adresse deiner ThixCloud, z. B. https://cloud.example.com">
+                <mat:MatFormField Label="Adresse der Cloud" controls:FormErrors.Field="ServerUrl" Hint="Die Adresse deiner MatCloud, z. B. https://cloud.example.com">
                   <TextBox x:Name="ServerUrlBox" Watermark="https://" />
                 </mat:MatFormField>
-                <mat:MatFormField Label="Name dieses Geräts" controls:FormErrors.Field="DeviceName" Hint="So erscheint dieser Computer in der ThixCloud unter „Geräte“.">
+                <mat:MatFormField Label="Name dieses Geräts" controls:FormErrors.Field="DeviceName" Hint="So erscheint dieser Computer in der MatCloud unter „Geräte“.">
                   <TextBox x:Name="DeviceNameBox" />
                 </mat:MatFormField>
 
                 <!-- The first way: in the browser -->
                 <StackPanel x:Name="BrowserSignIn" Margin="0,6,0,0">
                   <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,0,0,12"
-                             Text="Die Anmeldung öffnet sich im Browser: Melde dich dort an – mit deinem Konto der ThixCloud oder über MatIdentity – und bestätige den Code, den MatDesk dir zeigt." />
+                             Text="Die Anmeldung öffnet sich im Browser: Melde dich dort an – mit deinem Konto der MatCloud oder über MatIdentity – und bestätige den Code, den MatDesk dir zeigt." />
                   <controls:ActionBar>
                     <Button x:Name="BrowserConnectButton" Theme="{StaticResource MatButton.Primary}" Click="OnBrowserConnectClick">
                       <controls:IconLabel Icon="globe" Text="Im Browser anmelden" />
@@ -124,7 +124,7 @@
                                          FontWeight="SemiBold" LetterSpacing="3" Foreground="{DynamicResource Mat.AccentText}" AutomationProperties.Name="Code" />
                     <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="Bestätige den Code im Browser." />
                     <TextBlock x:Name="BrowserCodeHint" Theme="{StaticResource MatText.Muted}"
-                               Text="Melde dich auf der Seite der ThixCloud an und prüfe, dass dort derselbe Code steht. MatDesk verbindet sich, sobald du bestätigt hast." />
+                               Text="Melde dich auf der Seite der MatCloud an und prüfe, dass dort derselbe Code steht. MatDesk verbindet sich, sobald du bestätigt hast." />
                     <controls:ActionBar Margin="0,4,0,0">
                       <Button x:Name="OpenLinkButton" Click="OnOpenLinkClick">
                         <controls:IconLabel Icon="external" Text="Seite erneut öffnen" />
@@ -252,7 +252,7 @@
                 </Button>
               </mat:MatSettingRow>
               <mat:MatSettingRow Title="Einstellungen zurücksetzen" BorderThickness="0"
-                                 Description="Alle Einstellungen dieses Computers auf den Anfang – Server, Favoriten, ThixCloud und die Anmeldungen bleiben.">
+                                 Description="Alle Einstellungen dieses Computers auf den Anfang – Server, Favoriten, MatCloud und die Anmeldungen bleiben.">
                 <Button x:Name="ResetButton" Theme="{StaticResource MatButton.Danger}" Click="OnResetClick">
                   <controls:IconLabel Icon="restore" Text="Zurücksetzen" />
                 </Button>

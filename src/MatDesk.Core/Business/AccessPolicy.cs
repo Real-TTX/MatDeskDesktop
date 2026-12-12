@@ -17,8 +17,8 @@ namespace MatDesk.Core.Business;
 /// Policies:
 ///   LockConfiguration     settings and servers are read-only (connecting still works); the cloud sync pauses too
 ///   DisableUpdates        no update check, no update installation
-///   DisableServers        no new servers, no sign-in (sessions through known servers keep working) - and nothing is taken over from ThixCloud
-///   DisableCloud          no connection to ThixCloud (the servers and favourites are not synced)
+///   DisableServers        no new servers, no sign-in (sessions through known servers keep working) - and nothing is taken over from MatCloud
+///   DisableCloud          no connection to MatCloud (the servers and favourites are not synced)
 ///   DisableSharing        "Diesen PC freigeben" is not possible (neither with the question nor unattended)
 ///   DisableUnattended     no "Unbeaufsichtigter Zugriff" (installing the agent as a service); sharing with the question stays
 /// </summary>
@@ -76,7 +76,7 @@ public static class AccessPolicy
     {
         if (IsCloudDisabled)
         {
-            throw new BusinessException("Der Abgleich mit der ThixCloud wurde von einem Administrator deaktiviert (Richtlinie DisableCloud).");
+            throw new BusinessException("Der Abgleich mit der MatCloud wurde von einem Administrator deaktiviert (Richtlinie DisableCloud).");
         }
     }
 

@@ -6,7 +6,7 @@ namespace MatDesk.Core.Business;
 
 /// <summary>
 /// What "Meine Computer" keeps beyond the favourites (docs/matdesk-plan.md, step 11 C): the groups (own items of the cloud: name, order; folded or not stays on this computer) and, per favourite,
-/// the group, a note, the default mode and when it was last connected (<see cref="DeskComputer"/>, the collection "computers"). Both go through ThixCloud with the favourites. A favourite is
+/// the group, a note, the default mode and when it was last connected (<see cref="DeskComputer"/>, the collection "computers"). Both go through MatCloud with the favourites. A favourite is
 /// kept by (server, Desk-ID) - <see cref="DeskFavorites"/> - and this class puts the rest on it; deleting a favourite takes its extension with it. A password or a token is never here.
 /// </summary>
 public static class DeskComputers

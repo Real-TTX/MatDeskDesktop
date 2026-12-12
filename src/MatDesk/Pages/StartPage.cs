@@ -22,7 +22,7 @@ namespace MatDesk.Pages;
 /// The start page, compact: on top TWO flat tiles for the two directions, side by side from 720 px of page width (one under the other below, the outgoing one first), told apart at a glance
 /// (docs/matdesk-plan.md, step 10 D; <see cref="DirectionCard"/>). Left, "Zugriff auf diesen PC" = incoming (<see cref="SharePanel"/>: the state and the switch, the ID and the password of this computer,
 /// what is allowed besides, the session that comes in; "Optionen" opens the rest of that side under the tiles). Right, "Anderen PC fernsteuern" = outgoing: the server to go through (with its sign-in) in the
-/// head, the Desk-ID of the other computer and "Verbinden", the mode (<see cref="ModeChoice"/>: "Steuern" or "Nur ansehen"), "Merken" (a favourite, which ThixCloud carries to every computer) and
+/// head, the Desk-ID of the other computer and "Verbinden", the mode (<see cref="ModeChoice"/>: "Steuern" or "Nur ansehen"), "Merken" (a favourite, which MatCloud carries to every computer) and
 /// "QuickDesk" (an invitation: its card with the links comes under the tiles). Under all of it, over the whole width, the bar "Diesen Computer merken?" when it asks and "Meine Computer"
 /// (<see cref="MyComputersPanel"/>) - with the group "Wartet jetzt" on top: the QuickDesk hosts that wait on the chosen server. The mode counts for every "Verbinden" of the page.
 /// </summary>
@@ -609,7 +609,7 @@ public sealed class StartPage : UserControl
         {
             DeskFavorites.Save(account.Id, deskId, name);
             RememberPrompt.Withdraw(account.Id, deskId);
-            _message.Show("Gemerkt. Der Favorit steht jetzt in der Liste – auf allen Computern, die mit derselben ThixCloud verbunden sind.", InfoSeverity.Success);
+            _message.Show("Gemerkt. Der Favorit steht jetzt in der Liste – auf allen Computern, die mit derselben MatCloud verbunden sind.", InfoSeverity.Success);
         }
         catch (BusinessException exception)
         {

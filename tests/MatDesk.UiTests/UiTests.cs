@@ -176,7 +176,7 @@ public sealed partial class UiTests
     }
 
     [AvaloniaFact]
-    public void The_ThixCloud_tab_signs_in_in_the_browser_and_shows_the_state()
+    public void The_MatCloud_tab_signs_in_in_the_browser_and_shows_the_state()
     {
         using var data = new TestData();
         SampleData.Create();
@@ -184,7 +184,7 @@ public sealed partial class UiTests
         window.ShowSettings(SettingsPage.CloudTab);
         Settle(window);
         var page = window.SettingsPage;
-        Assert.Equal("Mit ThixCloud verbinden", window.CloudText.Text);
+        Assert.Equal("Mit MatCloud verbinden", window.CloudText.Text);
         Assert.True(page.SyncServersSwitch.IsChecked);
         Assert.True(page.SyncFavoritesSwitch.IsChecked);
 

@@ -483,7 +483,7 @@ public partial class MainWindow : MatWindow
         ToolTip.SetTip(SessionStatus, string.Join("\n", open.Select(view => $"{view.DirectionText} – {view.StateText}")));
     }
 
-    /// <summary>The state of the default server and of ThixCloud at the foot of the menu (above the version); a click opens their settings.</summary>
+    /// <summary>The state of the default server and of MatCloud at the foot of the menu (above the version); a click opens their settings.</summary>
     private void AddToMenuFoot()
     {
         ServerDot = new Ellipse { Width = 8, Height = 8, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -2, -1) };
@@ -556,9 +556,9 @@ public partial class MainWindow : MatWindow
             CloudState.Online => ($"Abgeglichen · {cloud.UserName}", "Mat.Success"),
             CloudState.Syncing => ("Gleiche ab …", "Mat.Accent"),
             CloudState.Connecting => ("Verbinde …", "Mat.Accent"),
-            CloudState.Offline => ("ThixCloud nicht erreichbar", "Mat.Warning"),
+            CloudState.Offline => ("MatCloud nicht erreichbar", "Mat.Warning"),
             CloudState.SignedOut => ("Abgemeldet – neu anmelden", "Mat.Danger"),
-            _ => cloud.IsConnected ? ("ThixCloud verbunden", "Mat.Success") : ("Mit ThixCloud verbinden", (string?)null),
+            _ => cloud.IsConnected ? ("MatCloud verbunden", "Mat.Success") : ("Mit MatCloud verbinden", (string?)null),
         };
         CloudDot.IsVisible = dot is not null;
         if (dot is not null)

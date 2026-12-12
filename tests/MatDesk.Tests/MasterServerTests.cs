@@ -179,7 +179,7 @@ public sealed class MasterServerTests : IDisposable
     }
 
     [Fact]
-    public async Task WhatTheMasterIsIsAskedLaterWithoutAChangeForThixCloud()
+    public async Task WhatTheMasterIsIsAskedLaterWithoutAChangeForMatCloud()
     {
         _fake.Info = new DeskInfo(1, DeskApi.KindMatDesk, "MatDesk", "0.1.12", true, DeskApi.Features) { QuickDeskMode = DeskApi.QuickInvite };
         DeskServers.EnsureMaster();
@@ -277,7 +277,7 @@ public sealed class MasterServerTests : IDisposable
         Assert.Equal((old.Id, StandIn, "desk.example.net", FakeDeskServer.DeviceId, "anna"), (account.Id, account.ServerUrl, account.Name, account.DeviceId, account.UserName));
         Assert.True(account.IsSignedIn);
         Assert.Equal("mgd_old-token", DeskServers.ReadToken(account));
-        Assert.True(account.UpdateDate > before.UpdateDate, "the move is a change ThixCloud carries");
+        Assert.True(account.UpdateDate > before.UpdateDate, "the move is a change MatCloud carries");
         Assert.Equal(old.Id, SettingsService.Get().DefaultServerId);
 
         // the next start changes nothing

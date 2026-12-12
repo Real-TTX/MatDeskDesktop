@@ -18,7 +18,7 @@ namespace MatDesk;
 ///  - The look is MatDesktop's theme with MatDesk's accent (DESK-02).
 ///  - One instance per user and data folder (MatSingleInstance, DESK-05): a second start opens the window of the first one.
 ///  - "--autostart" (sign-in) and "--tray" (after an update) start hidden in the tray / menu bar.
-///  - The cloud sync (ThixCloud: servers and favourites) starts with the app; the end stops it and closes the open sessions.
+///  - The cloud sync (MatCloud: servers and favourites) starts with the app; the end stops it and closes the open sessions.
 /// </summary>
 public partial class App : Application
 {
@@ -168,7 +168,7 @@ public partial class App : Application
         {
             if (status.State == CloudState.SignedOut)
             {
-                Ui.Post(() => _trayIcon?.ShowNotification("ThixCloud", status.Message, isWarning: true));
+                Ui.Post(() => _trayIcon?.ShowNotification("MatCloud", status.Message, isWarning: true));
             }
         };
     }
@@ -178,8 +178,8 @@ public partial class App : Application
     {
         if (await Task.Run(() => CloudSyncService.ConnectFromLauncherAsync()) is { } account)
         {
-            Ui.Post(() => _trayIcon?.ShowNotification("Mit der ThixCloud verbunden",
-                $"MatDesk gleicht deine Server und Favoriten jetzt mit der ThixCloud ab (Konto {account}, angemeldet von ThixLauncher)."));
+            Ui.Post(() => _trayIcon?.ShowNotification("Mit der MatCloud verbunden",
+                $"MatDesk gleicht deine Server und Favoriten jetzt mit der MatCloud ab (Konto {account}, angemeldet von ThixLauncher)."));
         }
     }
 

@@ -178,7 +178,7 @@ public partial class SettingsPage : UserControl
         CloudLogin.IsEnabled = !AccessPolicy.IsCloudDisabled;
         if (AccessPolicy.IsCloudDisabled)
         {
-            CloudMessage.Show("Von deiner Organisation festgelegt: der Abgleich mit der ThixCloud ist ausgeschaltet (Richtlinie DisableCloud).", InfoSeverity.Warning);
+            CloudMessage.Show("Von deiner Organisation festgelegt: der Abgleich mit der MatCloud ist ausgeschaltet (Richtlinie DisableCloud).", InfoSeverity.Warning);
         }
         else if (status.State == CloudState.SignedOut)
         {
@@ -292,7 +292,7 @@ public partial class SettingsPage : UserControl
             if (await CloudSyncService.ConnectInBrowserAsync(ServerUrlBox.Text ?? "", DeviceNameBox.Text ?? "", start => Ui.Post(() => ShowBrowserCode(start)),
                     Ui.OpenExternal, _browserSignIn.Token))
             {
-                CloudMessage.Show("Verbunden. Deine Server und Favoriten werden jetzt mit der ThixCloud abgeglichen (ohne Anmeldungen und Kennwörter).", InfoSeverity.Success);
+                CloudMessage.Show("Verbunden. Deine Server und Favoriten werden jetzt mit der MatCloud abgeglichen (ohne Anmeldungen und Kennwörter).", InfoSeverity.Success);
             }
         }
         catch (BusinessException exception)
@@ -366,7 +366,7 @@ public partial class SettingsPage : UserControl
             FormErrors.ShowError(this, null, "");
             await CloudSyncService.ConnectAsync(ServerUrlBox.Text ?? "", UserNameBox.Text ?? "", PasswordBox.Text ?? "", DeviceNameBox.Text ?? "");
             PasswordBox.Text = "";
-            CloudMessage.Show("Verbunden. Deine Server und Favoriten werden jetzt mit der ThixCloud abgeglichen (ohne Anmeldungen und Kennwörter).", InfoSeverity.Success);
+            CloudMessage.Show("Verbunden. Deine Server und Favoriten werden jetzt mit der MatCloud abgeglichen (ohne Anmeldungen und Kennwörter).", InfoSeverity.Success);
         }
         catch (BusinessException exception)
         {
