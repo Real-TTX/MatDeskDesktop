@@ -162,4 +162,92 @@ public sealed partial class SyncTests
         Assert.Equal(typed.Id, Assert.Single(DeskServers.Accounts()).Id);
         Assert.True(DeskServers.IsMaster(typed.Id));
     }
+
+    // ---- step 13: the master moved (desk.thixapps.de -> desk.matcloud.info) ----
+
+    // A MatDesk before step 13: its master is the former address, and it knows no address before that.
+    private static void BeforeTheMove()
+    {
+        DeskServers.MasterAddress = MasterServerTests.FormerStandIn;
+        DeskServers.FormerMasterAddresses = [];
+    }
+
+    private static void AfterTheMove()
+    {
+        DeskServers.MasterAddress = MasterServerTests.StandIn;
+        DeskServers.FormerMasterAddresses = [MasterServerTests.FormerStandIn];
+    }
+
+    [Fact]
+    public async Task The_moved_master_stays_one_account_although_an_older_MatDesk_sends_the_former_address()
+    {
+        // both computers have the master of the former address (one account in ThixCloud)
+        BeforeTheMove();
+        _anna.Use();
+        DeskServers.EnsureMaster();
+        await _anna.ConnectAsync();
+        await _anna.SyncAsync();
+        _laptop.Use();
+        DeskServers.EnsureMaster();
+        await _laptop.ConnectAsync();
+        await _laptop.SyncAsync();
+        Assert.Single(_cloud.Live(SyncCollections.Servers));
+
+        // Anna's MatDesk is updated: the master moves in place and goes up with the new address
+        AfterTheMove();
+        _anna.Use();
+        DeskServers.EnsureMaster();
+        Assert.Equal((DeskServers.MasterId, MasterServerTests.StandIn, "desk.example.net"), (DeskServers.Master()!.Id, DeskServers.Master()!.ServerUrl, DeskServers.Master()!.Name));
+        await _anna.SyncAsync();
+        Assert.Contains(MasterServerTests.StandIn, Assert.Single(_cloud.Live(SyncCollections.Servers)).Data!, StringComparison.Ordinal);
+
+        // the laptop still runs the older MatDesk: it keeps its master at the former address, puts it up again and keeps the new address as a "moved" account of its own
+        BeforeTheMove();
+        _laptop.Use();
+        await _laptop.SyncAsync();
+        await DeskServers.SaveAsync(DeskServers.Find(DeskServers.MasterId)! with { Name = "Hauptserver" });
+        await _laptop.SyncAsync();
+
+        // Anna's MatDesk: still ONE account - the master with the new address and the new name; the former address is the same master, the "moved" account is the master too
+        AfterTheMove();
+        _anna.Use();
+        await _anna.SyncAsync();
+        var master = Assert.Single(DeskServers.Accounts());
+        Assert.Equal((DeskServers.MasterId, MasterServerTests.StandIn, "Hauptserver"), (master.Id, master.ServerUrl, master.Name));
+
+        // and updated, the laptop moves its master as well; the "moved" copy its older version made is the master a second time and goes - one account again
+        AfterTheMove();
+        _laptop.Use();
+        Assert.Equal(2, DeskServers.Accounts().Count);
+        DeskServers.EnsureMaster();
+        await _laptop.SyncAsync();
+        master = Assert.Single(DeskServers.Accounts());
+        Assert.Equal((DeskServers.MasterId, MasterServerTests.StandIn, "Hauptserver"), (master.Id, master.ServerUrl, master.Name));
+        Assert.Equal(DeskServers.MasterId, SettingsService.Get().DefaultServerId);
+        await _laptop.SyncAsync();
+        Assert.Single(DeskServers.Accounts());
+
+        _anna.Use();
+        await _anna.SyncAsync();
+        Assert.Single(DeskServers.Accounts());
+    }
+
+    [Fact]
+    public async Task A_pulled_master_of_the_former_address_takes_the_name_of_the_new_host()
+    {
+        BeforeTheMove();
+        _laptop.Use();
+        DeskServers.EnsureMaster();
+        await _laptop.ConnectAsync();
+        await _laptop.SyncAsync();
+
+        // a fresh, updated computer: its own master (early stamp) and then the item of the former address from ThixCloud - the same master, the address here, the new host's name
+        AfterTheMove();
+        _anna.Use();
+        DeskServers.EnsureMaster();
+        await _anna.ConnectAsync();
+        await _anna.SyncAsync();
+        var master = Assert.Single(DeskServers.Accounts());
+        Assert.Equal((DeskServers.MasterId, MasterServerTests.StandIn, "desk.example.net"), (master.Id, master.ServerUrl, master.Name));
+    }
 }

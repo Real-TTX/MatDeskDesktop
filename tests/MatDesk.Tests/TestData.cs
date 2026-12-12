@@ -25,8 +25,10 @@ internal sealed class TestData : IDisposable
         TokenStore.UseMemoryForTests(true);
         AccessPolicy.UsePolicyReaderForTests(_ => false);
         DeskServers.HandlerForTests = null;
-        // no built-in master (it would be the real desk.thixapps.de): a test that wants it points it at a fake address (DeskServers.MasterAddress)
+        // no built-in master (it would be the real desk.matcloud.info): a test that wants it points it at a fake address (DeskServers.MasterAddress); the address the master had
+        // before (desk.thixapps.de) is a stand-in too (MasterServerTests.FormerStandIn)
         DeskServers.MasterAddress = null;
+        DeskServers.FormerMasterAddresses = ["https://old-desk.example.net"];
         DeskClient.DownloadsFolderForTests = Path.Combine(Folder, "Downloads");
         ServerSocket.ConnectForTests = null;
         CloudHandoff.Folder = Path.Combine(Folder, "handoff"); // never the sign-in a real ThixLauncher left
@@ -67,6 +69,7 @@ internal sealed class TestData : IDisposable
         CloudHandoff.Folder = CloudHandoff.DefaultFolder();
         DeskServers.HandlerForTests = null;
         DeskServers.MasterAddress = null; // never the real one in a test process
+        DeskServers.FormerMasterAddresses = ["https://old-desk.example.net"];
         DeskClient.DownloadsFolderForTests = null;
         ServerSocket.ConnectForTests = null;
         AccessPolicy.UsePolicyReaderForTests(null);

@@ -56,7 +56,7 @@ internal static class SelfTest
 
             // without a name the window connects to the master (the own NAME is still none)
             var master = QuickDeskName.Create(new Uri(QuickDeskName.MasterUrl), null, null);
-            Ensure(QuickDeskInfo.AddressOf(master.Server) == "desk.thixapps.de" && master.Invite is null, "the master server is not read");
+            Ensure(QuickDeskInfo.AddressOf(master.Server) == "desk.matcloud.info" && master.Invite is null, "the master server is not read");
             report.AppendLine(read is null ? $"target: master {QuickDeskInfo.AddressOf(master.Server)}" : $"target: {QuickDeskInfo.AddressOf(read.Server)}");
             return Task.FromResult(own ?? "");
         });

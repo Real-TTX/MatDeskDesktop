@@ -5,12 +5,15 @@ using MatDesk.Core.Models;
 namespace MatDesk.Tests;
 
 /// <summary>
-/// The built-in master server (desk.thixapps.de): added at the start without the network, an account with its address that is there already IS the master, the default rules,
+/// The built-in master server (desk.matcloud.info; before step 13 desk.thixapps.de, an account of that address is moved in place): added at the start without the network, an account with its address that is there already IS the master, the default rules,
 /// it cannot be removed and its address cannot be changed, every policy keeps it. The master is a stand-in address served by <see cref="FakeDeskServer"/> - no test reaches the real one.
 /// </summary>
 public sealed class MasterServerTests : IDisposable
 {
     internal const string StandIn = "https://desk.example.net";
+
+    /// <summary>The stand-in of the address the master had before (desk.thixapps.de); TestData sets it.</summary>
+    internal const string FormerStandIn = "https://old-desk.example.net";
 
     private readonly TestData _data = new();
     private readonly FakeDeskServer _fake = new();
@@ -24,9 +27,9 @@ public sealed class MasterServerTests : IDisposable
     public void Dispose() => _data.Dispose();
 
     [Fact]
-    public void TheRealMasterIsDeskThixappsDeWithAFixedId()
+    public void TheRealMasterIsDeskMatcloudInfoWithAFixedId()
     {
-        Assert.Equal("https://desk.thixapps.de", DeskServers.MasterUrl);
+        Assert.Equal("https://desk.matcloud.info", DeskServers.MasterUrl);
         Assert.Equal(QuickDeskName.MasterUrl, DeskServers.MasterUrl);
         Assert.Equal(Guid.Parse("4d3a7c51-6e2b-4f0d-9a1c-de5c0de5a001"), DeskServers.MasterId);
     }
@@ -237,5 +240,63 @@ public sealed class MasterServerTests : IDisposable
         Assert.Equal(SampleData.OfficeServerId, DeskServers.Default()!.Id);
         var check = await DeskServers.CheckAsync(StandIn);
         Assert.Equal(("MatDesk", DeskApi.QuickInvite), (check.Info!.Name, check.Info.QuickDeskMode));
+    }
+
+    // ---- step 13: the master moved (desk.thixapps.de -> desk.matcloud.info) ----
+
+    [Fact]
+    public void TheRealFormerMasterIsDeskThixappsDe()
+    {
+        Assert.Equal(["https://desk.thixapps.de"], QuickDeskName.FormerMasterUrls);
+        Assert.DoesNotContain(QuickDeskName.MasterUrl, QuickDeskName.FormerMasterUrls);
+    }
+
+    [Fact]
+    public async Task AnAccountOfTheFormerMasterAddressIsMovedInPlaceWithItsSignIn()
+    {
+        // an account of the old master (an older MatDesk added it), signed in: device, user, the token in the vault (keyed by the account's id)
+        DeskServers.MasterAddress = null;
+        var old = await DeskServers.SaveAsync(new DeskServerAccount { Name = "old-desk.example.net", ServerUrl = FormerStandIn });
+        var protectedToken = MatDesk.Core.Infrastructure.TokenStore.Save(old.Id.ToString("D"), "mgd_old-token");
+        SettingsService.UpdateServers(settings => settings with
+        {
+            Servers = [.. settings.Servers.Select(server => server.Id == old.Id ? server with { DeviceId = FakeDeskServer.DeviceId, UserName = "anna", DisplayName = "Anna", ProtectedToken = protectedToken } : server)],
+            DefaultServerId = old.Id,
+        });
+        var before = DeskServers.Find(old.Id)!;
+        DeskServers.MasterAddress = StandIn;
+
+        // still the master by its former address - before it is moved
+        Assert.True(DeskServers.IsMaster(before));
+        Assert.True(DeskServers.IsFormerMasterAddress(FormerStandIn + "/"));
+
+        var master = DeskServers.EnsureMaster();
+
+        var account = Assert.Single(DeskServers.Accounts());
+        Assert.Equal(old.Id, master!.Id);
+        Assert.Equal((old.Id, StandIn, "desk.example.net", FakeDeskServer.DeviceId, "anna"), (account.Id, account.ServerUrl, account.Name, account.DeviceId, account.UserName));
+        Assert.True(account.IsSignedIn);
+        Assert.Equal("mgd_old-token", DeskServers.ReadToken(account));
+        Assert.True(account.UpdateDate > before.UpdateDate, "the move is a change ThixCloud carries");
+        Assert.Equal(old.Id, SettingsService.Get().DefaultServerId);
+
+        // the next start changes nothing
+        var stamp = account.UpdateDate;
+        DeskServers.EnsureMaster();
+        Assert.Equal(stamp, Assert.Single(DeskServers.Accounts()).UpdateDate);
+    }
+
+    [Fact]
+    public async Task AnOwnNameOfTheFormerMasterStaysWhenItIsMoved()
+    {
+        DeskServers.MasterAddress = null;
+        var old = await DeskServers.SaveAsync(new DeskServerAccount { Name = "Unser Support", ServerUrl = FormerStandIn });
+        DeskServers.MasterAddress = StandIn;
+
+        DeskServers.EnsureMaster();
+
+        var account = Assert.Single(DeskServers.Accounts());
+        Assert.Equal((old.Id, "Unser Support", StandIn), (account.Id, account.Name, account.ServerUrl));
+        Assert.Throws<BusinessException>(() => DeskServers.Delete(account.Id));
     }
 }

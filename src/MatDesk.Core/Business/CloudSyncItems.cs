@@ -153,6 +153,29 @@ internal static class CloudSyncItems
             return;
         }
 
+        // Step 13: the master moved (desk.thixapps.de -> desk.matcloud.info). An item of the master with its address or a former one is the SAME master: the address here stays (an older
+        // MatDesk still sends the old one), a name that is just the old host becomes the new one - nothing is "moved" and no second account is made.
+        if (DeskServers.IsMasterAddress(server.ServerUrl) && (DeskServers.IsMaster(local) || local is null))
+        {
+            var master = local ?? settings.Servers.FirstOrDefault(DeskServers.IsMaster);
+            if (master is not null && local is null)
+            {
+                // the master is known here under another id: not taken over (as for any server known under another id)
+                Log.Info($"Sync: server {item.Key} is the master, known here under another id; not taken over");
+                return;
+            }
+
+            if (master is not null && !string.Equals(master.ServerUrl, server.ServerUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                var oldHost = Uri.TryCreate(server.ServerUrl, UriKind.Absolute, out var old) ? old.IdnHost : "";
+                server = server with
+                {
+                    ServerUrl = master.ServerUrl,
+                    Name = string.Equals(server.Name.Trim(), oldHost, StringComparison.OrdinalIgnoreCase) ? DeskServers.MasterHost : server.Name,
+                };
+            }
+        }
+
         if (DeskServers.IsMaster(local) && !string.Equals(local!.ServerUrl, server.ServerUrl, StringComparison.OrdinalIgnoreCase))
         {
             KeepMasterAndAddMovedServer(local, server, item);

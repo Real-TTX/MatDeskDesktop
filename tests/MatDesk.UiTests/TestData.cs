@@ -22,8 +22,10 @@ internal sealed class TestData : IDisposable
         AccessPolicy.UsePolicyReaderForTests(_ => false);
         AutostartService.UseInMemoryEntry(false);
         DeskServers.HandlerForTests = null;
-        // no built-in master (it would be the real desk.thixapps.de): a test that wants it points it at a fake address (DeskServers.MasterAddress)
+        // no built-in master (it would be the real desk.matcloud.info): a test that wants it points it at a fake address (DeskServers.MasterAddress); the address the master had
+        // before (desk.thixapps.de) is a stand-in too (MasterServerTests.FormerStandIn)
         DeskServers.MasterAddress = null;
+        DeskServers.FormerMasterAddresses = ["https://old-desk.example.net"];
         DeskClient.DownloadsFolderForTests = Path.Combine(Folder, "Downloads");
         ServerSocket.ConnectForTests = null;
         Ui.OpenExternalForTests = Opened.Add;
@@ -63,6 +65,7 @@ internal sealed class TestData : IDisposable
         H264Codec.ResetForTests();
         DeskServers.HandlerForTests = null;
         DeskServers.MasterAddress = null; // never the real one in a test process
+        DeskServers.FormerMasterAddresses = ["https://old-desk.example.net"];
         DeskClient.DownloadsFolderForTests = null;
         ServerSocket.ConnectForTests = null;
         AccessPolicy.UsePolicyReaderForTests(null);
