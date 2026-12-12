@@ -299,4 +299,84 @@ public sealed class MasterServerTests : IDisposable
         Assert.Equal((old.Id, "Unser Support", StandIn), (account.Id, account.Name, account.ServerUrl));
         Assert.Throws<BusinessException>(() => DeskServers.Delete(account.Id));
     }
+
+    [Fact]
+    public async Task TheFormerMasterAddressCannotBeAddedOrTypedInAgainOnceTheMasterIsThere()
+    {
+        var master = DeskServers.EnsureMaster()!;
+        var other = await DeskServers.SaveAsync(new DeskServerAccount { Name = "Büro", ServerUrl = "https://buero.example.net" });
+
+        // a new account of the former address (the one the user remembers) - and an account changed to it: refused at the field, nothing saved
+        var added = await Assert.ThrowsAsync<BusinessException>(() => DeskServers.SaveAsync(new DeskServerAccount { Name = "Alt", ServerUrl = FormerStandIn + "/" }));
+        Assert.Equal(("Dieser Server ist schon eingerichtet (Hauptserver desk.example.net).", nameof(DeskServerAccount.ServerUrl)), (added.Message, added.Field));
+        var changed = await Assert.ThrowsAsync<BusinessException>(() => DeskServers.SaveAsync(other with { ServerUrl = FormerStandIn }));
+        Assert.Equal(nameof(DeskServerAccount.ServerUrl), changed.Field);
+        Assert.Equal(2, DeskServers.Accounts().Count);
+        Assert.Equal("https://buero.example.net", DeskServers.Find(other.Id)!.ServerUrl);
+
+        // the master itself keeps being renamed as before
+        var renamed = await DeskServers.SaveAsync(master with { Name = "Hauptserver" });
+        Assert.Equal(("Hauptserver", StandIn), (renamed.Name, renamed.ServerUrl));
+        Assert.Single(DeskServers.Accounts(), DeskServers.IsMaster);
+    }
+
+    [Fact]
+    public async Task AnAccountTypedInWithTheNewAddressAndTheFormerMasterBecomeOneMasterAfterTheMove()
+    {
+        // before the update: the old master (signed in, the default) and an account the user typed in with the new address, with a favourite on it
+        DeskServers.MasterAddress = null;
+        var old = await DeskServers.SaveAsync(new DeskServerAccount { Name = "old-desk.example.net", ServerUrl = FormerStandIn });
+        var typed = await DeskServers.SaveAsync(new DeskServerAccount { Name = "Neu von Hand", ServerUrl = StandIn });
+        var protectedToken = MatDesk.Core.Infrastructure.TokenStore.Save(old.Id.ToString("D"), "mgd_old-token");
+        SettingsService.UpdateServers(settings => settings with
+        {
+            Servers = [.. settings.Servers.Select(server => server.Id == old.Id ? server with { DeviceId = FakeDeskServer.DeviceId, UserName = "anna", ProtectedToken = protectedToken } : server)],
+            DefaultServerId = typed.Id,
+        });
+        var favorite = DeskFavorites.Save(typed.Id, "731 640 258", "Kasse");
+        DeskServers.MasterAddress = StandIn;
+
+        DeskServers.EnsureMaster();
+
+        // ONE master: the signed-in one, moved to the new address with its sign-in; the favourite and the default went to it; it cannot be removed, nothing else is there to remove
+        var account = Assert.Single(DeskServers.Accounts());
+        Assert.Equal((old.Id, StandIn, FakeDeskServer.DeviceId), (account.Id, account.ServerUrl, account.DeviceId));
+        Assert.Equal("mgd_old-token", DeskServers.ReadToken(account));
+        Assert.Equal(old.Id, Assert.Single(DeskFavorites.All()).ServerId);
+        Assert.Equal(favorite.Id, DeskFavorites.All()[0].Id);
+        Assert.Equal(old.Id, SettingsService.Get().DefaultServerId);
+        Assert.Equal(old.Id, DeskServers.Master()!.Id);
+        Assert.Throws<BusinessException>(() => DeskServers.Delete(old.Id));
+
+        // the next start changes nothing
+        var stamp = account.UpdateDate;
+        DeskServers.EnsureMaster();
+        Assert.Equal(stamp, Assert.Single(DeskServers.Accounts()).UpdateDate);
+    }
+
+    [Fact]
+    public void ASignedInMovedMasterCopyStaysAndTheFormerMasterGoesAfterTheMove()
+    {
+        // an older MatDesk kept the new address as a "moved" master (CloudSyncItems.MovedMasterId) and the user signed in to it; the master of the former address is not signed in
+        var copyId = CloudSyncItems.MovedMasterId(StandIn);
+        var protectedToken = MatDesk.Core.Infrastructure.TokenStore.Save(copyId.ToString("D"), "mgd_copy-token");
+        SettingsService.UpdateServers(settings => settings with
+        {
+            Servers =
+            [
+                new DeskServerAccount { Id = DeskServers.MasterId, Name = "old-desk.example.net", ServerUrl = FormerStandIn, Kind = DeskApi.KindMatDesk, UpdateDate = DeskServers.MasterAddedStamp },
+                new DeskServerAccount { Id = copyId, Name = "desk.example.net", ServerUrl = StandIn, Kind = DeskApi.KindMatDesk, DeviceId = FakeDeskServer.DeviceId, UserName = "anna", ProtectedToken = protectedToken, UpdateDate = DeskServers.MasterAddedStamp },
+            ],
+            DefaultServerId = DeskServers.MasterId,
+            ShareServerId = DeskServers.MasterId,
+        });
+
+        DeskServers.EnsureMaster();
+
+        var account = Assert.Single(DeskServers.Accounts());
+        Assert.Equal((copyId, StandIn, true), (account.Id, account.ServerUrl, account.IsSignedIn));
+        Assert.Equal("mgd_copy-token", DeskServers.ReadToken(account));
+        Assert.Equal((copyId, copyId), (SettingsService.Get().DefaultServerId, SettingsService.Get().ShareServerId));
+        Assert.True(DeskServers.IsMaster(account));
+    }
 }

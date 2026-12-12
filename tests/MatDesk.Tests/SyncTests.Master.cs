@@ -250,4 +250,30 @@ public sealed partial class SyncTests
         var master = Assert.Single(DeskServers.Accounts());
         Assert.Equal((DeskServers.MasterId, MasterServerTests.StandIn, "desk.example.net"), (master.Id, master.ServerUrl, master.Name));
     }
+
+    [Fact]
+    public async Task A_favourite_of_the_former_master_address_under_another_id_finds_the_moved_master()
+    {
+        // the laptop (before the move) typed the master in by hand before MatDesk knew one: the master there has an id of its own, and a favourite on it goes up with the former address
+        DeskServers.MasterAddress = null;
+        _laptop.Use();
+        var typed = await DeskServers.SaveAsync(new DeskServerAccount { Name = "Von Hand", ServerUrl = MasterServerTests.FormerStandIn });
+        BeforeTheMove();
+        DeskServers.EnsureMaster();
+        Assert.Equal(typed.Id, DeskServers.Master()!.Id);
+        DeskFavorites.Save(typed.Id, "731 640 258", "Kasse");
+        await _laptop.ConnectAsync();
+        await _laptop.SyncAsync();
+
+        // Anna's MatDesk is updated: its master is MasterId at the new address - the favourite belongs to it all the same
+        AfterTheMove();
+        _anna.Use();
+        DeskServers.EnsureMaster();
+        await _anna.ConnectAsync();
+        await _anna.SyncAsync();
+        var master = Assert.Single(DeskServers.Accounts());
+        Assert.Equal((DeskServers.MasterId, MasterServerTests.StandIn), (master.Id, master.ServerUrl));
+        var favorite = Assert.Single(DeskFavorites.All());
+        Assert.Equal((DeskServers.MasterId, "731640258", "Kasse"), (favorite.ServerId, favorite.DeskId, favorite.Name));
+    }
 }

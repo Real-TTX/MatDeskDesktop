@@ -529,9 +529,18 @@ internal static class CloudSyncItems
             return wire.ServerId;
         }
 
-        return wire.ServerUrl is { Length: > 0 } url
-            ? settings.Servers.FirstOrDefault(server => string.Equals(server.ServerUrl, url, StringComparison.OrdinalIgnoreCase))?.Id
-            : null;
+        if (wire.ServerUrl is not { Length: > 0 } url)
+        {
+            return null;
+        }
+
+        // step 13: the master's address and the ones it had before are one server (an older MatDesk still sends desk.thixapps.de; the master may have another id here)
+        if (DeskServers.IsMasterAddress(url) && settings.Servers.FirstOrDefault(DeskServers.IsMaster) is { } master)
+        {
+            return master.Id;
+        }
+
+        return settings.Servers.FirstOrDefault(server => string.Equals(server.ServerUrl, url, StringComparison.OrdinalIgnoreCase))?.Id;
     }
 
     /// <summary>A favourite as it travels: with the address of its server, because the server may have another id on another computer.</summary>

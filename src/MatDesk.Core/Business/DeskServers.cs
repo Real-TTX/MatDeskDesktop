@@ -144,14 +144,16 @@ public static class DeskServers
             var settings = SettingsService.Get();
             var master = settings.Servers.FirstOrDefault(IsMaster);
             if (master is not null && settings.Servers.Any(server => server.Id == settings.DefaultServerId) && !settings.Servers.Any(server => IsFormerMasterAddress(server.ServerUrl))
-                && !settings.Servers.Any(server => IsMovedMasterCopy(settings, server)))
+                && settings.Servers.Count(IsMaster) == 1)
             {
                 return master;
             }
 
+            var dropped = new List<DeskServerAccount>();
             var saved = SettingsService.UpdateServers(current =>
             {
-                var next = WithoutMovedMasterCopies(MovedToMasterAddress(current, url));
+                dropped.Clear();
+                var next = WithOneMaster(MovedToMasterAddress(current, url), dropped);
                 var known = next.Servers.FirstOrDefault(IsMaster);
                 var shown = known ?? current.Servers.FirstOrDefault(); // what Default() shows for a default that points nowhere
                 if (known is null)
@@ -182,6 +184,11 @@ public static class DeskServers
 
                 return next.Servers.Any(server => server.Id == next.DefaultServerId) ? next : next with { DefaultServerId = (shown ?? known).Id };
             });
+            foreach (var account in dropped.Where(account => account.IsSignedIn))
+            {
+                ForgetSignIn(account.Id); // the sign-in of a master account that went: the token belongs to that id
+            }
+
             CloudSyncService.Kick();
             return saved.Servers.FirstOrDefault(IsMaster);
         }
@@ -228,32 +235,39 @@ public static class DeskServers
     }
 
     /// <summary>
-    /// Step 13: a MatDesk before the move took the master's new address from ThixCloud for a "moved" master and kept it as an account of its own (<see cref="CloudSyncItems.MovedMasterId"/>).
-    /// Once this MatDesk has moved its master too, that account is the master a second time: it goes (here only - no tombstone, other computers skip it as the master known under another id),
-    /// its favourites go to the master. Only such a copy - the id made from its own address, a master address, not signed in, no unattended access on it, and another account is the master.
+    /// Step 13: after the move the master can be there twice - the moved account of the former address and one that had the new address already: a copy an older MatDesk made of the move
+    /// (<see cref="CloudSyncItems.MovedMasterId"/>, maybe signed in since), or one the user typed in by hand before. Both would be the master and neither could be removed, so ONE stays: the one
+    /// the unattended access hangs on, else a signed-in one, else the one the share goes through, else <see cref="MasterId"/>, else not a moved-master copy, else the first. The others go here
+    /// only (no tombstone: other computers skip such an item as the master known under another id); their favourites, the default and the share's server go to the one that stays, and their
+    /// sign-in is forgotten (<paramref name="dropped"/>; the token is keyed by their id).
     /// </summary>
-    private static bool IsMovedMasterCopy(AppSettings settings, DeskServerAccount server) =>
-        IsMasterAddress(server.ServerUrl)
-        && server.Id == CloudSyncItems.MovedMasterId(server.ServerUrl)
-        && !server.IsSignedIn
-        && !(settings.Unattended is { ServerRemovalPending: false } unattended && unattended.ServerId == server.Id)
-        && settings.Servers.Any(other => other.Id != server.Id && IsMaster(other) && other.Id != CloudSyncItems.MovedMasterId(other.ServerUrl));
-
-    private static AppSettings WithoutMovedMasterCopies(AppSettings settings)
+    private static AppSettings WithOneMaster(AppSettings settings, List<DeskServerAccount> dropped)
     {
-        var copies = settings.Servers.Where(server => IsMovedMasterCopy(settings, server)).Select(server => server.Id).ToHashSet();
-        if (copies.Count == 0)
+        var masters = settings.Servers.Where(IsMaster).ToList();
+        if (masters.Count < 2)
         {
             return settings;
         }
 
-        var master = settings.Servers.First(server => !copies.Contains(server.Id) && IsMaster(server));
-        Log.Info("The master server was there twice (a copy an older MatDesk made of its move) - the copy goes.");
+        var keep = masters
+            .OrderByDescending(server => settings.Unattended?.ServerId == server.Id)
+            .ThenByDescending(server => server.IsSignedIn)
+            .ThenByDescending(server => settings.ShareServerId == server.Id)
+            .ThenByDescending(server => server.Id == MasterId)
+            .ThenByDescending(server => server.Id != CloudSyncItems.MovedMasterId(server.ServerUrl))
+            .First();
+        var gone = masters.Where(server => server.Id != keep.Id).ToList();
+        var ids = gone.Select(server => server.Id).ToHashSet();
+        dropped.AddRange(gone);
+        Log.Info($"The master server was there {masters.Count} times (after its move) - one account stays, {gone.Count} went.");
         return settings with
         {
-            Servers = [.. settings.Servers.Where(server => !copies.Contains(server.Id))],
-            Favorites = [.. settings.Favorites.Select(favorite => copies.Contains(favorite.ServerId) ? favorite with { ServerId = master.Id } : favorite)],
-            DefaultServerId = settings.DefaultServerId is { } chosen && copies.Contains(chosen) ? master.Id : settings.DefaultServerId,
+            Servers = [.. settings.Servers.Where(server => !ids.Contains(server.Id))],
+            Favorites = [.. settings.Favorites.Select(favorite => ids.Contains(favorite.ServerId) ? favorite with { ServerId = keep.Id } : favorite)],
+            DefaultServerId = settings.DefaultServerId is { } chosen && ids.Contains(chosen) ? keep.Id : settings.DefaultServerId,
+            ShareServerId = settings.ShareServerId is { } share && ids.Contains(share) ? keep.Id : settings.ShareServerId,
+            ShareInvite = settings.ShareInvite is { } invite && ids.Contains(invite.ServerId) ? invite with { ServerId = keep.Id } : settings.ShareInvite, // the same server: its invitation still counts
+            MonitorChoices = [.. settings.MonitorChoices.Select(choice => ids.Contains(choice.ServerId) ? choice with { ServerId = keep.Id } : choice)],
         };
     }
 
@@ -329,6 +343,12 @@ public static class DeskServers
         if (existing.Any(item => item.Id != account.Id && string.Equals(item.ServerUrl, url, StringComparison.OrdinalIgnoreCase)))
         {
             throw new BusinessException("Dieser Server ist schon eingerichtet.", nameof(DeskServerAccount.ServerUrl));
+        }
+
+        // The master's address and the ones it had before (desk.thixapps.de) are ONE server: a second account of it would be the master a second time, which cannot be removed.
+        if (IsMasterAddress(url) && existing.Any(item => item.Id != account.Id && IsMaster(item)))
+        {
+            throw new BusinessException($"Dieser Server ist schon eingerichtet (Hauptserver {MasterHost}).", nameof(DeskServerAccount.ServerUrl));
         }
 
         if (Find(account.Id) is { } master && IsMaster(master) && !string.Equals(master.ServerUrl, url, StringComparison.OrdinalIgnoreCase))
