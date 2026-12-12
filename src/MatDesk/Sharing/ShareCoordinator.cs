@@ -63,7 +63,8 @@ internal static class ShareCoordinator
     // What the one who watches did with the clipboard, the sound or files: a line in the red bar - nothing of it happens unnoticed (the page lists the last ones).
     private static void OnNotice(DeskNotice notice)
     {
-        var viewer = ShareThisPc.State.Viewer;
+        var state = ShareThisPc.State;
+        var viewer = AnonymousWords.Who(state.Viewer, state.Anonymous, "");
         Ui.Post(() => Overlay.ShowNotice(ShareNotices.Describe(notice, viewer)));
     }
 
@@ -74,7 +75,7 @@ internal static class ShareCoordinator
         Overlay.ShowShare(new ShareSwitches(state.Allowed.Clipboard, state.Allowed.Files, state.Allowed.Audio));
         if (state.Phase == SharePhase.Watching)
         {
-            Overlay.Show(state.Viewer ?? "Jemand", state.ViewerMode ?? DeskModes.Control, state.ControlRequested, state.ViewedMonitor);
+            Overlay.Show(AnonymousWords.Who(state.Viewer, state.Anonymous), state.ViewerMode ?? DeskModes.Control, state.ControlRequested, state.ViewedMonitor, state.Anonymous, state.Until);
         }
         else
         {

@@ -33,9 +33,11 @@ public sealed class AccessDialog : MatWindow
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         this.Use(BackgroundProperty, "Mat.Surface");
 
-        // Names that others chose (the viewer's, the server's own) are shown cleaned; the address is the one thing that is certain and comes first.
-        var who = QuickDeskName.CleanDisplayName(request.Viewer) ?? "Jemand";
+        // Names that others chose (the viewer's, the server's own) are shown cleaned; the address is the one thing that is certain and comes first. An anonymous viewer (step 13) is ALWAYS
+        // "Anonym" / "Anonymous" - never the name the server passed on, whatever it says.
+        var who = request.Anonymous ? AnonymousWords.Name : QuickDeskName.CleanDisplayName(request.Viewer) ?? "Jemand";
         var claimed = QuickDeskName.CleanDisplayName(request.Server);
+        Who = who;
         var heading = new TextBlock { Text = Heading(request), FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
         var asking = new SelectableTextBlock { Text = who, FontSize = 22, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0) };
         asking.Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
@@ -62,7 +64,33 @@ public sealed class AccessDialog : MatWindow
         _decline.Click += (_, _) => Answer(false);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _allow, _decline } };
 
-        Content = new StackPanel { Margin = new Thickness(24, 22), Children = { heading, asking, from, text, actions } };
+        var content = new StackPanel { Margin = new Thickness(24, 22), Children = { heading, asking, from, text, actions } };
+        if (request.Anonymous)
+        {
+            // Step 13: "ANONYME VERBINDUNG" on top, in the danger tone of the theme - before anything else is read.
+            Banner = AnonymousWords.Banner;
+            var icon = new MatIcon { Icon = "alert", Size = 20, VerticalAlignment = VerticalAlignment.Center };
+            icon.Use(MatIcon.ForegroundProperty, "Mat.DangerText");
+            var banner = new Border
+            {
+                Padding = new Thickness(14, 10),
+                Margin = new Thickness(0, 0, 0, 14),
+                CornerRadius = new CornerRadius(6),
+                BorderThickness = new Thickness(1),
+                Child = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 10,
+                    Children = { icon, ShareUi.Colored(Banner, "Mat.DangerText", 18, FontWeight.Bold, wrap: false) },
+                },
+            };
+            banner.Use(Border.BackgroundProperty, "Mat.DangerBg");
+            banner.Use(Border.BorderBrushProperty, "Mat.DangerLine");
+            Avalonia.Automation.AutomationProperties.SetName(banner, Banner);
+            content.Children.Insert(0, banner);
+        }
+
+        Content = content;
         Opened += (_, _) =>
         {
             Activate();
@@ -77,6 +105,12 @@ public sealed class AccessDialog : MatWindow
 
     public string Body { get; }
 
+    /// <summary>"ANONYME VERBINDUNG" / "ANONYMOUS CONNECTION" on top of the question of an anonymous viewer (step 13); null for every other one.</summary>
+    public string? Banner { get; }
+
+    /// <summary>The name shown as the one who asks (tests): always <see cref="AnonymousWords.Name"/> for an anonymous viewer.</summary>
+    public string Who { get; }
+
     /// <summary>"Darf jemand Ihren Bildschirm ansehen?", "Darf jemand Ihren PC steuern?", "Darf der Betrachter jetzt steuern?" - for a request, a question the person can answer at a glance.</summary>
     public static string Heading(DeskRequest request) => request.Kind == DeskRequestKind.ControlRequest
         ? "Darf er jetzt steuern?"
@@ -87,6 +121,13 @@ public sealed class AccessDialog : MatWindow
     /// "möchte jetzt steuern".
     /// </summary>
     public static IReadOnlyList<(string Text, bool Bold)> Sentence(DeskRequest request, string endWhere = "in der roten Leiste")
+    {
+        var sentence = SentenceOf(request, endWhere);
+        // Step 13: an anonymous viewer has no account, and the connection ends after at most 15 minutes - in the words of the system's language (AnonymousWords).
+        return request.Anonymous ? [.. sentence, (" " + AnonymousWords.LimitNote, true)] : sentence;
+    }
+
+    private static IReadOnlyList<(string Text, bool Bold)> SentenceOf(DeskRequest request, string endWhere)
     {
         if (request.Kind == DeskRequestKind.ControlRequest)
         {

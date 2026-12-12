@@ -63,6 +63,18 @@ public sealed record QuickDeskState(
     /// <summary>The monitor the one who watches sees, in physical pixels (Mat.Agent's <c>DeskHost.ViewedMonitor</c>; step 12): the red frame and the bar go there. Null while nobody watches.</summary>
     public Matgate.Agent.Overlay.OverlayRect? ViewedMonitor { get; init; }
 
+    /// <summary>
+    /// Step 13: the one who asks or watches has no account (an anonymous connection: the password and the question always, at most 15 minutes). The window, the question and the bar say
+    /// "ANONYME VERBINDUNG" and name him "Anonym" - never <see cref="Viewer"/>.
+    /// </summary>
+    public bool Anonymous { get; init; }
+
+    /// <summary>Step 13: when the anonymous session that was let in ends by itself (the host's <c>SessionUntil</c>); null while nobody watches or without a limit.</summary>
+    public DateTimeOffset? Until { get; init; }
+
+    /// <summary>The name to show for the one who asks or watches: "Anonym" / "Anonymous" for an anonymous one, else <see cref="Viewer"/> ("Jemand" when it is not known).</summary>
+    public string ShownViewer => MatDesk.Share.AnonymousWords.Who(Viewer, Anonymous);
+
     /// <summary>The state of an offer of permanent access; null when this program cannot be asked (no dialog) or nothing happened yet.</summary>
     public QuickDeskPermanent? Permanent { get; init; }
 }

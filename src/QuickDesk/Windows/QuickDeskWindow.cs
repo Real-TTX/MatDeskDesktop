@@ -65,6 +65,8 @@ public sealed class QuickDeskWindow : MatWindow
     private readonly List<string> _noticeLines = [];
     private bool _settingShare;
     private string? _viewerName;
+    private QuickDeskState? _rendered;
+    private readonly DispatcherTimer _countdown = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly TextBox _address = new() { Watermark = "support.example.com", MinWidth = 280 };
     private readonly Button _connect = Ui.Button("plug", "Verbinden", "MatButton.Primary");
     private readonly TextBlock _addressError = new() { TextWrapping = TextWrapping.Wrap };
@@ -118,6 +120,7 @@ public sealed class QuickDeskWindow : MatWindow
         _copyPassword.Click += async (_, _) => await Ui.CopyTextAsync(this, _password.Text ?? "");
         _newPassword.Click += (_, _) => _host?.NewPassword();
         _quit.Click += (_, _) => EndQuickDesk();
+        _countdown.Tick += (_, _) => Tick();
         _revoke.Click += async (_, _) =>
         {
             if (_host is not null)
@@ -570,7 +573,7 @@ public sealed class QuickDeskWindow : MatWindow
             QuickDeskPhase.Connecting => _onMaster ? "Verbinde mit dem Server …" : "Verbinde mit Ihrem Support …",
             QuickDeskPhase.Online => "Bereit. Nennen Sie Ihrem Support ID und Kennwort.",
             QuickDeskPhase.Asking => AskingText(state),
-            QuickDeskPhase.Watching => state.ViewerMode == DeskModes.View ? $"{state.Viewer} sieht gerade Ihren Bildschirm." : $"{state.Viewer} steuert gerade Ihren PC." + (state.ControlRequested ? " Steuerung angefragt." : ""),
+            QuickDeskPhase.Watching => WatchingText(state),
             QuickDeskPhase.Reconnecting => "Die Verbindung ist abgebrochen – QuickDesk verbindet neu. Die ID bleibt zwei Minuten gültig.",
             QuickDeskPhase.Failed => "Der Server nimmt dieses Programm nicht an.",
             QuickDeskPhase.Stopped => "Beendet.",
@@ -598,11 +601,21 @@ public sealed class QuickDeskWindow : MatWindow
         ShowPermanent(state);
         if (state.Phase == QuickDeskPhase.Watching)
         {
-            _overlay.Show(state.Viewer ?? "Jemand", state.ViewerMode ?? DeskModes.Control, state.ControlRequested, state.ViewedMonitor);
+            _overlay.Show(state.ShownViewer, state.ViewerMode ?? DeskModes.Control, state.ControlRequested, state.ViewedMonitor, state.Anonymous, state.Until);
         }
         else
         {
             _overlay.Hide();
+        }
+
+        _rendered = state;
+        if (state.Phase == QuickDeskPhase.Watching && state.Anonymous)
+        {
+            _countdown.Start();
+        }
+        else
+        {
+            _countdown.Stop();
         }
 
         if (state.Phase != QuickDeskPhase.Watching)
@@ -611,7 +624,7 @@ public sealed class QuickDeskWindow : MatWindow
         }
         else
         {
-            _viewerName = state.Viewer;
+            _viewerName = state.ShownViewer;
         }
     }
 
@@ -650,9 +663,35 @@ public sealed class QuickDeskWindow : MatWindow
     public (ToggleSwitch Clipboard, ToggleSwitch Files, ToggleSwitch Audio) ShareSwitches => (_shareClipboard, _shareFiles, _shareAudio);
 
     /// <summary>What the window says while a question is on the screen: the first one of a session (watch or steer) or the request of a watcher to steer now.</summary>
-    internal static string AskingText(QuickDeskState state) => state.AskedKind == DeskRequestKind.ControlRequest
-        ? $"{state.Viewer} sieht Ihren Bildschirm und möchte jetzt steuern."
-        : state.AskedMode == DeskModes.View ? $"{state.Viewer} möchte Ihren Bildschirm ansehen." : $"{state.Viewer} möchte Ihren PC steuern.";
+    /// An anonymous viewer (step 13) is "Anonym" behind "ANONYME VERBINDUNG", never the name the server passed on.
+    internal static string AskingText(QuickDeskState state)
+    {
+        var who = state.ShownViewer;
+        var text = state.AskedKind == DeskRequestKind.ControlRequest
+            ? $"{who} sieht Ihren Bildschirm und möchte jetzt steuern."
+            : state.AskedMode == DeskModes.View ? $"{who} möchte Ihren Bildschirm ansehen." : $"{who} möchte Ihren PC steuern.";
+        return state.Anonymous ? $"{AnonymousWords.Banner} – {text}" : text;
+    }
+
+    /// <summary>What the window says while somebody is let in; for an anonymous viewer (step 13) "ANONYME VERBINDUNG · noch 12:41 – Anonym steuert gerade Ihren PC." (counted down every second).</summary>
+    internal static string WatchingText(QuickDeskState state)
+    {
+        var who = state.ShownViewer;
+        var text = state.ViewerMode == DeskModes.View ? $"{who} sieht gerade Ihren Bildschirm." : $"{who} steuert gerade Ihren PC." + (state.ControlRequested ? " Steuerung angefragt." : "");
+        return state.Anonymous ? $"{AnonymousWords.Headline(state.Until)} – {text}" : text;
+    }
+
+    /// <summary>The countdown of an anonymous session runs (tests).</summary>
+    public bool IsCounting => _countdown.IsEnabled;
+
+    /// <summary>The countdown's tick: the status line with the time that is left (tests call it - headless no timer runs). The bar has its own (<see cref="SessionOverlay.Tick"/>).</summary>
+    public void Tick()
+    {
+        if (_rendered is { Phase: QuickDeskPhase.Watching, Anonymous: true } state)
+        {
+            _status.Text = WatchingText(state);
+        }
+    }
 
     /// <summary>The button "Nur noch ansehen lassen" of the window (tests); it shows while somebody steers.</summary>
     public Button RevokeButton => _revoke;
@@ -727,6 +766,7 @@ public sealed class QuickDeskWindow : MatWindow
 
         _ended = true;
         _checking?.Cancel();
+        _countdown.Stop();
         _overlay.Hide();
         Dialog?.Close();
         PermanentQuestion?.Close();

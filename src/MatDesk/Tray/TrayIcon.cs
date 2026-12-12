@@ -111,7 +111,9 @@ internal sealed class TrayIcon : IDisposable
     private void Update()
     {
         _menu.State = State;
-        _menu.TooltipText = ShareThisPc.State is { Phase: SharePhase.Watching } watching ? (watching.IsViewing ? "Jemand sieht deinen Bildschirm" : "Jemand steuert deinen PC") : "Fernwartung";
+        _menu.TooltipText = ShareThisPc.State is { Phase: SharePhase.Watching } watching
+            ? (watching.Anonymous ? MatDesk.Share.AnonymousWords.Headline(watching.Until) + " – " : "") + (watching.IsViewing ? "Jemand sieht deinen Bildschirm" : "Jemand steuert deinen PC")
+            : "Fernwartung";
         _menu.InstallUpdate = _updateAvailable ? () => _app.ShowMainWindow(window => window.ShowSettings(Pages.SettingsPage.UpdatesTab)) : null;
         _menu.ClearOwn();
 
@@ -135,13 +137,16 @@ internal sealed class TrayIcon : IDisposable
         return share.Phase switch
         {
             SharePhase.Off => "Freigabe: aus",
-            SharePhase.Watching => share.IsViewing ? $"Freigabe: {share.Viewer} sieht den Bildschirm" : $"Freigabe: {share.Viewer} steuert den PC",
+            SharePhase.Watching => share.IsViewing ? $"Freigabe: {Who(share)} sieht den Bildschirm" : $"Freigabe: {Who(share)} steuert den PC",
             SharePhase.Agent => $"Freigabe: über den unbeaufsichtigten Zugriff ({share.FormattedId})",
-            SharePhase.Asking => $"Freigabe: {share.Viewer} fragt an",
+            SharePhase.Asking => share.Anonymous ? $"Freigabe: {MatDesk.Share.AnonymousWords.Banner} – {Who(share)} fragt an" : $"Freigabe: {Who(share)} fragt an",
             SharePhase.Failed => "Freigabe: nicht möglich",
             _ => share.DeskId is null ? "Freigabe: verbinde …" : $"Freigabe: an ({share.FormattedId})",
         };
     }
+
+    // Step 13: an anonymous viewer is "Anonym" with the time that is left when the menu is built ("Anonym (noch 12:41)"), never the name the server passed on.
+    private static string Who(ShareState share) => MatDesk.Share.AnonymousWords.WhoWithTime(share.Viewer, share.Anonymous, share.Until);
 
     private void OnShareChanged() => Ui.Post(Refresh);
 

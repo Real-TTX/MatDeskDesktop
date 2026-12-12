@@ -101,6 +101,8 @@ public sealed class SharePanel : UserControl
     private readonly TextBlock _unattendedIdText = new() { FontSize = 28, FontWeight = FontWeight.Bold, FontFeatures = new FontFeatureCollection { FontFeature.Parse("tnum") } };
 
     private readonly Avalonia.Threading.DispatcherTimer _timer = new() { Interval = Every };
+    private readonly Avalonia.Threading.DispatcherTimer _countdown = new() { Interval = TimeSpan.FromSeconds(1) };
+    private bool _incomingCounting;
     private string _fixedNote = "";
     private string _shareProblem = "";
     private string _shareProblemShort = "";
@@ -187,6 +189,7 @@ public sealed class SharePanel : UserControl
         Content = Build();
         BuildOptions();
         _timer.Tick += (_, _) => _ = ShowUnattendedStatusAsync();
+        _countdown.Tick += (_, _) => Tick();
         Ui.WhileShown(this, () =>
         {
             ShareThisPc.Changed += OnShareChanged;
@@ -197,7 +200,20 @@ public sealed class SharePanel : UserControl
             ShareThisPc.Changed -= OnShareChanged;
             SettingsService.Changed -= OnSettingsChanged;
             _timer.Stop();
+            _countdown.Stop();
         }, Refresh);
+    }
+
+    /// <summary>The countdown of an anonymous session that is in (step 13): the box under the tiles says the time that is left (tests call it - headless no timer runs).</summary>
+    public void Tick()
+    {
+        if (!_incomingCounting)
+        {
+            _countdown.Stop();
+            return;
+        }
+
+        ShowIncoming(ShareThisPc.State);
     }
 
     /// <summary>The options of this side ("Optionen"): the page puts them under both tiles, over the whole width. Hidden until opened.</summary>
@@ -605,7 +621,7 @@ public sealed class SharePanel : UserControl
         _notices.Children.Clear();
         foreach (var entry in ShareThisPc.RecentNotices)
         {
-            var line = ShareNotices.Describe(entry.Notice, entry.Viewer);
+            var line = ShareNotices.Describe(entry.Notice, entry.Anonymous ? AnonymousWords.Name : entry.Viewer);
             if (line.Length > 0)
             {
                 _notices.Children.Add(new TextBlock { Text = $"{entry.Time:HH:mm}  {line}", TextWrapping = TextWrapping.Wrap, FontSize = 12 }.Use(TextBlock.ForegroundProperty, "Mat.Text"));
@@ -639,12 +655,12 @@ public sealed class SharePanel : UserControl
             case SharePhase.Asking:
                 // short: who asks and for what is in the box under the tiles (and the tip)
                 _state.Show("Anfrage", "alert", Tone.Warning);
-                ToolTip.SetTip(_state, $"{state.Viewer ?? "Jemand"} möchte Ihren {(state.AskedMode == DeskModes.View ? "Bildschirm ansehen" : "PC steuern")}");
+                ToolTip.SetTip(_state, (state.Anonymous ? AnonymousWords.Banner + " – " : "") + $"{AnonymousWords.Who(state.Viewer, state.Anonymous)} möchte Ihren {(state.AskedMode == DeskModes.View ? "Bildschirm ansehen" : "PC steuern")}");
                 _hint.Text = "";
                 break;
             case SharePhase.Watching:
                 _state.Show(state.IsViewing ? "Wird angesehen" : "Wird gesteuert", state.IsViewing ? "eye" : "keyboard", Tone.Danger);
-                ToolTip.SetTip(_state, SessionOverlay.Describe(state.Viewer ?? "Jemand", state.IsViewing ? DeskModes.View : DeskModes.Control, false));
+                ToolTip.SetTip(_state, SessionOverlay.Describe(state.Viewer ?? "Jemand", state.IsViewing ? DeskModes.View : DeskModes.Control, false, state.Anonymous, state.Until));
                 _hint.Text = "Ein roter Rahmen und eine Leiste zeigen das auf jedem Bildschirm. „Beenden“ in der Leiste beendet die Sitzung" + (state.IsViewing ? "." : "; „Nur noch ansehen lassen“ nimmt ihm Maus und Tastatur wieder weg.");
                 break;
             case SharePhase.Agent:
@@ -689,11 +705,13 @@ public sealed class SharePanel : UserControl
             return;
         }
 
-        var who = state.Viewer ?? "Jemand";
+        // Step 13: an anonymous viewer is "Anonym" behind "ANONYME VERBINDUNG" (with the time that is left once he is in), never the name the server passed on.
+        var who = AnonymousWords.Who(state.Viewer, state.Anonymous);
+        _incomingCounting = inside && state.Anonymous;
         if (asking)
         {
             var view = state.AskedMode == DeskModes.View;
-            _incomingText.Text = view ? $"{who} möchte Ihren Bildschirm ansehen" : $"{who} möchte Ihren PC steuern";
+            _incomingText.Text = (state.Anonymous ? AnonymousWords.Banner + " – " : "") + (view ? $"{who} möchte Ihren Bildschirm ansehen" : $"{who} möchte Ihren PC steuern");
             ToolTip.SetTip(_incomingText, _incomingText.Text);
             _incomingMode.Show(view ? "Nur ansehen" : "Steuern", view ? "eye" : "keyboard", Tone.Muted);
             _incomingNote.Text = "Die Frage steht auf dem Bildschirm: „Zulassen“ oder „Ablehnen“.";
@@ -704,8 +722,12 @@ public sealed class SharePanel : UserControl
         }
 
         var viewing = state.IsViewing;
-        _incomingText.Text = SessionOverlay.Describe(who, viewing ? DeskModes.View : DeskModes.Control, false);
+        _incomingText.Text = SessionOverlay.Describe(who, viewing ? DeskModes.View : DeskModes.Control, false, state.Anonymous, state.Until);
         ToolTip.SetTip(_incomingText, _incomingText.Text);
+        if (_incomingCounting)
+        {
+            _countdown.Start();
+        }
         _incomingMode.Show(viewing ? "Nur ansehen" : "Steuert", viewing ? "eye" : "keyboard", Tone.Muted);
         _incomingNote.Text = state.ControlRequested ? $"{who} möchte jetzt steuern – die Frage steht auf dem Bildschirm (ohne Antwort gilt: nein)." : "";
         _incomingNote.IsVisible = _incomingNote.Text.Length > 0;

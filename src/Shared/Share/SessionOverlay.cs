@@ -66,6 +66,9 @@ public sealed class SessionOverlay
     private bool _controlRequested;
     private OverlayRect? _captured;
     private string? _fingerprint;
+    private bool _anonymous;
+    private DateTimeOffset? _until;
+    private readonly DispatcherTimer _countdown = new() { Interval = TimeSpan.FromSeconds(1) };
 
     /// <param name="screens">the screens of this computer</param>
     /// <param name="end">what "Beenden" does: ends QuickDesk altogether, or in MatDesk the session alone</param>
@@ -93,6 +96,7 @@ public sealed class SessionOverlay
             _relayout.Stop();
             Relayout();
         };
+        _countdown.Tick += (_, _) => Tick();
     }
 
     /// <summary>The windows that are up (tests): the four edges, the hints on the other monitors, the bar last.</summary>
@@ -123,6 +127,28 @@ public sealed class SessionOverlay
         mode == DeskModes.View
             ? $"{who} sieht Ihren Bildschirm" + (controlRequested ? " – Steuerung angefragt" : "")
             : $"{who} steuert Ihren PC";
+
+    /// <summary>
+    /// The same for an anonymous viewer (step 13): the banner and the time that is left come FIRST - "ANONYME VERBINDUNG · noch 12:41 – Anonym steuert Ihren PC" (English banner, name and time on an
+    /// English system) -, so a bar that has to cut the text with "…" still shows them. The name is always <see cref="AnonymousWords.Name"/>, never <paramref name="who"/>.
+    /// </summary>
+    public static string Describe(string who, string mode, bool controlRequested, bool anonymous, DateTimeOffset? until) =>
+        anonymous ? $"{AnonymousWords.Headline(until)} – {Describe(AnonymousWords.Name, mode, controlRequested)}" : Describe(who, mode, controlRequested);
+
+    /// <summary>The session shown is an anonymous one (step 13): the bar and the hints count down to its end every second.</summary>
+    public bool IsAnonymous => _anonymous;
+
+    /// <summary>The countdown runs (tests).</summary>
+    public bool IsCounting => _countdown.IsEnabled;
+
+    /// <summary>Puts the time that is left into the texts again (the countdown's tick; tests call it - headless no timer runs). Nothing is laid out anew.</summary>
+    public void Tick()
+    {
+        if (IsShown && _anonymous)
+        {
+            ShowTexts();
+        }
+    }
 
     /// <summary>The text in the bar (tests).</summary>
     public string? BarText => _text?.Text;
@@ -185,8 +211,21 @@ public sealed class SessionOverlay
     /// <paramref name="captured"/> (the host's <c>ViewedMonitor</c> in physical pixels; null: the primary one). Called again it changes only the texts and the button "Nur noch ansehen lassen" -
     /// unless the monitors or the monitor that is seen changed (<see cref="OverlayLayout.Fingerprint"/>): then everything is laid out anew.
     /// </summary>
-    public void Show(string who, string mode = DeskModes.Control, bool controlRequested = false, OverlayRect? captured = null)
+    /// <param name="anonymous">step 13: the viewer has no account - the bar starts with "ANONYME VERBINDUNG" and names him <see cref="AnonymousWords.Name"/></param>
+    /// <param name="until">when that session ends by itself (the host's <c>SessionUntil</c>): the bar counts down to it every second</param>
+    public void Show(string who, string mode = DeskModes.Control, bool controlRequested = false, OverlayRect? captured = null, bool anonymous = false, DateTimeOffset? until = null)
     {
+        _anonymous = anonymous;
+        _until = anonymous ? until : null;
+        if (_anonymous)
+        {
+            _countdown.Start();
+        }
+        else
+        {
+            _countdown.Stop();
+        }
+
         _who = who;
         _mode = mode == DeskModes.View ? DeskModes.View : DeskModes.Control;
         _controlRequested = controlRequested;
@@ -212,7 +251,7 @@ public sealed class SessionOverlay
     {
         if (IsShown)
         {
-            Show(_who, _mode, _controlRequested, _captured);
+            Show(_who, _mode, _controlRequested, _captured, _anonymous, _until);
         }
     }
 
@@ -220,6 +259,9 @@ public sealed class SessionOverlay
     public void Hide()
     {
         _relayout.Stop();
+        _countdown.Stop();
+        _anonymous = false;
+        _until = null;
         Interlocked.Exchange(ref _watch, null)?.Dispose();
         if (_watchedScreens is { } watched)
         {
@@ -261,7 +303,7 @@ public sealed class SessionOverlay
     {
         _fingerprint = OverlayLayout.Fingerprint(screens, _captured);
         var pieces = OverlayLayout.Plan(screens, _captured, hints: true, BarWidth, BarHeight);
-        var text = Describe(_who, _mode, _controlRequested);
+        var text = Describe(_who, _mode, _controlRequested, _anonymous, _until);
 
         // The edges first, then the hints, the bar last (it is the one on top of everything, and tests find it there).
         foreach (var piece in pieces.Where(piece => piece.Part is OverlayPart.Top or OverlayPart.Bottom or OverlayPart.Left or OverlayPart.Right))
@@ -310,7 +352,7 @@ public sealed class SessionOverlay
 
     private void ShowTexts()
     {
-        var text = Describe(_who, _mode, _controlRequested);
+        var text = Describe(_who, _mode, _controlRequested, _anonymous, _until);
         if (_text is not null)
         {
             _text.Text = text;
