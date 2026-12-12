@@ -668,10 +668,20 @@ public sealed class StartPage : UserControl
 
     private async Task OpenAsync(DeskServerAccount account, string deskId, string? name, string mode, bool? hostCanView, string? hostKind)
     {
+        // Step 13: without a sign-in the session runs anonymously - when the server lists "anonymous" and the computer is not a device of the unattended access (a device always needs
+        // an account with a right). Signed in, everything is as before (no limit).
+        var anonymous = false;
         if (!account.IsSignedIn)
         {
-            _message.Show($"Dieser Computer ist bei „{account.Name}“ nicht angemeldet. Melde dich an, dann kannst du verbinden.", InfoSeverity.Warning);
-            return;
+            var allows = DeskServers.Carries(await DeskServers.InfoAsync(account), DeskApi.FeatureAnonymous);
+            var device = hostKind == "device";
+            if (!allows || device)
+            {
+                _message.Show(DeskAnonymousWords.NotSignedIn(account.Name, allows, device), InfoSeverity.Warning);
+                return;
+            }
+
+            anonymous = true;
         }
 
         // The list says whether a host can be watched without steering (an older program cannot): said now, instead of after a round trip. An ID without a list entry just asks (view_unsupported says no).
@@ -687,7 +697,7 @@ public sealed class StartPage : UserControl
             _message.Show($"Mit {running.Target.Title} besteht schon eine Sitzung ({running.DirectionText}) – sie wird gezeigt. Wenn Sie anders verbinden wollen, beenden Sie sie zuerst.", InfoSeverity.Info);
         }
 
-        SessionHub.Open(new DeskTarget(account.Id, account.Name, deskId, name ?? "") { Mode = mode, HostKind = hostKind });
+        SessionHub.Open(new DeskTarget(account.Id, account.Name, deskId, name ?? "") { Mode = mode, HostKind = hostKind, Anonymous = anonymous });
     }
 
     // A waiting host in one line: the name, what the server says of it (ID, system, invitation, QuickDesk, since when), busy, Verbinden / Ansehen.

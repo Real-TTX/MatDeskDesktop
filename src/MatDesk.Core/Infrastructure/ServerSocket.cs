@@ -21,8 +21,8 @@ internal static class ServerSocket
     // The TCP connection under each WebSocket, for its round trip.
     private static readonly ConditionalWeakTable<WebSocket, Socket> Sockets = [];
 
-    /// <summary>Tests connect the WebSocket themselves (uri, token).</summary>
-    internal static Func<Uri, string, CancellationToken, Task<WebSocket>>? ConnectForTests { get; set; }
+    /// <summary>Tests connect the WebSocket themselves (uri, token - null for an anonymous session, whose ticket is in the address).</summary>
+    internal static Func<Uri, string?, CancellationToken, Task<WebSocket>>? ConnectForTests { get; set; }
 
     /// <summary>The round trip to the server of a WebSocket opened here, as the TCP stack measures it; null where it cannot be read.</summary>
     public static TimeSpan? RoundTripOf(WebSocket? webSocket) =>
@@ -36,7 +36,8 @@ internal static class ServerSocket
         return builder.Uri;
     }
 
-    public static async Task<WebSocket> ConnectAsync(Uri uri, string token, CancellationToken cancellationToken)
+    /// <param name="token">the device token of the account; null = no Authorization header (step 13: an anonymous session, whose ticket is in the address)</param>
+    public static async Task<WebSocket> ConnectAsync(Uri uri, string? token, CancellationToken cancellationToken)
     {
         if (ConnectForTests is { } connect)
         {
@@ -44,7 +45,11 @@ internal static class ServerSocket
         }
 
         var socket = new ClientWebSocket();
-        socket.Options.SetRequestHeader("Authorization", "Bearer " + token);
+        if (token is not null)
+        {
+            socket.Options.SetRequestHeader("Authorization", "Bearer " + token);
+        }
+
         socket.Options.SetRequestHeader("User-Agent", Http.UserAgent);
         socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
         socket.Options.CollectHttpResponseDetails = true;

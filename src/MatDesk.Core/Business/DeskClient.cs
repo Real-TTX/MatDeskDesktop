@@ -234,6 +234,54 @@ public static class DeskClient
         };
     }
 
+    /// <summary>
+    /// Step 13: an anonymous session - <c>POST /api/desk/anonymous</c> WITHOUT a token (this computer is not signed in): the server checks the id (a connected QuickDesk host, never a device), its
+    /// setting and its brake, and answers the session, the relay address of its socket and the viewer's ticket (used once, for a minute). Every refusal comes back as a
+    /// <see cref="BusinessException"/> in words (<see cref="DeskAnonymousWords.Refusal"/>). Asked anew for every connect: "Neu verbinden" is a new session, with the password again.
+    /// </summary>
+    public static async Task<AnonymousResponse> AnonymousAsync(Guid serverId, string deskId, string mode, CancellationToken cancellationToken = default)
+    {
+        var account = DeskServers.Find(serverId) ?? throw new BusinessException("Diesen Server gibt es nicht mehr.");
+        try
+        {
+            using var http = DeskServers.CreateHttp();
+            http.Timeout = TimeSpan.FromSeconds(30);
+            using var response = await http.PostAsJsonAsync(account.ServerUrl.TrimEnd('/') + DeskApi.AnonymousPath, new AnonymousRequest(deskId, DeskModes.Normalize(mode)), DeskApi.Json, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new BusinessException(DeskAnonymousWords.Refusal(await ErrorOfAsync(response, cancellationToken), response.StatusCode, account.Name));
+            }
+
+            var answer = await response.Content.ReadFromJsonAsync<AnonymousResponse>(DeskApi.Json, cancellationToken);
+            if (answer is null || string.IsNullOrWhiteSpace(answer.Session) || string.IsNullOrWhiteSpace(answer.Ticket)
+                || !Uri.TryCreate(answer.Relay, UriKind.Absolute, out var relay) || relay.Scheme is not ("wss" or "ws"))
+            {
+                throw new BusinessException($"„{account.Name}“ hat keine brauchbare Sitzung geliefert.");
+            }
+
+            return answer;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or NotSupportedException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Log.Warning($"Desk server {account.Id} (anonymous): {exception.GetType().Name}: {exception.Message}");
+            throw new BusinessException($"Der Server ist unter {account.ServerUrl} nicht erreichbar.");
+        }
+    }
+
+    private static async Task<string?> ErrorOfAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (await response.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>(cancellationToken))?["error"]?.GetValue<string>();
+        }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or NotSupportedException or InvalidOperationException or FormatException)
+        {
+            // no reason given
+            return null;
+        }
+    }
+
     private static async Task<T?> CallAsync<T>(DeskServerAccount account, string token, Func<HttpClient, Task<T?>> call, CancellationToken cancellationToken)
     {
         try
