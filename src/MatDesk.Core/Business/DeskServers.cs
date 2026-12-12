@@ -79,12 +79,12 @@ public static class DeskServers
     /// <summary>The master server (desk.matcloud.info, a MatDesk; before step 13 desk.thixapps.de) that every MatDesk has as an account; the same constant QuickDesk connects to.</summary>
     public const string MasterUrl = QuickDeskName.MasterUrl;
 
-    /// <summary>The id the master gets when MatDesk adds it: the same on every computer, so ThixCloud sees one account and not one per computer.</summary>
+    /// <summary>The id the master gets when MatDesk adds it: the same on every computer, so MatCloud sees one account and not one per computer.</summary>
     public static readonly Guid MasterId = Guid.Parse("4d3a7c51-6e2b-4f0d-9a1c-de5c0de5a001");
 
     /// <summary>
     /// The change stamp of a master that MatDesk added by itself: an early, fixed one, so that a rename made on another computer is always newer than
-    /// the master a fresh computer adds (a fresh start must not overwrite it in ThixCloud).
+    /// the master a fresh computer adds (a fresh start must not overwrite it in MatCloud).
     /// </summary>
     internal static readonly DateTimeOffset MasterAddedStamp = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
 
@@ -124,7 +124,7 @@ public static class DeskServers
     public static DeskServerAccount? Master() => Accounts().FirstOrDefault(IsMaster);
 
     /// <summary>
-    /// Makes sure the master is there - at every start, after a pull of ThixCloud. Adds it when no account has its address (kind MatDesk, no network: kind and
+    /// Makes sure the master is there - at every start, after a pull of MatCloud. Adds it when no account has its address (kind MatDesk, no network: kind and
     /// version are filled in later by <see cref="RefreshMasterAsync"/>), with <see cref="MasterId"/> and the early <see cref="MasterAddedStamp"/>; an account
     /// with that address under another id IS the master (no second one). A chosen default stays. A default that is missing or points nowhere becomes what
     /// <see cref="Default"/> showed: the master once it is there - but when the master is added now to settings that already have servers (a MatDesk before
@@ -164,7 +164,7 @@ public static class DeskServers
                     var tombstone = current.Sync.Tombstones.FirstOrDefault(entry => entry.Collection == SyncCollections.Servers && entry.Id == id);
                     if (tombstone is not null)
                     {
-                        // removed here once (by an older MatDesk): it comes back as a change newer than that removal, so ThixCloud has it again too
+                        // removed here once (by an older MatDesk): it comes back as a change newer than that removal, so MatCloud has it again too
                         stamp = SyncLedger.NextStamp(tombstone.DeletedAt);
                         next = next with { Sync = next.Sync with { Tombstones = [.. next.Sync.Tombstones.Where(entry => entry != tombstone)] } };
                     }
@@ -202,7 +202,7 @@ public static class DeskServers
     /// <summary>
     /// Step 13: the master moved (desk.thixapps.de -> desk.matcloud.info, the same instance under a second address). An account with a former address is moved IN PLACE: its address becomes
     /// <paramref name="url"/>, its id, its device, its user and its protected token stay (the vault keys the token by the account's id; the server is the same, so the sign-in still counts) - never
-    /// through <see cref="SaveAsync"/>, which forgets the sign-in on a new address. A name that is just the old host becomes the new one, and the change stamp moves on, so ThixCloud carries the
+    /// through <see cref="SaveAsync"/>, which forgets the sign-in on a new address. A name that is just the old host becomes the new one, and the change stamp moves on, so MatCloud carries the
     /// new address to the other computers.
     /// </summary>
     private static AppSettings MovedToMasterAddress(AppSettings settings, string url)
@@ -273,7 +273,7 @@ public static class DeskServers
 
     /// <summary>
     /// Asks the master what it is (<c>/app/api/desk/info</c>) and keeps kind, version and QuickDesk mode - in the background after the start, never in its way. Only
-    /// this computer's knowledge (no change stamp: nothing goes to ThixCloud for it). Nothing happens when the server does not answer.
+    /// this computer's knowledge (no change stamp: nothing goes to MatCloud for it). Nothing happens when the server does not answer.
     /// </summary>
     public static async Task RefreshMasterAsync(CancellationToken cancellationToken = default)
     {

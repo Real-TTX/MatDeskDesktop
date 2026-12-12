@@ -670,7 +670,7 @@ public sealed class MyComputersPanel : UserControl
         {
             MyComputers.Remember(computer, name);
             RememberPrompt.Withdraw(computer.ServerId, computer.DeskId);
-            Tell("Gemerkt – der Computer steht jetzt auf allen Computern, die mit derselben ThixCloud verbunden sind.", InfoSeverity.Success);
+            Tell("Gemerkt – der Computer steht jetzt auf allen Computern, die mit derselben MatCloud verbunden sind.", InfoSeverity.Success);
         });
     }
 

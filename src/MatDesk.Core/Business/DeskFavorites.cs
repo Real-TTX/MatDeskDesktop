@@ -6,7 +6,7 @@ namespace MatDesk.Core.Business;
 
 /// <summary>
 /// The favourites: computers the person controls often, kept as a name and a Desk-ID on one of the servers. A favourite holds no password
-/// (it is asked in every session) and goes through ThixCloud with the servers, so every computer of the account has the same list.
+/// (it is asked in every session) and goes through MatCloud with the servers, so every computer of the account has the same list.
 /// </summary>
 public static class DeskFavorites
 {

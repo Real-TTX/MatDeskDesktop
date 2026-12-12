@@ -3,7 +3,7 @@ namespace MatDesk.Core.Models;
 /// <summary>
 /// A computer the person controls often, kept as a favourite: the Desk-ID on a server (<see cref="ServerId"/> = an account of
 /// <see cref="DeskServerAccount"/>) with a name. It carries no password - the session password is asked every time.
-/// Favourites go through ThixCloud (app "desk") like the servers.
+/// Favourites go through MatCloud (app "desk") like the servers.
 /// </summary>
 public sealed record DeskFavorite
 {
@@ -85,7 +85,7 @@ public sealed record DeskGroup
     public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; init; }
 }
 
-/// <summary>The connection to ThixCloud (MatCloud). The device token is stored protected (DPAPI / Keychain), not in here.</summary>
+/// <summary>The connection to MatCloud. The device token is stored protected (DPAPI / Keychain), not in here.</summary>
 public sealed record CloudSettings
 {
     /// <summary>The address of the cloud, e.g. https://cloud.example.com. Empty = not connected.</summary>
@@ -124,7 +124,7 @@ public enum SyncState
     LocalOnly = 2,
 }
 
-/// <summary>The collections of MatDesk in the general sync of ThixCloud (app "desk").</summary>
+/// <summary>The collections of MatDesk in the general sync of MatCloud (app "desk").</summary>
 public static class SyncCollections
 {
     public const string Servers = "servers";

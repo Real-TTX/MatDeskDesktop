@@ -115,9 +115,9 @@ public sealed record AppSettings
     /// <summary>"Unbeaufsichtigter Zugriff" as set up on this computer; null: not set up.</summary>
     public UnattendedAccessState? Unattended { get; init; }
 
-    // ---- ThixCloud ----
+    // ---- MatCloud ----
 
-    /// <summary>The connection to ThixCloud (the servers and favourites of every device of the account).</summary>
+    /// <summary>The connection to MatCloud (the servers and favourites of every device of the account).</summary>
     public CloudSettings Cloud { get; init; } = new();
 
     /// <summary>What the cloud has of the servers and favourites (see <see cref="Business.CloudSyncService"/>).</summary>

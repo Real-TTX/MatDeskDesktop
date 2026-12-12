@@ -5,7 +5,7 @@ using MatDesk.Core.Models;
 namespace MatDesk.Tests;
 
 /// <summary>
-/// The built-in master in ThixCloud: the same id on two computers is one account, a rename on one wins over the fresh start of another, and neither a tombstone nor a changed
+/// The built-in master in MatCloud: the same id on two computers is one account, a rename on one wins over the fresh start of another, and neither a tombstone nor a changed
 /// address of an older MatDesk (one that knows no master - <see cref="DeskServers.MasterAddress"/> null while it acts) takes it away.
 /// </summary>
 public sealed partial class SyncTests
@@ -136,7 +136,7 @@ public sealed partial class SyncTests
         Assert.Equal("Umgezogen", DeskServers.Find(moved.Id)!.Name);
         Assert.Equal(2, DeskServers.Accounts().Count);
 
-        // a third computer correcting the same change makes the same account (the id comes from the address): still two in ThixCloud
+        // a third computer correcting the same change makes the same account (the id comes from the address): still two in MatCloud
         Assert.Equal(moved.Id, CloudSyncItems.MovedMasterId("https://matgate.example.test/"));
     }
 
@@ -181,7 +181,7 @@ public sealed partial class SyncTests
     [Fact]
     public async Task The_moved_master_stays_one_account_although_an_older_MatDesk_sends_the_former_address()
     {
-        // both computers have the master of the former address (one account in ThixCloud)
+        // both computers have the master of the former address (one account in MatCloud)
         BeforeTheMove();
         _anna.Use();
         DeskServers.EnsureMaster();
@@ -241,7 +241,7 @@ public sealed partial class SyncTests
         await _laptop.ConnectAsync();
         await _laptop.SyncAsync();
 
-        // a fresh, updated computer: its own master (early stamp) and then the item of the former address from ThixCloud - the same master, the address here, the new host's name
+        // a fresh, updated computer: its own master (early stamp) and then the item of the former address from MatCloud - the same master, the address here, the new host's name
         AfterTheMove();
         _anna.Use();
         DeskServers.EnsureMaster();

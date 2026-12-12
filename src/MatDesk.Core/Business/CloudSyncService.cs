@@ -256,7 +256,7 @@ public static class CloudSyncService
         }
     }
 
-    /// <summary>Whether this collection goes through the cloud (Einstellungen › ThixCloud › Was abgeglichen wird).</summary>
+    /// <summary>Whether this collection goes through the cloud (Einstellungen › MatCloud › Was abgeglichen wird).</summary>
     public static bool Syncs(string collection)
     {
         var cloud = SettingsService.Get().Cloud;
@@ -318,7 +318,7 @@ public static class CloudSyncService
     /// <summary>A failed sign-in for the person: the message of MatCloud at its field, or "not reachable" at the address.</summary>
     private static BusinessException SignInFailed(Exception exception, string url) => exception is CloudException cloudException
         ? new BusinessException(cloudException.Message, FieldOf(cloudException.Field))
-        : new BusinessException($"Die ThixCloud ist unter {url} nicht erreichbar.", nameof(CloudSettings.ServerUrl));
+        : new BusinessException($"Die MatCloud ist unter {url} nicht erreichbar.", nameof(CloudSettings.ServerUrl));
 
     /// <summary>A field MatCloud names ("deviceName") as the form here names it ("DeviceName"); the app itself has no field.</summary>
     private static string? FieldOf(string? field) =>

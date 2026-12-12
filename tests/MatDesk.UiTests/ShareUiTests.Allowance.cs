@@ -96,6 +96,20 @@ public sealed partial class UiTests
             Assert.Contains(panel.ProblemLines, line => line.Contains("versucht es weiter", StringComparison.Ordinal));
             Save(window, "share-waiting");
 
+            // A try every 50 ms changes the state again and again, but not what the tile shows: its rows are not built again (rebuilding them on every
+            // change, one queued redraw per change, outran the macOS runner and hung this test, 12.12.2026).
+            var rows = panel.RowControls;
+            Assert.NotEmpty(rows);
+            for (var round = 0; round < 10; round++)
+            {
+                Settle(window);
+            }
+
+            panel.Refresh();
+            Settle(window);
+            Assert.Equal(rows, panel.RowControls);
+            Assert.Equal("Wartet auf den Server", panel.ShareState.Text);
+
             ShareThisPc.Stop();
             window.Close();
         }
