@@ -14,6 +14,7 @@ public sealed class SplitRow : Panel
     private bool _oneLine = true;
     private bool _short;
     private double _longWidth;
+    private double _longBefore;
 
     public SplitRow(Control left, Control right)
     {
@@ -28,8 +29,9 @@ public sealed class SplitRow : Panel
     public double LineGap { get; set; } = 6;
 
     /// <summary>
-    /// Called with true when the second part in its long form does not fit beside the first, with false when it fits again (the width of the long form is the one it had when it was last shown). The
-    /// owner switches the form; the call comes after the layout pass, never inside it.
+    /// Called with true when the second part in its long form does not fit beside the first, with false when it fits again. Both widths are the ones the line had when the long form was last shown:
+    /// the owner may make the first part smaller in the short form too (SharePanel: a smaller ID), and judged by that smaller width the long form would seem to fit, come back, not fit and so on for
+    /// ever - the endless layout of the share page on the macOS runner (12.12.2026). The owner switches the form; the call comes after the layout pass, never inside it.
     /// </summary>
     public Action<bool>? Shorten { get; set; }
 
@@ -66,7 +68,9 @@ public sealed class SplitRow : Panel
         return new Size(availableSize.Width, left.DesiredSize.Height + lineGap + right.DesiredSize.Height);
     }
 
-    // The long form is measured while it is shown; the short one is asked for where that width does not fit, the long one again where it does.
+    // The long form is measured while it is shown - both parts -; the short one is asked for where that does not fit, the long one again where it does. While the short form is shown, the first
+    // part is taken at the larger of its width now and its width in the long form (it may have grown since, e.g. an ID that came; if it shrank, the short form may stay where the long one
+    // would just fit again - never a loop).
     private void ChooseForm(double available, double before, double rightWidth)
     {
         if (Shorten is null || double.IsInfinity(available) || rightWidth <= 0)
@@ -77,9 +81,10 @@ public sealed class SplitRow : Panel
         if (!_short)
         {
             _longWidth = rightWidth;
+            _longBefore = before;
         }
 
-        var wantShort = before + _longWidth > available;
+        var wantShort = Math.Max(before, _longBefore) + _longWidth > available;
         if (wantShort == _short)
         {
             return;
