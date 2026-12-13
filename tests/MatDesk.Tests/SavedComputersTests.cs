@@ -368,6 +368,7 @@ public sealed class SavedComputersTests : IDisposable
         Assert.Contains($"GET {DeskComputerPaths.Computers}", _fake.ComputerCalls);
         Assert.Equal("„Support“ speichert keine Computer.", DeskComputerClient.Refusal("Support", null, HttpStatusCode.NotImplemented));
         Assert.Contains("403", DeskComputerClient.Refusal("Support", "forbidden", HttpStatusCode.Forbidden), StringComparison.Ordinal);
+        Assert.Equal("Das ist zu viel auf einmal für „Support“ (höchstens 64 KB je Eintrag, 2 MB beim Übernehmen).", DeskComputerClient.Refusal("Support", "too_large", HttpStatusCode.RequestEntityTooLarge));
         await Assert.ThrowsAsync<BusinessException>(() => DeskComputerBooks.SaveProfileAsync(account.Id, new DeskProfile(Guid.NewGuid(), "Kaputt", new DeskConnectionSettings { Quality = "ultra" })));
 
         // a 401 signs this computer out there, as every Desk call does
@@ -389,6 +390,64 @@ public sealed class SavedComputersTests : IDisposable
         DeskServers.Delete(account.Id);
         Assert.False(File.Exists(Path.Combine(AppPaths.ComputersDirectory, account.Id.ToString("N") + ".json")));
         Assert.Null(DeskComputerBooks.Of(account.Id));
+    }
+
+    [Fact]
+    public async Task A_usb_device_remembered_in_the_session_becomes_a_rule_of_the_computers_own_settings()
+    {
+        var account = SignedIn();
+        Imported(account);
+        var dongle = new DeskUsbRule(0x096e, 0x0006, null, "Dongle", true);
+        _fake.ComputerList = new DeskComputerList([], [], [new DeskProfile(Guid.NewGuid(), "Wartung", new DeskConnectionSettings { Usb = [dongle] }, IsDefault: true)]);
+        await MyComputers.LoadAsync();
+        var stick = new Core.Business.Usb.UsbDeviceInfo("1-2", 0x0781, 0x5567, "SanDisk Stick", Core.Business.Usb.UsbShareState.NotShared) { Serial = "4C53" };
+
+        // a computer that is not saved yet is saved by it; its own list starts from the one that counts (the default profile's dongle stays)
+        await MyComputers.RememberUsbAsync(account.Id, KasseId, "Kasse", stick, auto: false);
+        var saved = _fake.ComputerList.Computers.Single();
+        Assert.Equal((KasseId, "Kasse"), (saved.DeskId, saved.Name));
+        Assert.Equal([dongle, new DeskUsbRule(0x0781, 0x5567, "4C53", "SanDisk Stick", false)], saved.Settings!.Usb!);
+        Assert.Equal("Kasse", DeskFavorites.Find(account.Id, KasseId)!.Name);
+
+        // "automatisch anbieten": the same rule, now Auto - in the place it had; the session's effective rules follow
+        await MyComputers.RememberUsbAsync(account.Id, KasseId, "egal", stick, auto: true);
+        saved = _fake.ComputerList.Computers.Single();
+        Assert.Equal([dongle, new DeskUsbRule(0x0781, 0x5567, "4C53", "SanDisk Stick", true)], saved.Settings!.Usb!);
+        Assert.Equal("Kasse", saved.Name);
+        Assert.True(DeskComputerBooks.EffectiveFor(account.Id, KasseId)!.Usb!.Single(rule => rule.Vid == 0x0781).Auto);
+
+        // the tick taken off: the rule goes, the rest stays
+        await MyComputers.ForgetUsbAsync(account.Id, KasseId, "Kasse", stick);
+        Assert.Equal([dongle], _fake.ComputerList.Computers.Single().Settings!.Usb!);
+
+        // a server that keeps no list: said in words
+        var plain = SignedIn(DeskApi.Features, "Alt", "https://alt.test");
+        await Assert.ThrowsAsync<BusinessException>(() => MyComputers.RememberUsbAsync(plain.Id, KasseId, "Kasse", stick, auto: false));
+    }
+
+    [Fact]
+    public void The_rule_of_a_device_keeps_its_serial_and_a_short_name_and_a_list_holds_twenty()
+    {
+        var device = new Core.Business.Usb.UsbDeviceInfo("1-2", 0x0781, 0x5567, "  " + new string('S', 70) + " ", Core.Business.Usb.UsbShareState.Shared) { Serial = new string('9', 129) };
+        var rule = Core.Business.Usb.UsbRuleEdits.RuleFor(device, auto: true);
+        Assert.Equal((0x0781, 0x5567, (string?)null, true), (rule.Vid, rule.Pid, rule.Serial, rule.Auto));
+        Assert.Equal(DeskComputerLimits.MaxName, rule.Name!.Length);
+        Assert.Null(new DeskConnectionSettings { Usb = [rule] }.Problem());
+
+        // a rule without a serial means the device too: it is replaced, not doubled
+        var stick = device with { Name = "Stick", Serial = "4C53" };
+        var list = Core.Business.Usb.UsbRuleEdits.Put([new DeskUsbRule(0x0001, 0x0001), new DeskUsbRule(0x0781, 0x5567, null, "alt")], stick, auto: false);
+        Assert.Equal([new DeskUsbRule(0x0001, 0x0001), new DeskUsbRule(0x0781, 0x5567, "4C53", "Stick")], list);
+        Assert.Same(list[1], Core.Business.Usb.UsbRuleEdits.Find(list, stick));
+        Assert.Equal([new DeskUsbRule(0x0001, 0x0001)], Core.Business.Usb.UsbRuleEdits.Remove(list, stick));
+        Assert.Equal([new DeskUsbRule(0x0001, 0x0001, null, null, true), list[1]], Core.Business.Usb.UsbRuleEdits.SetAuto(list, 0, true));
+        Assert.Equal([list[1]], Core.Business.Usb.UsbRuleEdits.RemoveAt(list, 0));
+
+        // twenty at most (the server's limit), said in words; replacing one in a full list is fine
+        var full = Enumerable.Range(1, DeskComputerLimits.MaxUsbRules).Select(pid => new DeskUsbRule(0x1234, pid)).ToList();
+        var refusal = Assert.Throws<BusinessException>(() => Core.Business.Usb.UsbRuleEdits.Put(full, stick, auto: false));
+        Assert.Equal("Für einen Computer lassen sich höchstens 20 USB-Geräte merken.", refusal.Message);
+        Assert.Equal(DeskComputerLimits.MaxUsbRules, Core.Business.Usb.UsbRuleEdits.Put(full, stick with { Vid = 0x1234, Pid = 3 }, auto: true).Count);
     }
 
     [Fact]

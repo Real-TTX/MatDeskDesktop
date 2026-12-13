@@ -6,12 +6,13 @@ using Avalonia.Media;
 using Mat.Remote.Contracts.Desk;
 using MatDesktop;
 using MatDesk.Core.Business;
+using MatDesk.Core.Business.Usb;
 
 namespace MatDesk.Controls;
 
 /// <summary>
 /// Step 14 A: the rows of one set of connection settings (<see cref="DeskConnectionSettings"/>) - Modus, Bildschirm, Auflösung, Qualität, Bildformat, Zwischenablage, Ton, Dateien, Vollbild -
-/// and the remembered USB devices (read only: they are chosen in the session). Each row is a choice whose first entry is the level below ("wie Profil (Steuern)"): that is what an
+/// and the remembered USB devices (they are remembered in the session; here each can be removed or set to "automatisch"). Each row is a choice whose first entry is the level below ("wie Profil (Steuern)"): that is what an
 /// unchanged row says, and the reset button beside a changed row takes it back. The same control for a computer (the dialog "Einstellungen für &lt;Computer&gt;") and a profile
 /// (Einstellungen › Profile). <see cref="Value"/> is what the rows say (null fields = the level below); fields of a later version and the USB list come back unchanged.
 /// </summary>
@@ -24,6 +25,7 @@ public sealed class ConnectionSettingsEditor : UserControl
     private readonly StackPanel _usb = new() { Spacing = 2 };
     private readonly TextBlock _usbHint = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private DeskConnectionSettings _own = DeskConnectionSettings.Empty;
+    private IReadOnlyList<DeskUsbRule>? _ownUsb;
     private DeskConnectionSettings _below = DeskConnectionSettings.Empty;
     private string _inheritKey = "likeProfile";
     private bool _filling;
@@ -77,6 +79,7 @@ public sealed class ConnectionSettingsEditor : UserControl
     public void Show(DeskConnectionSettings? own, DeskConnectionSettings below, string inheritKey = "likeProfile")
     {
         _own = own ?? DeskConnectionSettings.Empty;
+        _ownUsb = _own.Usb;
         _below = below;
         _inheritKey = inheritKey;
         Fill(_own);
@@ -107,7 +110,7 @@ public sealed class ConnectionSettingsEditor : UserControl
                 Sound = Chosen("sound") as bool?,
                 Files = Chosen("files") as bool?,
                 FullScreen = Chosen("fullScreen") as bool?,
-                Usb = _own.Usb,
+                Usb = _ownUsb,
                 Extra = _own.Extra,
             };
             return value with { Extra = null } == DeskConnectionSettings.Empty && value.Extra is not { Count: > 0 } ? null : value;
@@ -131,7 +134,13 @@ public sealed class ConnectionSettingsEditor : UserControl
     }
 
     /// <summary>The lines of the remembered USB devices (tests).</summary>
-    public IReadOnlyList<string> UsbLines => [.. _usb.Children.OfType<TextBlock>().Select(text => text.Text ?? "")];
+    public IReadOnlyList<string> UsbLines => [.. _usb.Children.Select(child => child is TextBlock text ? text.Text ?? "" : child.Tag as string ?? "")];
+
+    /// <summary>The "automatisch" box of a remembered USB device (tests).</summary>
+    public CheckBox UsbAutoOf(int index) => _usb.Children.OfType<DockPanel>().ElementAt(index).Children.OfType<CheckBox>().Single();
+
+    /// <summary>The "Entfernen" button of a remembered USB device (tests).</summary>
+    public Button UsbRemoveOf(int index) => _usb.Children.OfType<DockPanel>().ElementAt(index).Children.OfType<Button>().First(button => button is not CheckBox);
 
     private object? Chosen(string field)
     {
@@ -159,13 +168,35 @@ public sealed class ConnectionSettingsEditor : UserControl
             _filling = false;
         }
 
+        RenderUsb();
+    }
+
+    // The remembered USB devices: one row each - the name with VID:PID and how it is offered, "automatisch" and "Entfernen". Rules of the level below ("wie Profil") show the same;
+    // changing one makes the whole list this level's own (a copy of the one below, so nothing that counted is lost).
+    private void RenderUsb()
+    {
         _usb.Children.Clear();
-        var rules = own.Usb ?? _below.Usb ?? [];
-        foreach (var rule in rules)
+        var inherited = _ownUsb is null;
+        var rules = _ownUsb ?? _below.Usb ?? [];
+        for (var index = 0; index < rules.Count; index++)
         {
+            var rule = rules[index];
+            var at = index;
             var name = string.IsNullOrWhiteSpace(rule.Name) ? $"{rule.Vid:x4}:{rule.Pid:x4}" : $"{rule.Name} ({rule.Vid:x4}:{rule.Pid:x4})";
-            var line = new TextBlock { Text = $"{name} · {DeskSettingsWords.Say(rule.Auto ? "usbAuto" : "usbAsk")}" + (own.Usb is null ? $" · {DeskSettingsWords.Say(_inheritKey, "").Replace(" ()", "", StringComparison.Ordinal)}" : ""), TextTrimming = TextTrimming.CharacterEllipsis };
-            _usb.Children.Add(line);
+            var text = $"{name} · {DeskSettingsWords.Say(rule.Auto ? "usbAuto" : "usbAsk")}" + (inherited ? $" · {DeskSettingsWords.Say(_inheritKey, "").Replace(" ()", "", StringComparison.Ordinal)}" : "");
+            var auto = new CheckBox { Content = DeskSettingsWords.Say("usbAutoShort"), IsChecked = rule.Auto, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+            AutomationProperties.SetName(auto, $"{DeskSettingsWords.Say("usbAutoShort")}: {name}");
+            ToolTip.SetTip(auto, DeskSettingsWords.Say("usbAutoTip"));
+            auto.IsCheckedChanged += (_, _) => ChangeUsb(list => UsbRuleEdits.SetAuto(list, at, auto.IsChecked == true));
+            var remove = Menus.IconButton("trash", $"{DeskSettingsWords.Say("usbRemove")}: {name}", DeskSettingsWords.Say("usbRemove"));
+            remove.Margin = new Thickness(6, 0, 0, 0);
+            remove.Click += (_, _) => ChangeUsb(list => UsbRuleEdits.RemoveAt(list, at));
+            var row = new DockPanel { Tag = text };
+            row.Children.Add(Ui.Docked(remove, Dock.Right));
+            row.Children.Add(Ui.Docked(auto, Dock.Right));
+            row.Children.Add(new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            ToolTip.SetTip(row, text);
+            _usb.Children.Add(row);
         }
 
         if (rules.Count == 0)
@@ -174,6 +205,18 @@ public sealed class ConnectionSettingsEditor : UserControl
         }
 
         _usbHint.Text = DeskSettingsWords.Say("usbHint");
+    }
+
+    private void ChangeUsb(Func<IReadOnlyList<DeskUsbRule>, IReadOnlyList<DeskUsbRule>> change)
+    {
+        if (_filling)
+        {
+            return;
+        }
+
+        _ownUsb = change(_ownUsb ?? _below.Usb ?? []);
+        RenderUsb();
+        Changed?.Invoke();
     }
 
     private void Row(string field, object? own, object? below, IEnumerable<object> offered)

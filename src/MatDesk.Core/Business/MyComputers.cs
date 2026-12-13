@@ -691,6 +691,32 @@ public static class MyComputers
         await ChangeOnServerAsync(Listed(serverId, deskId) with { Name = name }, saved => saved with { Settings = Tidy(now.Over(saved.Settings) with { Extra = saved.Settings?.Extra }) }, name);
     }
 
+    /// <summary>
+    /// The session's USB list, "Für diesen Computer merken": the device becomes a rule (VID/PID, serial when known, name; <paramref name="auto"/> = "automatisch anbieten") in the
+    /// computer's OWN settings - a rule that meant it already is replaced. The own list starts from the list that counts now (the profile's when the computer has none of its own), so
+    /// nothing the computer had in effect is lost. A computer that is not saved yet is saved by it (<paramref name="name"/>).
+    /// </summary>
+    public static Task RememberUsbAsync(Guid serverId, string deskId, string name, Usb.UsbDeviceInfo device, bool auto) =>
+        ChangeUsbAsync(serverId, deskId, name, rules => Usb.UsbRuleEdits.Put(rules, device, auto));
+
+    /// <summary>The session's USB list, the tick taken off "Für diesen Computer merken": the rules that mean the device go from the computer's own list.</summary>
+    public static Task ForgetUsbAsync(Guid serverId, string deskId, string name, Usb.UsbDeviceInfo device) =>
+        ChangeUsbAsync(serverId, deskId, name, rules => Usb.UsbRuleEdits.Remove(rules, device));
+
+    private static async Task ChangeUsbAsync(Guid serverId, string deskId, string name, Func<IReadOnlyList<DeskUsbRule>?, IReadOnlyList<DeskUsbRule>> change)
+    {
+        if (!DeskComputerBooks.KeepsList(serverId))
+        {
+            throw new BusinessException($"„{DeskServers.Find(serverId)?.Name}“ speichert keine Einstellungen je Computer (der Server ist dafür zu alt).");
+        }
+
+        var effective = DeskComputerBooks.EffectiveFor(serverId, deskId)?.Usb;
+        await ChangeOnServerAsync(
+            Listed(serverId, deskId) with { Name = name },
+            saved => saved with { Settings = Tidy((saved.Settings ?? DeskConnectionSettings.Empty) with { Usb = change(saved.Settings?.Usb ?? effective) }) },
+            name);
+    }
+
     /// <summary>The group of one server gets a profile (null: none - its computers fall back to the default).</summary>
     public static async Task SetGroupProfileAsync(ServerGroupPart part, Guid? profileId)
     {

@@ -18,7 +18,8 @@ namespace MatDesk.Sessions;
 /// (<see cref="DeskScreen.UsbAvailability"/>: the server lists "usb", the host did not say no, "Steuern", not anonymous) - opens the list of this PC's devices (usbipd-win: bus id, VID:PID, name,
 /// state); what the PC would refuse anyway (keyboard, mouse, hub, camera, sound) is greyed with the reason. "Anschließen" binds the device at usbipd once (administrator rights) and offers it;
 /// the PC's answer (asked, installing, attached, declined, blocked, detached) shows in the row and as a message under the bar; "Trennen" per device. At the end of the session every device is
-/// detached and what this session bound is unbound. Devices a rule of the computer marks "Auto" are offered without a click.
+/// detached and what this session bound is unbound. Devices a rule of the computer marks "Auto" are offered without a click. Where the server keeps the computer list (and not anonymous)
+/// each device has "Für diesen Computer merken" and "automatisch anbieten": a rule (VID/PID, serial, name, Auto) in the computer's own settings.
 /// </summary>
 public sealed partial class SessionView
 {
@@ -167,6 +168,8 @@ public sealed partial class SessionView
         var offered = UsbOffered;
         var may = _backend?.UsbAvailability.Available == true;
         var asking = _backend?.UsbQuestionOpen == true;
+        var remembers = RemembersUsb;
+        var rules = remembers ? DeskComputerBooks.EffectiveFor(_target.ServerId, _target.DeskId)?.Usb : null;
         foreach (var device in _usbLocal)
         {
             var mine = offered.LastOrDefault(known => known.BusId == device.BusId);
@@ -194,10 +197,66 @@ public sealed partial class SessionView
                 row.Children.Add(Ui.Docked(action, Dock.Right));
             }
 
-            row.Children.Add(new StackPanel { Spacing = 1, Children = { name, detail } });
+            var text = new StackPanel { Spacing = 1, Children = { name, detail } };
+            if (blocked is null && remembers)
+            {
+                text.Children.Add(UsbRememberRow(device, UsbRuleEdits.Find(rules, device)));
+            }
+
+            row.Children.Add(text);
             ToolTip.SetTip(row, blocked ?? mine?.Text ?? line);
             _usbList.Children.Add(row);
         }
+    }
+
+    /// <summary>Whether a device of the list can be remembered for this computer: the server keeps the computer list (step 14 A) and the session is not anonymous.</summary>
+    private bool RemembersUsb => !_target.Anonymous && DeskComputerBooks.KeepsList(_target.ServerId);
+
+    /// <summary>The boxes "Für diesen Computer merken" and "automatisch anbieten" of the rows, by device name (tests).</summary>
+    internal IReadOnlyList<(CheckBox Remember, CheckBox Auto)> UsbRememberBoxes =>
+        [.. _usbList.Children.OfType<DockPanel>()
+            .SelectMany(row => row.Children.OfType<StackPanel>())
+            .SelectMany(text => text.Children.OfType<StackPanel>())
+            .Select(boxes => boxes.Children.OfType<CheckBox>().ToList())
+            .Where(boxes => boxes.Count == 2)
+            .Select(boxes => (boxes[0], boxes[1]))];
+
+    // Under a device: "Für diesen Computer merken" (a rule in the computer's own settings) and "automatisch anbieten" (the rule's Auto; only with the first ticked).
+    private StackPanel UsbRememberRow(UsbDeviceInfo device, Mat.Remote.Contracts.Desk.DeskUsbRule? rule)
+    {
+        var remember = new CheckBox { Content = DeskSettingsWords.Say("usbRemember"), IsChecked = rule is not null, FontSize = 12 };
+        AutomationProperties.SetName(remember, $"{DeskSettingsWords.Say("usbRemember")}: {device.Name}");
+        ToolTip.SetTip(remember, DeskSettingsWords.Say("usbRememberTip"));
+        var auto = new CheckBox { Content = DeskSettingsWords.Say("usbAuto"), IsChecked = rule?.Auto == true, IsEnabled = rule is not null, FontSize = 12 };
+        AutomationProperties.SetName(auto, $"{DeskSettingsWords.Say("usbAuto")}: {device.Name}");
+        ToolTip.SetTip(auto, DeskSettingsWords.Say("usbAutoTip"));
+        remember.IsCheckedChanged += (_, _) => _ = RememberUsbAsync(device, remember.IsChecked == true, remember.IsChecked == true && auto.IsChecked == true);
+        auto.IsCheckedChanged += (_, _) => _ = RememberUsbAsync(device, true, auto.IsChecked == true);
+        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 2, 0, 0), Children = { remember, auto } };
+    }
+
+    /// <summary>"Für diesen Computer merken" ticked or not, "automatisch anbieten": the device's rule into / out of the computer's own settings (the computer is saved by it).</summary>
+    internal async Task RememberUsbAsync(UsbDeviceInfo device, bool remember, bool auto)
+    {
+        try
+        {
+            if (remember)
+            {
+                await MyComputers.RememberUsbAsync(_target.ServerId, _target.DeskId, _target.Title, device, auto);
+                _modeMessage.Show(DeskSettingsWords.Say(auto ? "usbRememberedAuto" : "usbRemembered", device.Name), InfoSeverity.Success);
+            }
+            else
+            {
+                await MyComputers.ForgetUsbAsync(_target.ServerId, _target.DeskId, _target.Title, device);
+                _modeMessage.Show(DeskSettingsWords.Say("usbForgotten", device.Name), InfoSeverity.Info);
+            }
+        }
+        catch (BusinessException exception)
+        {
+            _modeMessage.Show(DeskSettingsWords.Say("usbRememberFailed", exception.Message), InfoSeverity.Warning);
+        }
+
+        RenderUsb();
     }
 
     private async Task AttachUsbAsync(UsbDeviceInfo device)

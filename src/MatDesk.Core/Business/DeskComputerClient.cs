@@ -55,6 +55,7 @@ public static class DeskComputerClient
     {
         "too_long" => $"Name oder Notiz sind zu lang für „{serverName}“ (Name höchstens {DeskComputerLimits.MaxName}, Notiz höchstens {DeskComputerLimits.MaxNote} Zeichen).",
         "bad_settings" => $"Diese Einstellungen nimmt „{serverName}“ nicht an.",
+        "too_large" => $"Das ist zu viel auf einmal für „{serverName}“ (höchstens {DeskComputerLimits.MaxBodyBytes / 1024} KB je Eintrag, {DeskComputerLimits.MaxImportBytes / (1024 * 1024)} MB beim Übernehmen).",
         "bad_request" => $"„{serverName}“ hat die Angaben nicht angenommen (Name leer oder die Desk-ID ohne neun Ziffern).",
         "unknown_computer" => $"Diesen Computer gibt es bei „{serverName}“ nicht (mehr) – die Liste wird neu geladen.",
         "unknown_group" => $"Diese Gruppe gibt es bei „{serverName}“ nicht (mehr) – die Liste wird neu geladen.",
