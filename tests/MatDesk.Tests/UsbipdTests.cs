@@ -219,10 +219,25 @@ public sealed class UsbipdTests : IDisposable
 
         await UsbipdWin.InstallAsync();
 
+        // ONE elevated step: msiexec, then the MSI's inbound firewall rule off
         var call = Assert.Single(_runner.Elevated);
-        Assert.EndsWith("msiexec.exe", call.Program, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(["/i", Path.Combine(UsbipdWin.DownloadDirectory, "usbipd-win_5.3.0_x64.msi"), "/qn", "/norestart"], call.Arguments);
+        var script = FakeUsbipdRunner.Script(call)!;
+        Assert.NotNull(script);
+        var msiexec = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe");
+        Assert.Contains($"Start-Process -FilePath '{msiexec}' -ArgumentList '/i \"{Path.Combine(UsbipdWin.DownloadDirectory, "usbipd-win_5.3.0_x64.msi")}\" /qn /norestart' -Wait -PassThru", script);
+        Assert.Contains("if (@(0, 3010, 1641) -notcontains $p.ExitCode) { exit $p.ExitCode }", script);
+        Assert.Contains($"& '{UsbipdFirewall.NetshPath}' 'advfirewall' 'firewall' 'set' 'rule' 'name=usbipd' 'dir=in' 'new' 'enable=no' | Out-Null", script);
+        Assert.True(script.IndexOf("msiexec", StringComparison.Ordinal) < script.IndexOf("netsh", StringComparison.OrdinalIgnoreCase));
+        Assert.EndsWith("exit 0\n", script);
         Assert.Equal(1, handler.Calls);
+
+        // the firewall step failed after the install: installed all the same (the state says "im lokalen Netz erreichbar")
+        _runner.ElevatedCode = UsbipdWin.ScriptSecureFailed;
+        await UsbipdWin.InstallAsync();
+        // msiexec failed
+        _runner.ElevatedCode = 1603;
+        Assert.Contains("1603", (await Assert.ThrowsAsync<BusinessException>(() => UsbipdWin.InstallAsync())).Message);
+        _runner.ElevatedCode = 0;
 
         // the MSI is kept: a second setup does not fetch it again
         await UsbipdWin.InstallAsync();
@@ -255,6 +270,92 @@ public sealed class UsbipdTests : IDisposable
         Assert.False(await UsbipdWin.BindAsync("1-2"));
         _runner.ElevatedCode = 1;
         await Assert.ThrowsAsync<BusinessException>(() => UsbipdWin.BindAsync("1-2"));
+    }
+
+    // what Windows keeps of the MSI's rule (WiX FirewallException Name="usbipd" Port="3240" Scope="localSubnet" Profile="all") and of others, as in HKLM\…\FirewallPolicy\FirewallRules
+    private const string MsiRuleOn = @"v2.33|Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=3240|RA4=LocalSubnet|RA6=LocalSubnet|App=C:\Program Files\usbipd-win\usbipd.exe|Name=usbipd|Desc=Allow computers on local subnets to access the USBIP Device Host service.|";
+
+    private const string MsiRuleOff = @"v2.33|Action=Allow|Active=FALSE|Dir=In|Protocol=6|LPort=3240|RA4=LocalSubnet|RA6=LocalSubnet|App=C:\Program Files\usbipd-win\usbipd.exe|Name=usbipd|";
+
+    private const string Unrelated = @"v2.33|Action=Allow|Active=TRUE|Dir=In|Protocol=6|Profile=Private|LPort=2869|RA4=LocalSubnet|App=System|Name=@FirewallAPI.dll,-32762|";
+
+    private static void Firewall(bool[]? profiles = null, params string[] rules) =>
+        UsbipdFirewall.SnapshotForTests = () => new FirewallSnapshot(rules, profiles ?? [true, true, true]);
+
+    [Fact]
+    public void TheFirewallSaysWhoReachesUsbipd()
+    {
+        Assert.Equal(new UsbipdExposure(UsbipdReach.ThisPcOnly, false), UsbipdFirewall.Judge(new([MsiRuleOff, Unrelated], [true, true, true])));
+        Assert.Equal(new UsbipdExposure(UsbipdReach.ThisPcOnly, false), UsbipdFirewall.Judge(new([], [true, true, true])));
+        Assert.Equal(new UsbipdExposure(UsbipdReach.LocalNetwork, true), UsbipdFirewall.Judge(new([Unrelated, MsiRuleOn], [true, true, true])));
+        // an outbound or a blocking rule of that name lets nobody in
+        Assert.False(UsbipdFirewall.Judge(new([MsiRuleOn.Replace("Dir=In", "Dir=Out")], [true, true, true])).NeedsSecuring);
+        Assert.False(UsbipdFirewall.Judge(new([MsiRuleOn.Replace("Action=Allow", "Action=Block")], [true, true, true])).NeedsSecuring);
+        // another rule for the port (a range too) or for usbipd.exe: MatDesk does not touch it
+        Assert.Equal(new UsbipdExposure(UsbipdReach.OtherRule, false),
+            UsbipdFirewall.Judge(new([@"v2.33|Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=3000-3300|Name=Mine|"], [true, true, true])));
+        Assert.Equal(UsbipdReach.OtherRule,
+            UsbipdFirewall.Judge(new([@"v2.33|Action=Allow|Active=TRUE|Dir=In|App=C:\Tools\USBIPD.EXE|Name=Mine|"], [true, true, true])).Reach);
+        Assert.Equal(UsbipdReach.ThisPcOnly, UsbipdFirewall.Judge(new([@"v2.33|Action=Allow|Active=TRUE|Dir=In|LPort=32400|Name=Plex|"], [true, true, true])).Reach);
+        // the firewall off for a profile: reachable whatever the rules say; the MSI's rule still to be switched off
+        Assert.Equal(new UsbipdExposure(UsbipdReach.FirewallOff, true), UsbipdFirewall.Judge(new([MsiRuleOn], [true, false, true])));
+
+        Assert.Equal("usbipd", UsbipdFirewall.Parse(MsiRuleOn).Name);
+        Firewall(null, MsiRuleOn);
+        Assert.Equal(UsbipdReach.LocalNetwork, UsbipdFirewall.Read().Reach);
+        UsbipdFirewall.SnapshotForTests = () => null;
+        Assert.Equal(new UsbipdExposure(UsbipdReach.Unknown, false), UsbipdFirewall.Read());
+        Assert.Equal("Erreichbar: nur dieser PC.", UsbWords.Reach(UsbipdReach.ThisPcOnly));
+        Assert.StartsWith("Im lokalen Netz erreichbar", UsbWords.Reach(UsbipdReach.LocalNetwork));
+    }
+
+    [Fact]
+    public async Task ABindWhileTheMsiRuleIsOnClosesItInTheSameElevatedStep()
+    {
+        Firewall(null, MsiRuleOn);
+        Assert.True(await UsbipdWin.BindAsync("1-2"));
+
+        var call = Assert.Single(_runner.Elevated);
+        Assert.EndsWith("powershell.exe", call.Program, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand"], call.Arguments[..5]);
+        var script = FakeUsbipdRunner.Script(call)!;
+        Assert.Equal(
+            $"& '{UsbipdWin.ProgramPath}' bind --busid '1-2'\nif ($LASTEXITCODE -ne 0) {{ exit 90 }}\n" +
+            $"& '{UsbipdFirewall.NetshPath}' 'advfirewall' 'firewall' 'set' 'rule' 'name=usbipd' 'dir=in' 'new' 'enable=no' | Out-Null\nif ($LASTEXITCODE -ne 0) {{ exit 92 }}\n" +
+            "exit 0\n",
+            script);
+
+        // a path with a ' is still one literal
+        UsbipdWin.ProgramForTests = Path.Combine(Path.GetDirectoryName(UsbipdWin.ProgramPath)!, "O'Brien", "usbipd.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(UsbipdWin.ProgramPath)!);
+        File.WriteAllBytes(UsbipdWin.ProgramPath, [0x4D, 0x5A]);
+        await UsbipdWin.BindAsync("1-2");
+        Assert.Contains("O''Brien", FakeUsbipdRunner.Script(_runner.Elevated[^1]));
+
+        // the firewall step failed: bound all the same; the bind failed: refused; declined: false
+        _runner.ElevatedCode = UsbipdWin.ScriptSecureFailed;
+        Assert.True(await UsbipdWin.BindAsync("1-2"));
+        _runner.ElevatedCode = UsbipdWin.ScriptBindFailed;
+        await Assert.ThrowsAsync<BusinessException>(() => UsbipdWin.BindAsync("1-2"));
+        _runner.ElevatedCode = null;
+        Assert.False(await UsbipdWin.BindAsync("1-2"));
+        await Assert.ThrowsAsync<BusinessException>(() => UsbipdWin.BindAsync("1-2'; calc; '"));
+    }
+
+    [Fact]
+    public async Task SecuringRunsNetshElevatedOnTheMsiRule()
+    {
+        Assert.True(await UsbipdWin.SecureAsync());
+        var call = Assert.Single(_runner.Elevated);
+        Assert.Equal(UsbipdFirewall.NetshPath, call.Program);
+        Assert.Equal(["advfirewall", "firewall", "set", "rule", "name=usbipd", "dir=in", "new", "enable=no"], call.Arguments);
+
+        _runner.ElevatedCode = null;
+        Assert.False(await UsbipdWin.SecureAsync());
+        _runner.ElevatedCode = 1;
+        await Assert.ThrowsAsync<BusinessException>(() => UsbipdWin.SecureAsync());
+        File.Delete(UsbipdWin.ProgramPath);
+        await Assert.ThrowsAsync<BusinessException>(() => UsbipdWin.SecureAsync());
     }
 
     // ---- a session
@@ -305,7 +406,7 @@ public sealed class UsbipdTests : IDisposable
     }
 
     [Fact]
-    public async Task AttachingBindsOnceOffersOnTheSocketAndTheEndUnbindsWhatThisSessionBound()
+    public async Task AttachingBindsOnceOffersOnTheSocketAndNothingIsUnboundAfterwards()
     {
         using var screens = FakeDeskScreenServer.Install();
         var (session, devices) = await OpenAsync(screens);
@@ -317,7 +418,6 @@ public sealed class UsbipdTests : IDisposable
             Assert.Equal(session.Id, offer["session"]!.GetValue<string>());
             Assert.Equal("1-2", offer["busId"]!.GetValue<string>());
             Assert.Equal(["bind", "--busid", "1-2"], Assert.Single(_runner.Elevated).Arguments);
-            Assert.Equal(["1-2"], devices.BoundHere);
 
             // the PC answers
             await session.Send(DeskUsbOps.State, new JsonObject { ["session"] = session.Id, ["id"] = offered.Id, ["state"] = DeskUsbStates.Attached, ["name"] = "SanDisk Stick" });
@@ -329,14 +429,13 @@ public sealed class UsbipdTests : IDisposable
             var detach = await session.NextAsync(DeskUsbOps.Detach);
             Assert.Equal(DeskUsbReasons.Viewer, detach["reason"]!.GetValue<string>());
 
-            // a device usbipd shares already is not bound again (nor unbound at the end)
+            // a device usbipd shares already (bound in an earlier session) is not bound again: no question at all
             await devices.AttachAsync(NotShared with { BusId = "1-3", State = UsbShareState.Shared });
             Assert.Single(_runner.Elevated);
-
-            await devices.ReleaseAsync();
-            Assert.Equal(["unbind", "--busid", "1-2"], _runner.Elevated[^1].Arguments);
-            Assert.Empty(devices.BoundHere);
         }
+
+        // the session is over: the PC detaches, usbipd keeps the binding - nothing elevated runs
+        Assert.Single(_runner.Elevated);
     }
 
     [Fact]
@@ -350,7 +449,6 @@ public sealed class UsbipdTests : IDisposable
             var error = await Assert.ThrowsAsync<BusinessException>(() => devices.AttachAsync(NotShared));
             Assert.Equal(UsbWords.BindDeclined, error.Message);
             Assert.Empty(session.Screen.Usb.Devices);
-            Assert.Empty(devices.BoundHere);
         }
     }
 

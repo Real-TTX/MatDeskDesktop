@@ -48,33 +48,22 @@ public static class DeskUsbRules
 
 /// <summary>
 /// The viewer's USB devices of one session as the person picks them (step 14 B): a device usbipd does not share yet is bound first (<c>usbipd bind</c>, administrator rights - once per
-/// device: usbipd keeps it), then offered to the PC (<see cref="DeskScreen.OfferUsbAsync"/>). What this session bound itself is given back when the session ends (<see cref="ReleaseAsync"/>:
-/// <c>usbipd unbind</c>) - a device that was shared before stays shared. Devices a rule of the computer marks "Auto" are offered without a click once the session may (<see cref="AutoOfferAsync"/>).
+/// device, ever: usbipd keeps the binding over restarts, the device stays usable on this PC until somebody attaches it, and usbipd is reached from this PC only - see
+/// <see cref="UsbipdFirewall"/>; the same elevated step disables the MSI's firewall rule when it is still enabled), then offered to the PC (<see cref="DeskScreen.OfferUsbAsync"/>). Nothing is
+/// unbound at the session's end ("Freigabe aufheben" in Einstellungen › USB does that). Devices a rule of the computer marks "Auto" are offered without a click once the session may
+/// (<see cref="AutoOfferAsync"/>).
 /// </summary>
 public sealed class UsbSessionDevices
 {
     private readonly DeskScreen _screen;
     private readonly DeskTarget _target;
     private readonly object _gate = new();
-    private readonly HashSet<string> _boundHere = [];
     private bool _autoDone;
 
     public UsbSessionDevices(DeskScreen screen, DeskTarget target)
     {
         _screen = screen;
         _target = target;
-    }
-
-    /// <summary>The bus ids this session bound (and will unbind at its end).</summary>
-    public IReadOnlyCollection<string> BoundHere
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return [.. _boundHere];
-            }
-        }
     }
 
     /// <summary>Binds the device when usbipd does not share it yet, then offers it. <see cref="BusinessException"/> when it cannot be (rights declined, the session may not, …).</summary>
@@ -96,11 +85,6 @@ public sealed class UsbSessionDevices
             if (!await UsbipdWin.BindAsync(device.BusId, cancellationToken))
             {
                 throw new BusinessException(UsbWords.BindDeclined);
-            }
-
-            lock (_gate)
-            {
-                _boundHere.Add(device.BusId);
             }
         }
 
@@ -157,32 +141,6 @@ public sealed class UsbSessionDevices
         while (_screen.UsbQuestionOpen && DateTime.UtcNow < until)
         {
             await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
-        }
-    }
-
-    /// <summary>The session is over: what it bound is unbound again (administrator rights; a declined question leaves it shared and is logged).</summary>
-    public async Task ReleaseAsync(CancellationToken cancellationToken = default)
-    {
-        List<string> bound;
-        lock (_gate)
-        {
-            bound = [.. _boundHere];
-            _boundHere.Clear();
-        }
-
-        foreach (var busId in bound)
-        {
-            try
-            {
-                if (!await UsbipdWin.UnbindAsync(busId, cancellationToken))
-                {
-                    Log.Warning($"USB {busId}: the unbind was declined - usbipd still shares it.");
-                }
-            }
-            catch (BusinessException exception)
-            {
-                Log.Warning($"USB {busId}: {exception.Message}");
-            }
         }
     }
 }

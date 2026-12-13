@@ -23,7 +23,7 @@ public sealed partial class UiTests
         using var screenServer = FakeDeskScreenServer.Install();
         SettingsService.Update(settings => settings with { OpenSessionIn = OpenSessionIn.Tab, ConfirmCloseSession = false });
         var (account, fake) = SavedComputersServer(new DeskComputerList([], [], []));
-        fake.Info = fake.Info with { Features = [.. FakeDeskServer.ComputersFeatures, DeskApi.FeatureUsb] };
+        fake.Info = fake.Info! with { Features = [.. FakeDeskServer.ComputersFeatures, DeskApi.FeatureUsb] };
         Pump(MyComputers.LoadAsync());
         var window = Open(1360, 820);
         var view = SessionHub.Open(new DeskTarget(account.Id, account.Name, SampleDataMueller, "MUELLER-PC"));
