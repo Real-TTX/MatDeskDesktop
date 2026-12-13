@@ -350,12 +350,10 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 _backend = null;
             }
 
-            // step 14 B: every device is detached with the session (the PC detaches them too); what this session bound at usbipd is unbound
-            var usb = _usbSession;
-            if (backend is not null && usb is not null)
+            // step 14 B: every device is detached with the session (the PC detaches them too); usbipd keeps its bindings (bound once per device, reached from this PC only)
+            if (backend is not null)
             {
                 _usbSession = null;
-                await ReleaseUsbAsync(usb);
             }
         }
     }

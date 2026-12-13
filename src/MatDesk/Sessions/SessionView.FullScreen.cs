@@ -15,7 +15,7 @@ namespace MatDesk.Sessions;
 
 /// <summary>
 /// Full screen (and a desktop over several monitors): the bars above and below go, and a rounded bar floats at the top of the screen
-/// instead - with the state, the name and the server the session goes through, the numbers and the last minute, and every button (Strg+Alt+Entf,
+/// instead - with the state, the name and the server the session goes through, the numbers and the last minute, and every button (Austausch, USB, Strg+Alt+Entf,
 /// Minimieren, Vollbild beenden, Trennen). As the settings say (<see cref="AppSettings.FullScreenBar"/>) it stays, or it waits
 /// above the edge: a small handle shows where; the pointer at the top edge or on the handle brings it down, and it goes again a moment
 /// after the pointer left it. The pin keeps it.
@@ -139,7 +139,7 @@ public sealed partial class SessionView
         {
             Orientation = Orientation.Horizontal,
             Spacing = 10,
-            Children = { _pin, dot, title, _fullBadge, _fullLimitBadge, route, _fullSpark, _fullStatus, separator, _fullRequestControl, BuildFullMonitors(), shareButton, secureAttention, minimize, leave, disconnect },
+            Children = { _pin, dot, title, _fullBadge, _fullLimitBadge, route, _fullSpark, _fullStatus, separator, _fullRequestControl, BuildFullMonitors(), shareButton, BuildFullUsb(), secureAttention, minimize, leave, disconnect },
         };
         _fullBar.Padding = new Thickness(8, 6, 8, 6);
         _fullBar.Margin = new Thickness(12, 10, 12, 0);
@@ -162,7 +162,7 @@ public sealed partial class SessionView
         {
             _hideBar.Stop();
             _hideBar.Interval = TimeSpan.FromSeconds(1.2);
-            if (_pin.IsChecked != true && !_fullBar.IsPointerOver && !IsOpen(_fullMonitorPicker))
+            if (_pin.IsChecked != true && !_fullBar.IsPointerOver && !IsOpen(_fullMonitorPicker) && _usb.Flyout?.IsOpen != true)
             {
                 _fullBar.IsVisible = false;
                 _handle.IsVisible = _isFullScreen;
