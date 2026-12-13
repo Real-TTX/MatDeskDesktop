@@ -399,7 +399,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 
     public void Input(JsonObject data)
     {
-        if (IsViewOnly || IsSelfLocked || !MoveMayGo(data))
+        if (IsViewOnly || IsSelfLocked || UsbQuestionOpen || !MoveMayGo(data))
         {
             return;
         }

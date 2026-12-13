@@ -105,6 +105,7 @@ public sealed class UsbSessionDevices
     /// Offers, once per session, every device of this PC that a rule of the computer marks "Auto" (and that the PC would not refuse anyway). Nothing when there are no such rules or the session
     /// may not offer. Returns what was offered; what failed is logged (the person sees the device in the list and can try by hand).
     /// </summary>
+    /// <remarks>The PC takes one question at a time: each next device is offered only when the PC answered about the one before (never retried after a no).</remarks>
     public async Task<IReadOnlyList<DeskUsbOffered>> AutoOfferAsync(IReadOnlyList<UsbDeviceInfo>? devices = null, CancellationToken cancellationToken = default)
     {
         var rules = DeskUsbRules.For(_target).Where(rule => rule.Auto).ToList();
@@ -124,6 +125,12 @@ public sealed class UsbSessionDevices
         {
             try
             {
+                await WhileQuestionOpenAsync(cancellationToken);
+                if (!_screen.UsbAvailability.Available)
+                {
+                    break;
+                }
+
                 offered.Add(await AttachAsync(device, cancellationToken));
             }
             catch (BusinessException exception)
@@ -133,6 +140,18 @@ public sealed class UsbSessionDevices
         }
 
         return offered;
+    }
+
+    /// <summary>How long an automatic offer waits for the PC's answer about the one before (the PC gives its person two minutes, plus the driver).</summary>
+    internal static TimeSpan AnswerWait { get; set; } = TimeSpan.FromMinutes(4);
+
+    private async Task WhileQuestionOpenAsync(CancellationToken cancellationToken)
+    {
+        var until = DateTime.UtcNow + AnswerWait;
+        while (_screen.UsbQuestionOpen && DateTime.UtcNow < until)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
+        }
     }
 
     /// <summary>The session is over: what it bound is unbound again (administrator rights; a declined question leaves it shared and is logged).</summary>

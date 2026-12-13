@@ -29,6 +29,7 @@ public partial class SettingsPage : UserControl
     public const string CloudTab = "cloud";
     public const string UpdatesTab = "updates";
     public const string AdvancedTab = "advanced";
+    public const string UsbTab = "usb";
 
     private bool _isLoading;
     private CancellationTokenSource? _browserSignIn;
@@ -38,6 +39,7 @@ public partial class SettingsPage : UserControl
     public SettingsPage()
     {
         InitializeComponent();
+        UsbTabItem.Content = UsbPanel;
         AutostartSwitch.IsCheckedChanged += (_, _) => Apply(() =>
         {
             if (AutostartSwitch.IsChecked == true)
@@ -73,12 +75,16 @@ public partial class SettingsPage : UserControl
         Load();
     }
 
+    /// <summary>Einstellungen › USB (step 14 B; tests).</summary>
+    public UsbSettingsPanel UsbPanel { get; } = new();
+
     /// <summary>A sign-in in the browser is waiting for its confirmation (the main window stays open meanwhile).</summary>
     public bool IsSigningInInBrowser => _browserSignIn is not null;
 
     public void SelectTab(string tab) => Tabs.SelectedItem = tab switch
     {
         SessionsTab => SessionsTabItem,
+        UsbTab => UsbTabItem,
         ServersTab => ServersTabItem,
         CloudTab => CloudTabItem,
         UpdatesTab => UpdatesTabItem,

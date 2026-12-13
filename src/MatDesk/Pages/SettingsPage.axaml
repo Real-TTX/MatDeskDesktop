@@ -77,6 +77,9 @@
             </StackPanel>
           </TabItem>
 
+          <!-- ===== USB (step 14 B): usbipd-win, Windows only; the content is UsbSettingsPanel ===== -->
+          <TabItem x:Name="UsbTabItem" Header="USB" />
+
           <!-- ===== Server ===== -->
           <TabItem x:Name="ServersTabItem" Header="Server">
             <StackPanel>

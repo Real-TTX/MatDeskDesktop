@@ -77,6 +77,18 @@ public sealed class DeskUsbViewer : IAsyncDisposable
         }
     }
 
+    /// <summary>A question about one of this session's devices is open at the PC (asked, installing): the PC holds mouse and keys back meanwhile, and takes no second offer (busy).</summary>
+    public bool QuestionOpen
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _devices.Any(device => device.State is DeskUsbOffered.Offered or DeskUsbStates.Asked or DeskUsbStates.Installing);
+            }
+        }
+    }
+
     /// <summary>The PC refused USB for this session (a <see cref="DeskUsbReasons"/> word): nothing more is offered.</summary>
     public string? SessionRefusal
     {
@@ -130,6 +142,12 @@ public sealed class DeskUsbViewer : IAsyncDisposable
             if (_devices.Any(known => known.IsActive && known.BusId == device.BusId))
             {
                 throw new BusinessException(UsbWords.BlockedText(DeskUsbReasons.Busy)!);
+            }
+
+            if (_devices.Any(known => known.State is DeskUsbOffered.Offered or DeskUsbStates.Asked or DeskUsbStates.Installing))
+            {
+                // the PC takes one question at a time (it would answer "busy")
+                throw new BusinessException(UsbWords.OneAtATime);
             }
 
             if (_devices.Count(known => known.IsActive) >= DeskUsbLimits.MaxDevices)

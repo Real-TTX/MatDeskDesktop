@@ -87,6 +87,9 @@ public sealed partial class DeskScreen
         }
     }
 
+    /// <summary>The PC asks about one of this session's USB devices: it holds mouse and keys back meanwhile ("Eingaben pausiert, bis der Kunde antwortet."), so nothing is sent.</summary>
+    public bool UsbQuestionOpen => _usb?.QuestionOpen == true;
+
     /// <summary>Offers a device (bound at usbipd before) to the PC. <see cref="BusinessException"/> when this session may not.</summary>
     public Task<DeskUsbOffered> OfferUsbAsync(UsbDeviceInfo device)
     {

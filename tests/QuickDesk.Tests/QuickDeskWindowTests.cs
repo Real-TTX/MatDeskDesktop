@@ -54,10 +54,21 @@ internal sealed class FakeHost : IQuickDeskHost
 
     public event Action<Matgate.Agent.Desk.DeskNotice>? Notice;
 
-    public void SetShare(bool? clipboard = null, bool? files = null, bool? audio = null)
+    public List<bool?> UsbCalls { get; } = [];
+
+    public List<string> Detached { get; } = [];
+
+    public void SetShare(bool? clipboard = null, bool? files = null, bool? audio = null, bool? usb = null)
     {
         ShareCalls.Add((clipboard, files, audio));
-        Share = new QuickDeskShare(clipboard ?? Share.Clipboard, files ?? Share.Files, audio ?? Share.Audio);
+        UsbCalls.Add(usb);
+        Share = new QuickDeskShare(clipboard ?? Share.Clipboard, files ?? Share.Files, audio ?? Share.Audio, usb ?? Share.Usb);
+    }
+
+    public Task<bool> DetachUsbAsync(string id)
+    {
+        Detached.Add(id);
+        return Task.FromResult(true);
     }
 
     public void RaiseNotice(Matgate.Agent.Desk.DeskNotice notice) => Notice?.Invoke(notice);

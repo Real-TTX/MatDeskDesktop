@@ -83,7 +83,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         // Abdocken, Trennen. Below it the status bar (SessionView.Status).
         var (direction, badge, request, modeMessage) = BuildMode();
         var bar = new DockPanel { Margin = new Thickness(12, 7), LastChildFill = true };
-        bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, _controlInstead, request, BuildPermanent(), BuildShare(), BuildMonitors(), _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
+        bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, _controlInstead, request, BuildPermanent(), BuildShare(), BuildUsb(), BuildMonitors(), _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
         bar.Children.Add(Ui.Docked(new Border { Margin = new Thickness(0, 0, 12, 0), Child = _pill, VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
         // The badge and the name of the other computer (it shrinks with an ellipsis when the window is narrow); the direction in words and the way it goes (the server) are in the tip, the status bar below and the tab.
         var left = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"), ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
@@ -107,6 +107,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         root.Children.Add(Ui.Docked(_barHost, Dock.Top));
         root.Children.Add(Ui.Docked(modeMessage, Dock.Top));
         root.Children.Add(Ui.Docked(_permanentMessage, Dock.Top));
+        root.Children.Add(Ui.Docked(_usbPause, Dock.Top));
         root.Children.Add(Ui.Docked(BuildStatusBar(), Dock.Bottom));
         root.Children.Add(_surface);
         Content = root;
@@ -268,8 +269,11 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 SelfViewChanged = self => Ui.Post(() => ApplySelf(self)),
                 PointerMoved = pointer => Ui.Post(() => MovePointer(pointer)),
                 LimitChanged = until => Ui.Post(() => ApplyLimit(until)),
+                UsbChanged = () => Ui.Post(UpdateUsb),
+                UsbMessage = text => Ui.Post(() => ShowUsbMessage(text)),
             }, decoder, ScreenOptions());
             _backend = backend;
+            _usbSession = new MatDesk.Core.Business.Usb.UsbSessionDevices(backend, _target);
             Ui.Post(StartLimit);
             await backend.ConnectAsync(token);
             _isConnected = true;
@@ -287,6 +291,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 ApplyCapabilities(backend.Capabilities);
                 ShowMonitors(backend.Monitors);
                 ApplySelf(backend.SelfView);
+                UpdateUsb();
             });
             var reason = await backend.RunAsync(token);
             if (backend.EndReason == ScreenEnded.TimeLimit)
@@ -341,6 +346,14 @@ public sealed partial class SessionView : UserControl, IScreenHost
             {
                 _backend = null;
             }
+
+            // step 14 B: every device is detached with the session (the PC detaches them too); what this session bound at usbipd is unbound
+            var usb = _usbSession;
+            if (backend is not null && usb is not null)
+            {
+                _usbSession = null;
+                await ReleaseUsbAsync(usb);
+            }
         }
     }
 
@@ -368,6 +381,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _isConnected = false;
         StopStatus();
         EndShare();
+        ResetUsb();
         ResetMode();
         ResetPermanent();
         ResetScreens();
@@ -392,6 +406,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _isConnected = false;
         StopStatus();
         EndShare();
+        ResetUsb();
         ResetMode();
         ResetScreens();
         ResetLimit();
@@ -454,6 +469,10 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _fullScreen.IsVisible = _share.IsVisible = title is null;
         UpdateModeButtons();
         UpdateMonitorBox();
+        if (title is not null)
+        {
+            _usb.IsVisible = false;
+        }
     }
 
     private void ToggleFullScreen()

@@ -46,6 +46,8 @@ internal sealed class TestData : IDisposable
         ShareThisPc.StopForExit();
         RememberPrompt.Reset();
         ShareThisPc.Ask = null;
+        ShareThisPc.AskUsb = null;
+        ShareThisPc.UsbAttacherForTests = null;
         ShareThisPc.RetryDelayForTests = null;
         ShareThisPc.PasswordForTests = null;
         AgentPackage.HandlerForTests = null;

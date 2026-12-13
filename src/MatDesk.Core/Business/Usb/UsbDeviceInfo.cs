@@ -29,9 +29,13 @@ public sealed record UsbDeviceInfo(string BusId, int Vid, int Pid, string Name, 
 
     public bool IsBlocked => BlockedReason is not null;
 
-    /// <summary>The class the offer names (<see cref="DeskUsbOffer.Class"/>): HID when any interface is HID (the PC's question then says it can act as an input device), else the first that says something.</summary>
+    /// <summary>
+    /// The class the offer names (<see cref="DeskUsbOffer.Class"/>): HID (3) as soon as the device or ANY of its interfaces is HID - the PC blocks a device with a HID interface that was not offered
+    /// as 3 (its question would have kept quiet about "kann sich als Eingabegerät melden"); without known classes Windows' name decides ("USB-Eingabegerät", "HID", security keys). Else the
+    /// first class that says something.
+    /// </summary>
     public int OfferClass =>
-        Classes.Any(code => code.Class == DeskUsbClasses.Hid) ? DeskUsbClasses.Hid
+        Classes.Any(code => code.Class == DeskUsbClasses.Hid) || (Classes.Count == 0 && UsbClassProbe.SoundsLikeHid(Name)) ? DeskUsbClasses.Hid
         : Classes.Select(code => code.Class).FirstOrDefault(code => code is not 0x00 and not 0xEF);
 
     /// <summary>"Massenspeicher", "Seriell", … - the kind in words (German), from <see cref="OfferClass"/>.</summary>
@@ -119,6 +123,13 @@ public static partial class UsbClassProbe
     }
 
     private static bool ContainsAny(string text, params string[] words) => words.Any(text.Contains);
+
+    /// <summary>Windows' name of a device says it has a HID interface ("USB-Eingabegerät", "USB Input Device", "HID-konform", FIDO/security keys).</summary>
+    public static bool SoundsLikeHid(string name)
+    {
+        var lower = name.ToLowerInvariant();
+        return ContainsAny(lower, "eingabegerät", "input device", "hid", "fido", "security key", "sicherheitsschlüssel", "yubikey");
+    }
 
     private sealed class NoProbe : IUsbClassProbe
     {

@@ -150,7 +150,8 @@ public sealed class UsbBridgeTests : IAsyncDisposable
         // a control transfer: GET_DESCRIPTOR(DEVICE), 18 bytes back
         await _controller.SendAsync(Submit(1, @in: true, endpoint: 0, length: 18, setup: GetDevice));
         Assert.Equal(Submit(1, true, 0, 18, GetDevice), await _usbipd.ReadAsync(48));
-        var descriptor = Pattern(18);
+        // a real device descriptor: the host core checks it (DEVICE, step 14 review)
+        byte[] descriptor = [18, 1, 0x00, 0x02, 0, 0, 0, 64, 0x81, 0x07, 0x67, 0x55, 0x00, 0x01, 1, 2, 3, 1];
         await _usbipd.WriteAsync(Return(1, descriptor));
         Assert.Equal(Return(1, descriptor), await _controller.ReadAsync(48 + 18));
 
@@ -286,6 +287,32 @@ public sealed class UsbBridgeTests : IAsyncDisposable
         var again = await Viewer.OfferAsync(Stick);
         Assert.NotEqual(offered.Id, again.Id);
         Assert.Single(Viewer.Devices);
+
+        // a second no: the PC takes no more offers in this session (limit) - said, never retried
+        await WaitFor(() => _questions.Count == 2, "the second question");
+        _answer.SetResult(false);
+        await WaitFor(() => StateOf(again.Id) == DeskUsbStates.Denied, "denied again");
+        var third = await Viewer.OfferAsync(Stick with { BusId = "1-3" });
+        await WaitFor(() => StateOf(third.Id) == DeskUsbStates.Blocked, "blocked");
+        Assert.Equal(DeskUsbReasons.Limit, Viewer.Devices.Single(device => device.Id == third.Id).Reason);
+        Assert.Contains("„SanDisk Stick“ lässt sich nicht an den PC weiterleiten. In dieser Sitzung geht kein weiteres USB-Gerät (vier angeschlossen oder zweimal abgelehnt).", _messages);
+        Assert.Equal(2, _questions.Count);
+    }
+
+    [Fact]
+    public async Task ADeviceWithAHidInterfaceIsOfferedAsHid()
+    {
+        var key = Stick with { Classes = [new UsbClassCode(0x00, 0, 0), new UsbClassCode(0x0B, 0, 0), new UsbClassCode(0x03, 0, 0)] };
+        var offered = await Viewer.OfferAsync(key);
+        Assert.Equal(DeskUsbClasses.Hid, _toHost.Single(frame => frame.Op == DeskUsbOps.Offer).Data["class"]!.GetValue<int>());
+        await WaitFor(() => _questions.Count == 1, "the question");
+        Assert.True(_questions[0].MaybeInput);
+        Assert.Equal("hid", _questions[0].Kind);
+        Assert.Equal(DeskUsbStates.Asked, StateOf(offered.Id));
+
+        // without classes Windows' name decides
+        Assert.Equal(DeskUsbClasses.Hid, new UsbDeviceInfo("1-5", 0x1050, 0x0407, "USB-Eingabegerät", UsbShareState.Shared).OfferClass);
+        Assert.Equal(0, new UsbDeviceInfo("1-5", 0x0781, 0x5567, "USB-Massenspeichergerät", UsbShareState.Shared).OfferClass);
     }
 
     [Fact]
@@ -324,7 +351,16 @@ public sealed class UsbBridgeTests : IAsyncDisposable
         var viewer = new DeskUsbViewer(() => Session, (_, _, _) => Task.CompletedTask);
         for (var index = 1; index <= DeskUsbLimits.MaxDevices; index++)
         {
-            await viewer.OfferAsync(Stick with { BusId = "1-" + index });
+            var offered = await viewer.OfferAsync(Stick with { BusId = "1-" + index });
+
+            // one question at a time: the next waits until the PC answered about this one
+            Assert.True(viewer.QuestionOpen);
+            var waiting = await Assert.ThrowsAsync<BusinessException>(() => viewer.OfferAsync(Stick with { BusId = "1-8" }));
+            Assert.Equal(UsbWords.OneAtATime, waiting.Message);
+            viewer.Handle(DeskUsbOps.State, new JsonObject { ["id"] = offered.Id, ["state"] = DeskUsbStates.Asked }, default);
+            Assert.True(viewer.QuestionOpen);
+            viewer.Handle(DeskUsbOps.State, new JsonObject { ["id"] = offered.Id, ["state"] = DeskUsbStates.Attached }, default);
+            Assert.False(viewer.QuestionOpen);
         }
 
         await Assert.ThrowsAsync<BusinessException>(() => viewer.OfferAsync(Stick with { BusId = "1-9" }));

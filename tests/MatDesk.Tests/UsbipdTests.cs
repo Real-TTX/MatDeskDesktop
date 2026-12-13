@@ -77,7 +77,7 @@ public sealed class UsbipdTests : IDisposable
         """;
 
     private readonly TestData _data = new();
-    private readonly FakeRunner _runner = new();
+    private readonly FakeUsbipdRunner _runner = new();
 
     public UsbipdTests()
     {
@@ -425,36 +425,6 @@ public sealed class UsbipdTests : IDisposable
         {
             Calls++;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Body) });
-        }
-    }
-
-    internal sealed class FakeRunner : IUsbipdRunner
-    {
-        public Dictionary<string, (int Code, string Output)> Answers { get; } = [];
-
-        public List<(string Program, string[] Arguments)> Plain { get; } = [];
-
-        public List<(string Program, string[] Arguments)> Elevated { get; } = [];
-
-        public int? ElevatedCode { get; set; } = 0;
-
-        public Action<string[]>? OnElevated { get; set; }
-
-        public Task<(int Code, string Output)> RunAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
-        {
-            Plain.Add((program, [.. arguments]));
-            return Task.FromResult(Answers.TryGetValue(arguments[0], out var answer) ? answer : (1, ""));
-        }
-
-        public Task<int?> RunElevatedAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
-        {
-            Elevated.Add((program, [.. arguments]));
-            if (ElevatedCode == 0)
-            {
-                OnElevated?.Invoke([.. arguments]);
-            }
-
-            return Task.FromResult(ElevatedCode);
         }
     }
 }

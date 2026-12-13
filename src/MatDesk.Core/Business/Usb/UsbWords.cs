@@ -42,6 +42,12 @@ public static class UsbWords
     public static string BindDeclined => Say("Die Rückfrage nach Administratorrechten wurde abgelehnt – das Gerät wurde nicht freigegeben.",
         "The question for administrator rights was declined – the device was not shared.");
 
+    /// <summary>While the PC asks about a device (asked, installing) it holds mouse and keys back - the same words as the pause of an offer of permanent access.</summary>
+    public static string InputPaused => Say(DeskPermanentWords.InputPaused, "Input paused until the customer answers.");
+
+    /// <summary>A question about a device is open at the PC: the next one waits (the PC takes one at a time).</summary>
+    public static string OneAtATime => Say("Am PC ist gerade eine Frage zu einem USB-Gerät offen – das nächste geht, wenn sie beantwortet ist.", "A question about a USB device is open at the PC – the next one can go when it is answered.");
+
     public static string Offered => Say("angeboten …", "offered …");
 
     // what the PC that is steered would refuse anyway (the device list shows it greyed)
@@ -101,8 +107,8 @@ public static class UsbWords
         DeskUsbReasons.Class => Say("Tastaturen, Mäuse und USB-Hubs werden nicht weitergeleitet.", "Keyboards, mice and USB hubs are not passed on."),
         DeskUsbReasons.Isochronous => Say("Webcams, Mikrofone und USB-Audio gehen über das Internet nicht.", "Webcams, microphones and USB audio do not work over the internet."),
         DeskUsbReasons.Off => Say("Die USB-Weiterleitung ist am PC oder am Server ausgeschaltet.", "USB forwarding is switched off at the PC or on the server."),
-        DeskUsbReasons.Limit => Say("Es sind schon vier USB-Geräte angeschlossen.", "Four USB devices are attached already."),
-        DeskUsbReasons.Busy => Say("Für dieses Gerät läuft schon eine Anfrage.", "A request for this device is open already."),
+        DeskUsbReasons.Limit => Say("In dieser Sitzung geht kein weiteres USB-Gerät (vier angeschlossen oder zweimal abgelehnt).", "No more USB devices in this session (four attached, or declined twice)."),
+        DeskUsbReasons.Busy => Say("Am PC ist schon eine Frage zu einem USB-Gerät offen.", "A question about a USB device is open at the PC already."),
         DeskUsbReasons.NoDriver => Say("Am PC fehlt der Treiber für USB-Geräte.", "The PC lacks the driver for USB devices."),
         DeskUsbReasons.ViewOnly => Say("USB-Geräte gibt es nur im Modus „Steuern“.", "USB devices only work in the “Control” mode."),
         DeskUsbReasons.Anonymous => Say("Bei einer anonymen Verbindung gibt es keine USB-Geräte.", "An anonymous connection has no USB devices."),
