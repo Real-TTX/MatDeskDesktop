@@ -28,6 +28,7 @@ public partial class MainWindow : MatWindow
     private readonly Lazy<SettingsPage> _settings = new(() => new SettingsPage());
     private readonly Lazy<AboutPage> _about = new(() => new AboutPage());
     private readonly ServerForm _serverForm = new();
+    private readonly ProfileForm _profileForm = new();
     private readonly Stack<(Control Page, MatNavItem? Nav)> _history = new();
     private readonly DispatcherTimer _sizeTimer = new() { Interval = TimeSpan.FromMilliseconds(600) };
     private readonly DispatcherTimer _sessionTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -88,6 +89,7 @@ public partial class MainWindow : MatWindow
         };
 
         _serverForm.Closed = message => Back(message, ShownMessage);
+        _profileForm.Closed = message => Back(message, ShownMessage);
 
         SessionStatus.Click += (_, _) =>
         {
@@ -136,6 +138,8 @@ public partial class MainWindow : MatWindow
     public SettingsPage SettingsPage => _settings.Value;
 
     public ServerForm ServerForm => _serverForm;
+
+    public ProfileForm ProfileForm => _profileForm;
 
     public object? CurrentPage => PageHost.Content;
 
@@ -188,6 +192,13 @@ public partial class MainWindow : MatWindow
         Push(_serverForm);
     }
 
+    /// <summary>Step 14 A: the form of a profile of a server account (null: a new one), on top of the page shown now.</summary>
+    public void ShowProfileForm(Guid serverId, Guid? profileId)
+    {
+        _profileForm.Load(serverId, profileId);
+        Push(_profileForm);
+    }
+
     /// <summary>Back to the page a form was opened from (the start page when there is none).</summary>
     public void GoBack()
     {
@@ -217,7 +228,14 @@ public partial class MainWindow : MatWindow
     {
         if (PageHost.Content == _settings.Value)
         {
-            _settings.Value.Servers.ShowMessage(text, severity);
+            if (_settings.Value.IsProfilesTabShown)
+            {
+                _settings.Value.Profiles.ShowMessage(text, severity);
+            }
+            else
+            {
+                _settings.Value.Servers.ShowMessage(text, severity);
+            }
         }
         else if (PageHost.Content == _start)
         {

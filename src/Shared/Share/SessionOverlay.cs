@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Mat.Remote.Contracts.Desk;
+using Matgate.Agent.Desk;
 using Matgate.Agent.Overlay;
 using MatDesktop;
 
@@ -60,6 +61,10 @@ public sealed class SessionOverlay
     private ToggleButton _clipboard = new();
     private ToggleButton _files = new();
     private ToggleButton _audio = new();
+    private ToggleButton _usb = new();
+    private Button? _usbButton;
+    private IReadOnlyList<DeskUsbDevice> _usbDevices = [];
+    private readonly Action<string>? _detachUsb;
     private ShareSwitches _share = ShareSwitches.All;
     private TextBlock? _text;
     private TextBlock? _headline;
@@ -84,14 +89,18 @@ public sealed class SessionOverlay
     /// <param name="product">the name of the windows ("QuickDesk", "MatDesk")</param>
     /// <param name="endDescription">what a screen reader says of "Beenden"</param>
     /// <param name="revoke">"Nur noch ansehen lassen": the person takes the control back, the session stays (null: no such button)</param>
+    /// <param name="detachUsb">step 14 B: "Trennen" of a USB device of the support (its id; null: this program takes no USB devices - no switch, no line)</param>
     public SessionOverlay(
         Func<IReadOnlyList<Screen>> screens,
         Action end,
         Action<ShareSwitches>? shareChanged = null,
         string product = "QuickDesk",
         string endDescription = "Sitzung beenden und QuickDesk schließen",
-        Action? revoke = null)
+        Action? revoke = null,
+        Action<string>? detachUsb = null)
     {
+        _detachUsb = detachUsb;
+        UsbOffered = detachUsb is not null;
         _revoke = revoke;
         _screens = screens;
         _end = end;
@@ -170,6 +179,67 @@ public sealed class SessionOverlay
     /// <summary>The three switches of the bar (tests): clipboard, files, sound.</summary>
     public (ToggleButton Clipboard, ToggleButton Files, ToggleButton Audio) Switches => (_clipboard, _files, _audio);
 
+    /// <summary>Step 14 B: this program takes USB devices (the host says so): the bar has the switch "USB-Geräte".</summary>
+    public bool UsbOffered
+    {
+        get => _usbOffered;
+        set
+        {
+            _usbOffered = value && _detachUsb is not null;
+            _usb.IsVisible = _usbOffered;
+        }
+    }
+
+    private bool _usbOffered;
+
+    /// <summary>Step 14 B: the switch "USB-Geräte" (tests); in the bar only when this program takes USB devices.</summary>
+    public ToggleButton UsbSwitch => _usb;
+
+    /// <summary>Step 14 B: the button of the attached USB devices - "USB: SanDisk Stick von Anna Meier" -, its menu has "Trennen" per device (tests); visible while there are some.</summary>
+    public Button? UsbButton => _usbButton;
+
+    /// <summary>The lines of the USB devices ("USB: &lt;Name&gt; von &lt;Viewer&gt;").</summary>
+    public IReadOnlyList<string> UsbLines => [.. _usbDevices.Select(UsbHostWords.Line)];
+
+    /// <summary>
+    /// The USB devices of the support at this PC (the host's <c>UsbDevices</c>): the button shows the first ("USB: SanDisk Stick von Anna Meier", "+1" for more) and its menu has "Trennen" for each.
+    /// Nothing is laid out anew.
+    /// </summary>
+    public void ShowUsb(IReadOnlyList<DeskUsbDevice> devices)
+    {
+        _usbDevices = devices;
+        ShowUsbButton();
+    }
+
+    private void ShowUsbButton()
+    {
+        if (_usbButton is null)
+        {
+            return;
+        }
+
+        var lines = UsbLines;
+        _usbButton.IsVisible = lines.Count > 0;
+        var label = lines.Count == 0 ? "" : lines[0] + (lines.Count > 1 ? $" +{lines.Count - 1}" : "");
+        if (_usbButton.Content is StackPanel panel && panel.Children.OfType<TextBlock>().FirstOrDefault() is { } word)
+        {
+            word.Text = label;
+        }
+
+        ToolTip.SetTip(_usbButton, string.Join(Environment.NewLine, lines));
+        AutomationProperties.SetName(_usbButton, label);
+        var menu = new MenuFlyout();
+        foreach (var device in _usbDevices)
+        {
+            var item = new MenuItem { Header = $"{UsbHostWords.Detach}: {UsbHostWords.Line(device)}", Icon = new MatIcon { Icon = "x", Size = 14 } };
+            var id = device.Id;
+            item.Click += (_, _) => _detachUsb?.Invoke(id);
+            menu.Items.Add(item);
+        }
+
+        _usbButton.Flyout = menu;
+    }
+
     /// <summary>The monitors as the layout takes them: physical pixels, scale, primary (one stand-in where there are none, as headless).</summary>
     public static IReadOnlyList<OverlayScreen> ScreensOf(IReadOnlyList<Screen> screens) =>
         screens.Count > 0
@@ -184,6 +254,7 @@ public sealed class SessionOverlay
         _clipboard.IsChecked = share.Clipboard;
         _files.IsChecked = share.Files;
         _audio.IsChecked = share.Audio;
+        _usb.IsChecked = share.Usb;
         _setting = false;
     }
 
@@ -208,7 +279,7 @@ public sealed class SessionOverlay
         {
             if (!_setting)
             {
-                _shareChanged?.Invoke(new ShareSwitches(_clipboard.IsChecked == true, _files.IsChecked == true, _audio.IsChecked == true));
+                _shareChanged?.Invoke(new ShareSwitches(_clipboard.IsChecked == true, _files.IsChecked == true, _audio.IsChecked == true, _usb.IsChecked == true));
             }
         };
         return button;
@@ -304,6 +375,7 @@ public sealed class SessionOverlay
         _headline = null;
         _notice = null;
         _revokeButton = null;
+        _usbButton = null;
         _icon = null;
         _bar = null;
         _fingerprint = null;
@@ -537,7 +609,21 @@ public sealed class SessionOverlay
         _clipboard = Switch("clipboard", "Zwischenablage", _share.Clipboard);
         _files = Switch("upload", "Dateien empfangen", _share.Files);
         _audio = Switch("bell", "Ton", _share.Audio);
-        var switches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center, Children = { _clipboard, _files, _audio } };
+        _usb = Switch("plug", UsbHostWords.Switch, _share.Usb);
+        _usb.IsVisible = _usbOffered;
+        var switches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center, Children = { _clipboard, _files, _audio, _usb } };
+        // step 14 B: the attached USB devices of the support - "USB: SanDisk Stick von Anna Meier", "Trennen" in its menu (an icon only in a compact bar)
+        _usbButton = ShareUi.Button("plug", "");
+        _usbButton.Margin = new Thickness(0, 0, 6, 0);
+        _usbButton.MaxWidth = IsCompact ? 48 : 260;
+        if (IsCompact)
+        {
+            IconOnly(_usbButton);
+        }
+
+        DockPanel.SetDock(_usbButton, Dock.Right);
+        content.Children.Add(_usbButton);
+        ShowUsbButton();
         _revokeButton.Margin = new Thickness(0, 0, 6, 0);
         DockPanel.SetDock(_revokeButton, Dock.Right);
         content.Children.Add(_revokeButton);
@@ -564,7 +650,7 @@ public sealed class SessionOverlay
             DockPanel.SetDock(_headline, Dock.Top);
 
             // what is left under it can be 31 DIP high: the buttons and the switches a little lower, the words and the notice a little smaller
-            foreach (var button in new Button[] { end, _revokeButton, _clipboard, _files, _audio })
+            foreach (var button in new Button[] { end, _revokeButton, _usbButton, _clipboard, _files, _audio, _usb })
             {
                 button.MinHeight = 0;
                 button.Height = StackedButtonHeight;

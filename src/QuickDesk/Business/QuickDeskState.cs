@@ -1,3 +1,5 @@
+using Matgate.Agent.Desk;
+
 namespace QuickDesk.Business;
 
 /// <summary>Where QuickDesk is, for the window: what it shows and which buttons it offers.</summary>
@@ -77,10 +79,16 @@ public sealed record QuickDeskState(
 
     /// <summary>The state of an offer of permanent access; null when this program cannot be asked (no dialog) or nothing happened yet.</summary>
     public QuickDeskPermanent? Permanent { get; init; }
+
+    /// <summary>Step 14 B: the USB devices of the support at this PC (asked, the driver being installed, attached) - "USB: <Name> von <Viewer>" with "Trennen" in the window and the red bar.</summary>
+    public IReadOnlyList<DeskUsbDevice> UsbDevices { get; init; } = [];
+
+    /// <summary>Step 14 B: this program takes USB devices (Windows, with a question): the window and the bar show the switch "USB-Geräte".</summary>
+    public bool UsbOffered { get; init; }
 }
 
 /// <summary>What the person lets the support do besides looking and steering (all allowed to begin with; every use is shown).</summary>
-public sealed record QuickDeskShare(bool Clipboard, bool Files, bool Audio)
+public sealed record QuickDeskShare(bool Clipboard, bool Files, bool Audio, bool Usb = true)
 {
     public static readonly QuickDeskShare All = new(true, true, true);
 }

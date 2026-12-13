@@ -41,6 +41,13 @@ internal sealed class TestData : IDisposable
         ShareThisPc.StopForExit();
         RememberPrompt.Reset();
         ShareThisPc.Ask = null;
+        ShareThisPc.AskUsb = null;
+        ShareThisPc.UsbAttacherForTests = null;
+        // step 14 B: no real usbipd, msiexec, UAC or registry
+        MatDesk.Core.Business.Usb.UsbipdWin.ResetForTests();
+        MatDesk.Core.Business.Usb.DeskUsbRules.ResetForTests();
+        DeskScreen.UsbConnectForTests = null;
+        DeskScreen.UsbOnAnySystemForTests = false;
         ShareThisPc.RetryDelayForTests = null;
         ShareThisPc.PasswordForTests = null;
         AgentPackage.HandlerForTests = null;

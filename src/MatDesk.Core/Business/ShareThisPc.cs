@@ -77,6 +77,12 @@ public sealed record ShareState(SharePhase Phase, Guid? ServerId, string ServerN
     /// <summary>Step 13: when the anonymous session that was let in ends by itself (the host's <c>SessionUntil</c>); null while nobody watches or without a limit.</summary>
     public DateTimeOffset? Until { get; init; }
 
+    /// <summary>Step 14 B: the USB devices of the one who steers at this PC (asked, the driver being installed, attached) - "USB: <Name> von <Viewer>" with "Trennen" in the red bar.</summary>
+    public IReadOnlyList<DeskUsbDevice> UsbDevices { get; init; } = [];
+
+    /// <summary>Step 14 B: this host takes USB devices (Windows, with the question of <see cref="ShareThisPc.AskUsb"/>): the page and the bar show the switch "USB-Geräte".</summary>
+    public bool UsbOffered { get; init; }
+
     /// <summary>"View": somebody is let in and only watches; the person can let them steer again only by a request, and can take the control back with <see cref="ShareThisPc.RevokeControlAsync"/>.</summary>
     public bool IsViewing => ViewerMode == DeskModes.View;
 
@@ -114,6 +120,38 @@ public static class ShareThisPc
     /// called from the host's thread; a late "yes" after the viewer left is thrown away by the host.
     /// </summary>
     public static Func<DeskRequest, Task<bool>>? Ask { get; set; }
+
+    /// <summary>
+    /// Step 14 B: the question before a USB device of the one who steers is attached ("Anna Meier möchte das USB-Gerät „Stick“ … anschließen.", default "Ablehnen"; the app's <c>UsbDialog</c>). Nothing set: no.
+    /// The host takes USB devices only on Windows (usbip-win2; its driver is installed after that yes with the user account control) - or where a test gives its own attacher (<see cref="UsbAttacherForTests"/>).
+    /// </summary>
+    public static Func<DeskUsbRequest, CancellationToken, Task<bool>>? AskUsb { get; set; }
+
+    /// <summary>Tests: what attaches a USB device (a fake controller; nothing real is installed or attached).</summary>
+    internal static IUsbAttacher? UsbAttacherForTests { get; set; }
+
+    /// <summary>Where the checked usbip-win2 installer is kept (the data folder).</summary>
+    public static string UsbDownloadFolder => Path.Combine(AppPaths.DataDirectory, "usbip");
+
+    private static async Task<bool> ConfirmUsbAsync(DeskUsbRequest request, CancellationToken cancellationToken)
+    {
+        Log.Info($"Share this PC: {request.Viewer} offers the USB device {request.Vid:x4}:{request.Pid:x4} \"{request.Name}\".");
+        var yes = AskUsb is { } ask && await ask(request, cancellationToken);
+        Log.Info($"Share this PC: USB device {request.Vid:x4}:{request.Pid:x4} {(yes ? "allowed" : "declined")}.");
+        return yes;
+    }
+
+    /// <summary>Step 14 B: "Trennen" of one USB device of the one who steers. False when there is none.</summary>
+    public static async Task<bool> DetachUsbAsync(string id)
+    {
+        Running? running;
+        lock (Gate)
+        {
+            running = _running;
+        }
+
+        return running is not null && await running.Host.DetachUsbAsync(id);
+    }
 
     /// <summary>Tests: how soon a failed try is made again, and which password is given.</summary>
     internal static TimeSpan? RetryDelayForTests { get; set; }
@@ -191,12 +229,12 @@ public static class ShareThisPc
     /// <summary>What the one who watches may do besides looking and steering (remembered; on to begin with).</summary>
     public static ShareAllowance Allowed => SettingsService.Get().ShareAllowed;
 
-    /// <summary>The person switches the clipboard, files or the sound (null: unchanged) - also while somebody watches: what is no longer allowed ends at once. Remembered.</summary>
-    public static void SetAllowed(bool? clipboard = null, bool? files = null, bool? audio = null)
+    /// <summary>The person switches the clipboard, files, the sound or USB devices (null: unchanged) - also while somebody watches: what is no longer allowed ends at once. Remembered.</summary>
+    public static void SetAllowed(bool? clipboard = null, bool? files = null, bool? audio = null, bool? usb = null)
     {
         SettingsService.UpdateShare(settings => settings with
         {
-            ShareAllowed = new ShareAllowance(clipboard ?? settings.ShareAllowed.Clipboard, files ?? settings.ShareAllowed.Files, audio ?? settings.ShareAllowed.Audio),
+            ShareAllowed = new ShareAllowance(clipboard ?? settings.ShareAllowed.Clipboard, files ?? settings.ShareAllowed.Files, audio ?? settings.ShareAllowed.Audio, usb ?? settings.ShareAllowed.Usb),
         });
         Running? running;
         lock (Gate)
@@ -204,7 +242,7 @@ public static class ShareThisPc
             running = _running;
         }
 
-        running?.Host.Policy.Set(clipboard, files, audio);
+        running?.Host.Policy.Set(clipboard, files, audio, usb);
         Changed?.Invoke();
     }
 
@@ -687,6 +725,7 @@ public static class ShareThisPc
                 AllowClipboard = allowed.Clipboard,
                 AllowFiles = allowed.Files,
                 AllowAudio = allowed.Audio,
+                AllowUsb = allowed.Usb,
                 Server = new Uri(account.ServerUrl),
                 Invite = invite,
                 Name = AppInfo.MachineName,
@@ -698,6 +737,12 @@ public static class ShareThisPc
                 // Step 13: anonymous viewers (no account, always the password and the question, at most 15 minutes) - the windows show them as such: "ANONYME VERBINDUNG" in the
                 // question (AccessDialog), the name "Anonym" and the countdown to SessionUntil in the red bar, the page and the tray (ShareState.Anonymous/Until).
                 AllowAnonymous = true,
+                // Step 14 B: USB devices of the one who steers - only with the question (UsbDialog, one per device) and on Windows (or with a test's attacher); the driver (usbip-win2, pinned and
+                // checked by the core) is installed only after that yes, with the user account control.
+                ConfirmUsb = OperatingSystem.IsWindows() || UsbAttacherForTests is not null ? ConfirmUsbAsync : null,
+                InstallUsbDriver = (installer, cancellationToken) => UsbipWin2.RunInstallerAsync(installer, elevate: true, cancellationToken, text => Log.Info("Share this PC: " + text)),
+                UsbDownloadFolder = UsbDownloadFolder,
+                UsbAttacher = UsbAttacherForTests,
             });
             Host.Changed += OnHostChanged;
             Host.Policy.Changed += () => ShareThisPc.Changed?.Invoke();
@@ -782,7 +827,7 @@ public static class ShareThisPc
             var asking = phase == SharePhase.Asking || asked is { Kind: DeskRequestKind.ControlRequest };
             return new ShareState(phase, _account.Id, _account.Name, ServerAddress(_account.ServerUrl), Host.DeskId, Host.Password, viewer, ProblemText(Host.Problem))
             {
-                Allowed = new ShareAllowance(Host.Policy.Clipboard, Host.Policy.Files, Host.Policy.Audio),
+                Allowed = new ShareAllowance(Host.Policy.Clipboard, Host.Policy.Files, Host.Policy.Audio, Host.Policy.Usb),
                 ViewerMode = phase == SharePhase.Watching ? Host.ViewerMode ?? DeskModes.Control : null,
                 AskedMode = asking ? asked?.Mode : null,
                 AskedKind = asking ? asked?.Kind : null,
@@ -793,6 +838,8 @@ public static class ShareThisPc
                 ViewedMonitor = Host.ViewedMonitor is { } viewed ? new Matgate.Agent.Overlay.OverlayRect(viewed.Left, viewed.Top, viewed.Width, viewed.Height) : null,
                 Anonymous = viewer is not null && (Host.ViewerAnonymous || asked is { Anonymous: true }),
                 Until = phase == SharePhase.Watching ? Host.SessionUntil : null,
+                UsbDevices = Host.UsbDevices,
+                UsbOffered = Host.Usb.Offered,
             };
         }
 

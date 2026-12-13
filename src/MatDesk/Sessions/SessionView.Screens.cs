@@ -80,9 +80,13 @@ public sealed partial class SessionView
     /// <summary>Mouse and keys go to the other computer: steering, and not sitting at it.</summary>
     private bool SendsInput => !IsViewOnly && !_selfView.Locked;
 
-    /// <summary>What the next connection knows: the mark, the monitor chosen for this computer, the self view so far.</summary>
+    /// <summary>
+    /// What the next connection knows: the mark, the monitor for this computer (step 14 A: its settings' monitor, else the one chosen here before), the self view so far, and the
+    /// resolution, quality and picture of the computer's settings (the quality as the bar has it now).
+    /// </summary>
     private DeskScreenOptions ScreenOptions() =>
-        new(_selfMark, DeskMonitorChoices.For(_target.ServerId, _target.DeskId), _selfView.Seen, _selfView.Overridden, _selfAway);
+        new(_selfMark, _wish.Monitor ?? DeskMonitorChoices.For(_target.ServerId, _target.DeskId), _selfView.Seen, _selfView.Overridden, _selfAway,
+            _wish.Resolution, _quality, _wish.Picture);
 
     // ---- building -----------------------------------------------------------------------------------------------------------------
 

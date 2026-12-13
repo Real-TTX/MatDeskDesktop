@@ -22,8 +22,11 @@ public interface IQuickDeskHost
     /// <summary>What the person lets the support do besides looking and steering; changes (<see cref="SetShare"/>) raise <see cref="Changed"/>.</summary>
     QuickDeskShare Share { get; }
 
-    /// <summary>Switches the clipboard, files or sound (null: unchanged) - also while somebody watches.</summary>
-    void SetShare(bool? clipboard = null, bool? files = null, bool? audio = null);
+    /// <summary>Switches the clipboard, files, sound or USB devices (null: unchanged) - also while somebody watches: what is no longer allowed ends at once.</summary>
+    void SetShare(bool? clipboard = null, bool? files = null, bool? audio = null, bool? usb = null);
+
+    /// <summary>Step 14 B: "Trennen" of one USB device of the support (<see cref="DeskUsbDevice.Id"/>). False when there is none of that id.</summary>
+    Task<bool> DetachUsbAsync(string id);
 
     /// <summary>The person takes the control back ("Nur noch ansehen lassen"): the one who watches sees on, the session stays. False when nobody steers.</summary>
     Task<bool> RevokeControlAsync();
@@ -58,7 +61,8 @@ public sealed class QuickDeskHost : IQuickDeskHost
     /// <param name="retryDelay">tests: how soon a failed try is made again</param>
     /// <param name="newPassword">tests: the password to give</param>
     public QuickDeskHost(QuickDeskName target, Func<DeskRequest, Task<bool>> ask, string? machineName = null, string? version = null, TimeSpan? retryDelay = null, Func<string>? newPassword = null,
-        Func<DeskPermanentRequest, Task<bool>>? confirmPermanent = null, Func<DeskPermanentGrant, CancellationToken, Task<DeskPermanentResult>>? installPermanent = null)
+        Func<DeskPermanentRequest, Task<bool>>? confirmPermanent = null, Func<DeskPermanentGrant, CancellationToken, Task<DeskPermanentResult>>? installPermanent = null,
+        Func<DeskUsbRequest, CancellationToken, Task<bool>>? confirmUsb = null, IUsbAttacher? usbAttacher = null)
     {
         _target = target;
         _ask = ask;
@@ -79,6 +83,12 @@ public sealed class QuickDeskHost : IQuickDeskHost
             // Step 13: anonymous viewers (no account, the password and the question always, at most 15 minutes) - the window shows them as such: "ANONYME VERBINDUNG" in the question
             // (AccessDialog), the name "Anonym" and the countdown to SessionUntil in the window and the red bar (QuickDeskState.Anonymous/Until).
             AllowAnonymous = true,
+            // Step 14 B: USB devices of the supporter - only with the question of its own (UsbDialog, one per device, default "Ablehnen"); the driver (usbip-win2, pinned and checked by the core) is
+            // installed only after that yes, with the user account control (no administrator rights otherwise). QuickDesk keeps nothing: the installer is fetched into the temp folder.
+            ConfirmUsb = confirmUsb,
+            InstallUsbDriver = confirmUsb is null ? null : (installer, cancellationToken) => UsbipWin2.RunInstallerAsync(installer, elevate: true, cancellationToken, text => System.Diagnostics.Debug.WriteLine("QuickDesk: " + text)),
+            UsbDownloadFolder = Path.Combine(Path.GetTempPath(), "QuickDesk-usbip"),
+            UsbAttacher = usbAttacher,
         };
         _machineName = hostOptions.Name;
         _version = hostOptions.Version;
@@ -92,9 +102,11 @@ public sealed class QuickDeskHost : IQuickDeskHost
 
     public event Action<DeskNotice>? Notice;
 
-    public QuickDeskShare Share => new(_host.Policy.Clipboard, _host.Policy.Files, _host.Policy.Audio);
+    public QuickDeskShare Share => new(_host.Policy.Clipboard, _host.Policy.Files, _host.Policy.Audio, _host.Policy.Usb);
 
-    public void SetShare(bool? clipboard = null, bool? files = null, bool? audio = null) => _host.Policy.Set(clipboard, files, audio);
+    public void SetShare(bool? clipboard = null, bool? files = null, bool? audio = null, bool? usb = null) => _host.Policy.Set(clipboard, files, audio, usb);
+
+    public Task<bool> DetachUsbAsync(string id) => _host.DetachUsbAsync(id);
 
     public async Task<bool> RevokeControlAsync()
     {
@@ -150,6 +162,8 @@ public sealed class QuickDeskHost : IQuickDeskHost
                 Permanent = _host.Permanent is { Step: not DeskPermanentStep.Idle } permanent ? new QuickDeskPermanent(permanent.Step, permanent.Supporter, permanent.Result) : null,
                 Anonymous = viewer is not null && (_host.ViewerAnonymous || asked is { Anonymous: true }),
                 Until = phase == QuickDeskPhase.Watching ? _host.SessionUntil : null,
+                UsbDevices = _host.UsbDevices,
+                UsbOffered = _host.Usb.Offered,
             };
         }
     }

@@ -175,6 +175,11 @@ internal sealed class FakeDeskServer : HttpMessageHandler
             return new HttpResponseMessage(HttpStatusCode.Unauthorized);
         }
 
+        if (path.StartsWith(DeskComputerPaths.Computers, StringComparison.Ordinal) || path.StartsWith(DeskComputerPaths.Groups + "/", StringComparison.Ordinal) || path.StartsWith(DeskComputerPaths.Profiles + "/", StringComparison.Ordinal))
+        {
+            return await ComputersAsync(request, path, cancellationToken);
+        }
+
         if (path.StartsWith(DeskApi.DevicesPath + "/", StringComparison.Ordinal) && request.Method == HttpMethod.Delete)
         {
             if (RemoveUnreachable)
@@ -237,6 +242,157 @@ internal sealed class FakeDeskServer : HttpMessageHandler
     }
 
     private static HttpResponseMessage Json<T>(T value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value, options: DeskApi.Json) };
+
+    // ---- step 14 A: the saved computers of the account (DeskComputerPaths), as Mat.Desk.Server's DeskComputerBook keeps them ----
+
+    /// <summary>Features of a server that keeps the saved computers.</summary>
+    public static IReadOnlyList<string> ComputersFeatures { get; } = [.. DeskApi.Features, DeskApi.FeatureUnattended, DeskApi.FeatureComputers];
+
+    /// <summary>The account's list on the server.</summary>
+    public DeskComputerList ComputerList { get; set; } = new([], [], []);
+
+    /// <summary>What came to <c>POST …/computers/import</c>.</summary>
+    public List<DeskComputerImport> Imports { get; } = [];
+
+    /// <summary>Every call of the saved computers: "GET /app/api/desk/computers", "PUT /app/api/desk/computers/{id}", …</summary>
+    public List<string> ComputerCalls { get; } = [];
+
+    /// <summary>The bodies of <c>PUT …/computers/{id}</c> as they came.</summary>
+    public List<DeskSavedComputer> PutComputers { get; } = [];
+
+    /// <summary>Refuse every change of the list (status and error word).</summary>
+    public (HttpStatusCode Status, string Error)? ComputerRefusal { get; set; }
+
+    /// <summary>The list cannot be reached (the rest of the server can).</summary>
+    public bool ComputersUnreachable { get; set; }
+
+    private async Task<HttpResponseMessage> ComputersAsync(HttpRequestMessage request, string path, CancellationToken cancellationToken)
+    {
+        ComputerCalls.Add($"{request.Method} {path}");
+        if (ComputersUnreachable)
+        {
+            throw new HttpRequestException("no route to host");
+        }
+
+        if (request.Method != HttpMethod.Get && ComputerRefusal is { } refusal)
+        {
+            return Error(refusal.Status, refusal.Error);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var list = ComputerList;
+        if (path == DeskComputerPaths.Computers && request.Method == HttpMethod.Get)
+        {
+            return Json(list);
+        }
+
+        if (path == DeskComputerPaths.Import && request.Method == HttpMethod.Post)
+        {
+            var import = (await request.Content!.ReadFromJsonAsync<DeskComputerImport>(DeskApi.Json, cancellationToken))!;
+            Imports.Add(import);
+            var groups = list.Groups.ToList();
+            var map = new Dictionary<Guid, Guid>();
+            foreach (var group in import.Groups)
+            {
+                if (groups.FirstOrDefault(item => string.Equals(item.Name, group.Name, StringComparison.OrdinalIgnoreCase)) is { } same)
+                {
+                    map[group.Id] = same.Id;
+                    continue;
+                }
+
+                groups.Add(group with { Updated = now });
+                map[group.Id] = group.Id;
+            }
+
+            var computers = list.Computers.ToList();
+            foreach (var computer in import.Computers.Where(computer => computers.All(item => item.DeskId != computer.DeskId && item.Id != computer.Id)))
+            {
+                computers.Add(computer with { GroupId = computer.GroupId is { } g && map.TryGetValue(g, out var mapped) ? mapped : null, Updated = now });
+            }
+
+            ComputerList = new DeskComputerList(computers, groups, list.Profiles);
+            return Json(ComputerList);
+        }
+
+        var (collection, id) = (path[..path.LastIndexOf('/')], Guid.TryParse(path[(path.LastIndexOf('/') + 1)..], out var parsed) ? parsed : Guid.Empty);
+        if (collection == DeskComputerPaths.Computers)
+        {
+            if (request.Method == HttpMethod.Delete)
+            {
+                if (list.Computers.All(item => item.Id != id))
+                {
+                    return Error(HttpStatusCode.NotFound, "unknown_computer");
+                }
+
+                ComputerList = list with { Computers = [.. list.Computers.Where(item => item.Id != id)] };
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+
+            var body = (await request.Content!.ReadFromJsonAsync<DeskSavedComputer>(DeskApi.Json, cancellationToken))!;
+            PutComputers.Add(body);
+            if (body.GroupId is { } groupId && list.Groups.All(group => group.Id != groupId))
+            {
+                return Error(HttpStatusCode.NotFound, "unknown_group");
+            }
+
+            if (body.ProfileId is { } profileId && list.Profiles.All(profile => profile.Id != profileId))
+            {
+                return Error(HttpStatusCode.NotFound, "unknown_profile");
+            }
+
+            if (body.Settings?.Problem() is not null)
+            {
+                return Error(HttpStatusCode.BadRequest, "bad_settings");
+            }
+
+            var saved = body with { Id = id, Updated = now };
+            ComputerList = list with { Computers = [.. list.Computers.Where(item => item.Id != id), saved] };
+            return Json(saved);
+        }
+
+        if (collection == DeskComputerPaths.Groups)
+        {
+            if (request.Method == HttpMethod.Delete)
+            {
+                ComputerList = list with
+                {
+                    Groups = [.. list.Groups.Where(item => item.Id != id)],
+                    Computers = [.. list.Computers.Select(computer => computer.GroupId == id ? computer with { GroupId = null } : computer)],
+                };
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+
+            var group = (await request.Content!.ReadFromJsonAsync<DeskComputerGroup>(DeskApi.Json, cancellationToken))! with { Id = id, Updated = now };
+            ComputerList = list with { Groups = [.. list.Groups.Where(item => item.Id != id), group] };
+            return Json(group);
+        }
+
+        if (collection == DeskComputerPaths.Profiles)
+        {
+            if (request.Method == HttpMethod.Delete)
+            {
+                ComputerList = new DeskComputerList(
+                    [.. list.Computers.Select(computer => computer.ProfileId == id ? computer with { ProfileId = null } : computer)],
+                    [.. list.Groups.Select(group => group.ProfileId == id ? group with { ProfileId = null } : group)],
+                    [.. list.Profiles.Where(item => item.Id != id)]);
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+
+            var profile = (await request.Content!.ReadFromJsonAsync<DeskProfile>(DeskApi.Json, cancellationToken))! with { Id = id, Updated = now };
+            if (profile.Settings?.Problem() is not null)
+            {
+                return Error(HttpStatusCode.BadRequest, "bad_settings");
+            }
+
+            var others = list.Profiles.Where(item => item.Id != id).Select(item => profile.IsDefault && item.IsDefault ? item with { IsDefault = false } : item);
+            ComputerList = list with { Profiles = [.. others, profile] };
+            return Json(profile);
+        }
+
+        return new HttpResponseMessage(HttpStatusCode.NotFound);
+    }
+
+    private static HttpResponseMessage Error(HttpStatusCode status, string error) => new(status) { Content = JsonContent.Create(new { error }) };
 }
 
 /// <summary>

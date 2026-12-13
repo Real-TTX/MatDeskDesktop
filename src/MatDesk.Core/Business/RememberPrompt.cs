@@ -32,7 +32,7 @@ public static class RememberPrompt
     /// <summary>A session that had run ended: asks, unless the person said "nie fragen", the computer is remembered already, or the server is gone.</summary>
     public static async Task SessionEndedAsync(Guid serverId, string deskId, string? knownName, CancellationToken cancellationToken = default)
     {
-        if (!SettingsService.Get().AskToRemember || DeskFavorites.Find(serverId, deskId) is not null || DeskServers.Find(serverId) is not { } account)
+        if (!SettingsService.Get().AskToRemember || DeskFavorites.Find(serverId, deskId) is not null || DeskComputerBooks.Find(serverId, deskId) is not null || DeskServers.Find(serverId) is not { } account)
         {
             return;
         }
@@ -57,6 +57,13 @@ public static class RememberPrompt
     {
         var question = Take() ?? throw new BusinessException("Es gibt nichts zu merken.");
         return DeskFavorites.Save(question.ServerId, question.DeskId, string.IsNullOrWhiteSpace(name) ? question.SuggestedName : name);
+    }
+
+    /// <summary>"Merken" for every server: on a server that keeps the list (step 14 A) the entry goes there (and the MatCloud favourite keeps the name), else as <see cref="Accept"/>.</summary>
+    public static async Task AcceptAsync(string? name)
+    {
+        var question = Take() ?? throw new BusinessException("Es gibt nichts zu merken.");
+        await MyComputers.RememberAsync(question.ServerId, question.DeskId, string.IsNullOrWhiteSpace(name) ? question.SuggestedName : name);
     }
 
     /// <summary>"Nicht jetzt": nothing is remembered and nothing is kept against it.</summary>

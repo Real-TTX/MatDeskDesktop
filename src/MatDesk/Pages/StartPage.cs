@@ -343,8 +343,8 @@ public sealed class StartPage : UserControl
         _rememberText.Use(TextBlock.ForegroundProperty, "Mat.Text");
         AutomationProperties.SetName(_rememberName, "Name des Computers");
         AutomationProperties.SetName(_rememberBar, "Diesen Computer merken?");
-        _rememberYes.Click += (_, _) => RememberAnswer(accept: true);
-        _rememberLater.Click += (_, _) => RememberAnswer(accept: false);
+        _rememberYes.Click += async (_, _) => await RememberAnswerAsync(accept: true);
+        _rememberLater.Click += async (_, _) => await RememberAnswerAsync(accept: false);
         _rememberNever.Click += (_, _) => RememberNever();
         ToolTip.SetTip(_rememberNever, "Nach einer Sitzung nicht mehr fragen (wieder einschalten: Einstellungen › Sitzungen).");
         _rememberName.KeyDown += (_, e) =>
@@ -352,7 +352,7 @@ public sealed class StartPage : UserControl
             if (e.Key == Key.Enter)
             {
                 e.Handled = true;
-                RememberAnswer(accept: true);
+                _ = RememberAnswerAsync(accept: true);
             }
         };
         var icon = new MatIcon { Icon = "star", Size = 16, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }.Use(MatIcon.ForegroundProperty, "Mat.AccentText");
@@ -376,13 +376,13 @@ public sealed class StartPage : UserControl
         _rememberBar.IsVisible = true;
     }
 
-    private void RememberAnswer(bool accept)
+    private async Task RememberAnswerAsync(bool accept)
     {
         try
         {
             if (accept)
             {
-                RememberPrompt.Accept(_rememberName.Text);
+                await RememberPrompt.AcceptAsync(_rememberName.Text);
                 _message.Show("Gemerkt. Der Computer steht jetzt in „Meine Computer“.", InfoSeverity.Success);
             }
             else
@@ -597,7 +597,7 @@ public sealed class StartPage : UserControl
             return;
         }
 
-        var suggestion = DeskFavorites.Find(account.Id, deskId)?.Name
+        var suggestion = DeskComputerBooks.Find(account.Id, deskId)?.Name ?? DeskFavorites.Find(account.Id, deskId)?.Name
             ?? (_sessions.ItemsSource as IEnumerable<DeskSessionEntry>)?.FirstOrDefault(entry => entry.DeskId == deskId)?.Name ?? "";
         var name = await PromptDialog.AskAsync(Ui.WindowOf(this), "Als Favorit merken", $"Name für {DeskApi.FormatId(deskId)} (zum Beispiel „Büro Frau Müller“)", suggestion, "Merken");
         if (name is null)
@@ -607,7 +607,7 @@ public sealed class StartPage : UserControl
 
         try
         {
-            DeskFavorites.Save(account.Id, deskId, name);
+            await MyComputers.RememberAsync(account.Id, deskId, name);
             RememberPrompt.Withdraw(account.Id, deskId);
             _message.Show("Gemerkt. Der Favorit steht jetzt in der Liste – auf allen Computern, die mit derselben MatCloud verbunden sind.", InfoSeverity.Success);
         }
