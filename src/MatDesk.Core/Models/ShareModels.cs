@@ -34,8 +34,8 @@ public sealed record UnattendedAccessState
     public bool ServerRemovalPending { get; init; }
 }
 
-/// <summary>What the person lets the one who watches do through "Diesen PC freigeben" besides looking and steering: the clipboard, files into the Downloads folder, the sound. All on to begin with (like QuickDesk) - every use is shown in the bar and on the page.</summary>
-public sealed record ShareAllowance(bool Clipboard = true, bool Files = true, bool Audio = true)
+/// <summary>What the person lets the one who watches do through "Diesen PC freigeben" besides looking and steering: the clipboard, files into the Downloads folder, the sound, USB devices of the one who steers (step 14 B: each one asked). All on to begin with (like QuickDesk) - every use is shown in the bar and on the page.</summary>
+public sealed record ShareAllowance(bool Clipboard = true, bool Files = true, bool Audio = true, bool Usb = true)
 {
     public static ShareAllowance All { get; } = new();
 }

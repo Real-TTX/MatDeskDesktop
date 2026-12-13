@@ -64,5 +64,5 @@ public sealed class App : Application
         window.Show();
     }
 
-    private static IQuickDeskHost MakeHost(QuickDeskName target, QuickDeskAsks asks) => new QuickDeskHost(target, asks.Access, confirmPermanent: asks.Permanent);
+    private static IQuickDeskHost MakeHost(QuickDeskName target, QuickDeskAsks asks) => new QuickDeskHost(target, asks.Access, confirmPermanent: asks.Permanent, confirmUsb: asks.Usb);
 }

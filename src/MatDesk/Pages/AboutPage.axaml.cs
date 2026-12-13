@@ -20,6 +20,7 @@ public partial class AboutPage : UserControl
         DataText.Text = AppPaths.DataDirectory;
         CodecNotice.Text = H264Codec.Notice;
         CodecLicense.Text = H264Codec.LicenseText;
+        UsbNotice.Text = MatDesk.Core.Business.Usb.UsbipdWin.Notice;
         AttachedToVisualTree += (_, _) => RefreshUpdate();
         UpdateCoordinator.Checked += (_, _) => Ui.Post(RefreshUpdate);
     }

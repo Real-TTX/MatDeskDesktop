@@ -26,15 +26,20 @@ internal static class ShareCoordinator
     internal static SessionOverlay Overlay => _overlay ??= new SessionOverlay(
         CurrentScreens,
         () => _ = ShareThisPc.EndSessionAsync(),
-        share => ShareThisPc.SetAllowed(share.Clipboard, share.Files, share.Audio),
+        share => ShareThisPc.SetAllowed(share.Clipboard, share.Files, share.Audio, share.Usb),
         AppInfo.DisplayName,
         "Sitzung beenden",
-        () => _ = ShareThisPc.RevokeControlAsync());
+        () => _ = ShareThisPc.RevokeControlAsync(),
+        id => _ = ShareThisPc.DetachUsbAsync(id));
+
+    /// <summary>Step 14 B: the USB question on the screen now (tests answer it).</summary>
+    internal static UsbDialog? UsbQuestion { get; private set; }
 
     /// <summary>The app starts: the question and the frame follow the business.</summary>
     public static void Install()
     {
         ShareThisPc.Ask = AskAsync;
+        ShareThisPc.AskUsb = AskUsbAsync;
         ShareThisPc.Changed += OnChanged;
         ShareThisPc.Notice += OnNotice;
     }
@@ -44,6 +49,7 @@ internal static class ShareCoordinator
         ShareThisPc.Changed -= OnChanged;
         ShareThisPc.Notice -= OnNotice;
         ShareThisPc.Ask = null;
+        ShareThisPc.AskUsb = null;
         Ui.Post(() => _overlay?.Hide());
     }
 
@@ -55,6 +61,17 @@ internal static class ShareCoordinator
         dialog.Show();
         var answer = await dialog.Answered;
         Dialog = null;
+        return answer;
+    });
+
+    // Step 14 B: "<Name> möchte das USB-Gerät … anschließen." - always on top, default "Ablehnen", closed as no when the question is over.
+    private static Task<bool> AskUsbAsync(DeskUsbRequest request, CancellationToken cancelled) => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        var dialog = new UsbDialog(request, AppInfo.DisplayName, cancelled);
+        UsbQuestion = dialog;
+        dialog.Show();
+        var answer = await dialog.Answered;
+        UsbQuestion = null;
         return answer;
     });
 
@@ -72,7 +89,9 @@ internal static class ShareCoordinator
     internal static void Update()
     {
         var state = ShareThisPc.State;
-        Overlay.ShowShare(new ShareSwitches(state.Allowed.Clipboard, state.Allowed.Files, state.Allowed.Audio));
+        Overlay.UsbOffered = state.UsbOffered;
+        Overlay.ShowShare(new ShareSwitches(state.Allowed.Clipboard, state.Allowed.Files, state.Allowed.Audio, state.Allowed.Usb));
+        Overlay.ShowUsb(state.UsbDevices);
         if (state.Phase == SharePhase.Watching)
         {
             Overlay.Show(AnonymousWords.Who(state.Viewer, state.Anonymous), state.ViewerMode ?? DeskModes.Control, state.ControlRequested, state.ViewedMonitor, state.Anonymous, state.Until);

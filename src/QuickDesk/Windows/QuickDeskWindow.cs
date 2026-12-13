@@ -60,6 +60,9 @@ public sealed class QuickDeskWindow : MatWindow
     private readonly ToggleSwitch _shareClipboard = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _shareFiles = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _shareAudio = new() { OnContent = "", OffContent = "" };
+    private readonly ToggleSwitch _shareUsb = new() { OnContent = "", OffContent = "" };
+    private readonly Control _shareUsbRow;
+    private readonly StackPanel _usbDevices = new() { Spacing = 6, IsVisible = false };
     private readonly StackPanel _notices = new() { Spacing = 4 };
     private readonly Control _sharePanel;
     private readonly List<string> _noticeLines = [];
@@ -91,7 +94,8 @@ public sealed class QuickDeskWindow : MatWindow
     {
         _makeHost = makeHost;
         _lookUp = lookUp ?? ((server, token) => QuickDeskInfo.LookUpAsync(server, token));
-        _overlay = new SessionOverlay(() => Screens.All, EndQuickDesk, share => _host?.SetShare(share.Clipboard, share.Files, share.Audio), revoke: () => _ = _host?.RevokeControlAsync());
+        _overlay = new SessionOverlay(() => Screens.All, EndQuickDesk, share => _host?.SetShare(share.Clipboard, share.Files, share.Audio, share.Usb), revoke: () => _ = _host?.RevokeControlAsync(),
+            detachUsb: id => _ = _host?.DetachUsbAsync(id));
         Title = "QuickDesk";
         Width = WindowWidth;
         SizeToContent = SizeToContent.Height;
@@ -203,17 +207,21 @@ public sealed class QuickDeskWindow : MatWindow
         AutomationProperties.SetName(_shareClipboard, "Zwischenablage für Ihren Support");
         AutomationProperties.SetName(_shareFiles, "Dateien von Ihrem Support empfangen");
         AutomationProperties.SetName(_shareAudio, "Ton für Ihren Support");
-        foreach (var toggle in new[] { _shareClipboard, _shareFiles, _shareAudio })
+        AutomationProperties.SetName(_shareUsb, UsbHostWords.SwitchTip);
+        foreach (var toggle in new[] { _shareClipboard, _shareFiles, _shareAudio, _shareUsb })
         {
             toggle.IsCheckedChanged += (_, _) =>
             {
                 if (!_settingShare)
                 {
-                    _host?.SetShare(_shareClipboard.IsChecked == true, _shareFiles.IsChecked == true, _shareAudio.IsChecked == true);
+                    _host?.SetShare(_shareClipboard.IsChecked == true, _shareFiles.IsChecked == true, _shareAudio.IsChecked == true, _shareUsb.IsChecked == true);
                 }
             };
         }
 
+        // step 14 B: only where this program takes USB devices (Windows): each one is asked, "Trennen" here and in the red bar
+        _shareUsbRow = ShareRow("plug", UsbHostWords.Switch, UsbHostWords.German ? "Jedes Gerät wird einzeln gefragt; Tastaturen und Mäuse nie." : "Each device is asked for; never keyboards or mice.", _shareUsb);
+        _shareUsbRow.IsVisible = false;
         _sharePanel = Card(new StackPanel
         {
             Spacing = 12,
@@ -223,6 +231,8 @@ public sealed class QuickDeskWindow : MatWindow
                 ShareRow("clipboard", "Zwischenablage", "Kopierter Text und Bilder werden ausgetauscht.", _shareClipboard),
                 ShareRow("download", "Dateien empfangen", "Nur in Ihren Ordner Downloads.", _shareFiles),
                 ShareRow("bell", "Ton", "Ihr Support hört den Ton Ihres Computers.", _shareAudio),
+                _shareUsbRow,
+                _usbDevices,
                 _notices,
             },
         }, padding: 16);
@@ -375,6 +385,20 @@ public sealed class QuickDeskWindow : MatWindow
         return answer;
     });
 
+    /// <summary>Step 14 B: the question before a USB device of the supporter is attached: opens <see cref="UsbDialog"/> (always on top, default "Ablehnen") and waits for its answer. Called from the host's thread.</summary>
+    public Task<bool> AskUsbAsync(DeskUsbRequest request, CancellationToken cancelled) => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        var dialog = new UsbDialog(request, "QuickDesk", cancelled);
+        UsbQuestion = dialog;
+        dialog.Show();
+        var answer = await dialog.Answered;
+        UsbQuestion = null;
+        return answer;
+    });
+
+    /// <summary>The USB question on the screen now (tests answer it).</summary>
+    public UsbDialog? UsbQuestion { get; private set; }
+
     /// <summary>The question about permanent access on the screen now (tests answer it).</summary>
     public PermanentDialog? PermanentQuestion { get; private set; }
 
@@ -524,7 +548,7 @@ public sealed class QuickDeskWindow : MatWindow
     {
         try
         {
-            _host = _makeHost(target, new QuickDeskAsks(AskAsync, AskPermanentAsync));
+            _host = _makeHost(target, new QuickDeskAsks(AskAsync, AskPermanentAsync, OperatingSystem.IsWindows() ? AskUsbAsync : null));
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or PlatformNotSupportedException or DllNotFoundException)
         {
@@ -598,8 +622,12 @@ public sealed class QuickDeskWindow : MatWindow
         _shareClipboard.IsChecked = state.Share.Clipboard;
         _shareFiles.IsChecked = state.Share.Files;
         _shareAudio.IsChecked = state.Share.Audio;
+        _shareUsb.IsChecked = state.Share.Usb;
         _settingShare = false;
-        _overlay.ShowShare(new ShareSwitches(state.Share.Clipboard, state.Share.Files, state.Share.Audio));
+        _shareUsbRow.IsVisible = state.UsbOffered;
+        _overlay.UsbOffered = state.UsbOffered;
+        _overlay.ShowShare(new ShareSwitches(state.Share.Clipboard, state.Share.Files, state.Share.Audio, state.Share.Usb));
+        ShowUsbDevices(state.UsbDevices);
 
         ShowHints(state);
         ShowPermanent(state);
@@ -659,6 +687,48 @@ public sealed class QuickDeskWindow : MatWindow
             _notices.Children.Add(new TextBlock { Text = entry, TextWrapping = TextWrapping.Wrap, FontSize = 12 }.Use(TextBlock.ForegroundProperty, "Mat.Text"));
         }
     }
+
+    // Step 14 B: the USB devices of the support - one row each, "USB: SanDisk Stick von Anna Meier" with "Trennen" - in the window and in the red bar.
+    private void ShowUsbDevices(IReadOnlyList<DeskUsbDevice> devices)
+    {
+        _overlay.ShowUsb(devices);
+        var lines = devices.Select(UsbHostWords.Line).ToList();
+        if (lines.SequenceEqual(UsbLines))
+        {
+            return;
+        }
+
+        UsbLines = lines;
+        _usbDevices.Children.Clear();
+        foreach (var device in devices)
+        {
+            var detach = Ui.Button("x", UsbHostWords.Detach);
+            var id = device.Id;
+            detach.Click += (_, _) => _ = _host?.DetachUsbAsync(id);
+            AutomationProperties.SetName(detach, UsbHostWords.Detach + ": " + UsbHostWords.Line(device));
+            _usbDevices.Children.Add(new DockPanel
+            {
+                Children =
+                {
+                    Ui.Docked(detach, Dock.Right),
+                    new TextBlock { Text = UsbHostWords.Line(device), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.Medium }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
+                },
+            });
+        }
+
+        _usbDevices.IsVisible = devices.Count > 0;
+    }
+
+    /// <summary>Step 14 B: the rows of the USB devices of the support (tests).</summary>
+    public IReadOnlyList<string> UsbLines { get; private set; } = [];
+
+    /// <summary>The "Trennen" buttons of those rows (tests).</summary>
+    public IReadOnlyList<Button> UsbDetachButtons => [.. _usbDevices.Children.OfType<DockPanel>().SelectMany(row => row.Children.OfType<Button>())];
+
+    /// <summary>The switch "USB-Geräte" of the window and its row (tests).</summary>
+    public ToggleSwitch UsbSwitch => _shareUsb;
+
+    public Control UsbSwitchRow => _shareUsbRow;
 
     /// <summary>The lines of what the support did, newest last (tests).</summary>
     public IReadOnlyList<string> NoticeLines => _noticeLines;

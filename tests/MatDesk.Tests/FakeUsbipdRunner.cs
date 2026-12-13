@@ -1,0 +1,34 @@
+using MatDesk.Core.Business.Usb;
+
+namespace MatDesk.Tests;
+
+/// <summary>usbipd-win, msiexec and the user account control as the tests have them: what was run, with which arguments; the answers a test gives. Nothing real is ever run.</summary>
+internal sealed class FakeUsbipdRunner : IUsbipdRunner
+{
+    public Dictionary<string, (int Code, string Output)> Answers { get; } = [];
+
+    public List<(string Program, string[] Arguments)> Plain { get; } = [];
+
+    public List<(string Program, string[] Arguments)> Elevated { get; } = [];
+
+    public int? ElevatedCode { get; set; } = 0;
+
+    public Action<string[]>? OnElevated { get; set; }
+
+    public Task<(int Code, string Output)> RunAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        Plain.Add((program, [.. arguments]));
+        return Task.FromResult(Answers.TryGetValue(arguments[0], out var answer) ? answer : (1, ""));
+    }
+
+    public Task<int?> RunElevatedAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        Elevated.Add((program, [.. arguments]));
+        if (ElevatedCode == 0)
+        {
+            OnElevated?.Invoke([.. arguments]);
+        }
+
+        return Task.FromResult(ElevatedCode);
+    }
+}

@@ -28,7 +28,7 @@ public static class ShareNotices
             },
             DeskNoticeKind.SoundStarted => $"{who} hört den Ton Ihres Computers mit.",
             DeskNoticeKind.SoundStopped => $"{who} hört den Ton nicht mehr mit.",
-            _ => "",
+            _ => UsbHostWords.Notice(notice, who) ?? "",
         };
     }
 

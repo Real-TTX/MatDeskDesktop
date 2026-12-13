@@ -85,6 +85,8 @@ public sealed class SharePanel : UserControl
     private readonly ToggleSwitch _allowClipboard = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _allowFiles = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _allowAudio = new() { OnContent = "", OffContent = "" };
+    private readonly ToggleSwitch _allowUsb = new() { OnContent = "", OffContent = "" };
+    private Control? _allowUsbRow;
     private readonly StackPanel _allowance = new() { Spacing = 6 };
     private readonly TextBlock _allowanceOff = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private readonly StackPanel _notices = new() { Spacing = 2 };
@@ -125,16 +127,17 @@ public sealed class SharePanel : UserControl
         AutomationProperties.SetName(_allowClipboard, "Zwischenablage für den, der zusieht");
         AutomationProperties.SetName(_allowFiles, "Dateien von dem, der zusieht, empfangen");
         AutomationProperties.SetName(_allowAudio, "Ton für den, der zusieht");
+        AutomationProperties.SetName(_allowUsb, "USB-Geräte dessen, der steuert");
         AutomationProperties.SetName(_options, "Optionen");
         ToolTip.SetTip(_options, "Server, Zwischenablage, Dateien, Ton und der unbeaufsichtigte Zugriff");
         _server.DisplayMemberBinding = new Avalonia.Data.Binding(nameof(DeskServerAccount.Name));
-        foreach (var toggle in new[] { _allowClipboard, _allowFiles, _allowAudio })
+        foreach (var toggle in new[] { _allowClipboard, _allowFiles, _allowAudio, _allowUsb })
         {
             toggle.IsCheckedChanged += (_, _) =>
             {
                 if (!_updating)
                 {
-                    ShareThisPc.SetAllowed(_allowClipboard.IsChecked == true, _allowFiles.IsChecked == true, _allowAudio.IsChecked == true);
+                    ShareThisPc.SetAllowed(_allowClipboard.IsChecked == true, _allowFiles.IsChecked == true, _allowAudio.IsChecked == true, _allowUsb.IsChecked == true);
                 }
             };
         }
@@ -309,6 +312,9 @@ public sealed class SharePanel : UserControl
     /// <summary>The three switches of what the one who watches may do besides looking and steering (tests): clipboard, files, sound.</summary>
     public (ToggleSwitch Clipboard, ToggleSwitch Files, ToggleSwitch Audio) AllowSwitches => (_allowClipboard, _allowFiles, _allowAudio);
 
+    /// <summary>Step 14 B: the switch "USB-Geräte" (tests) - shown where the host takes USB devices (Windows).</summary>
+    public ToggleSwitch AllowUsbSwitch => _allowUsb;
+
     /// <summary>The lines of what the one who watches did with the clipboard, the sound or files (tests).</summary>
     public IReadOnlyList<string> NoticeLines => [.. _notices.Children.OfType<TextBlock>().Select(block => block.Text ?? "")];
 
@@ -451,6 +457,9 @@ public sealed class SharePanel : UserControl
         _allowance.Children.Add(AllowRow("clipboard", "Zwischenablage", "Text und Bilder, die du oder der andere kopiert, werden ausgetauscht.", _allowClipboard));
         _allowance.Children.Add(AllowRow("download", "Dateien empfangen", "Er kann dir Dateien schicken – sie landen nur im Ordner Downloads.", _allowFiles));
         _allowance.Children.Add(AllowRow("bell", "Ton", "Er hört den Ton dieses PCs mit.", _allowAudio));
+        _allowUsbRow = AllowRow("plug", "USB-Geräte", "Wer steuert, darf USB-Geräte seines PCs hier anschließen – jedes Gerät wird einzeln gefragt, Tastaturen und Mäuse nie.", _allowUsb);
+        _allowUsbRow.IsVisible = OperatingSystem.IsWindows();
+        _allowance.Children.Add(_allowUsbRow);
         _allowance.Children.Add(_notices);
         _shareColumn.Children.Add(ColumnTitle("Freigabe"));
         _shareColumn.Children.Add(new StackPanel { Spacing = 4, Children = { _serverLabel, _server } });
@@ -658,6 +667,7 @@ public sealed class SharePanel : UserControl
             _allowClipboard.IsChecked = state.Allowed.Clipboard;
             _allowFiles.IsChecked = state.Allowed.Files;
             _allowAudio.IsChecked = state.Allowed.Audio;
+            _allowUsb.IsChecked = state.Allowed.Usb;
         }
         finally
         {

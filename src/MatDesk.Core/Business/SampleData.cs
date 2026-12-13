@@ -106,14 +106,14 @@ public static class SampleData
             {
                 if (DeskServers.MasterAddress is { } master && uri.Host == new Uri(master).Host)
                 {
-                    return Task.FromResult(Json(new DeskInfo(1, DeskApi.KindMatDesk, "MatDesk", "0.1.12", true, [.. DeskApi.Features, DeskApi.FeatureUnattended, DeskApi.FeatureQuickDeskUnattended])
+                    return Task.FromResult(Json(new DeskInfo(1, DeskApi.KindMatDesk, "MatDesk", "0.1.12", true, [.. DeskApi.Features, DeskApi.FeatureUnattended, DeskApi.FeatureQuickDeskUnattended, DeskApi.FeatureUsb])
                     {
                         QuickDeskMode = DeskApi.QuickInvite,
                     }));
                 }
 
                 var office = uri.Host == new Uri(OfficeUrl).Host;
-                return Task.FromResult(Json(new DeskInfo(1, office ? DeskApi.KindMatgate : DeskApi.KindMatDesk, office ? "MatGate Büro" : "MatDesk Labor", office ? "0.72.0" : "0.2.0", true, [.. DeskApi.Features, DeskApi.FeatureUnattended, DeskApi.FeatureQuickDeskUnattended])
+                return Task.FromResult(Json(new DeskInfo(1, office ? DeskApi.KindMatgate : DeskApi.KindMatDesk, office ? "MatGate Büro" : "MatDesk Labor", office ? "0.72.0" : "0.2.0", true, [.. DeskApi.Features, DeskApi.FeatureUnattended, DeskApi.FeatureQuickDeskUnattended, DeskApi.FeatureUsb])
                 {
                     QuickDeskMode = office ? DeskApi.QuickOn : DeskApi.QuickInvite,
                 }));
