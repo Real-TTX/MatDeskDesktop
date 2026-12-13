@@ -54,6 +54,13 @@ public static class SessionHub
 
         var view = Add(target);
         var where = SettingsService.Get().OpenSessionIn;
+        // step 14 A: the computer's settings may say full screen - or not (then a window of its own instead of the app's full screen)
+        where = view.Wish.FullScreen switch
+        {
+            true => OpenSessionIn.FullScreen,
+            false when where == OpenSessionIn.FullScreen => OpenSessionIn.Window,
+            _ => where,
+        };
         if (where == OpenSessionIn.Tab && Main is { } main)
         {
             Dock(view, main);

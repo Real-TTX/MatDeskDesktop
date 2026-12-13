@@ -78,6 +78,12 @@ public sealed class DeskScreenCallbacks
 
     /// <summary>Step 13: an anonymous session said until when it runs (<c>desk.accepted { until }</c>; any thread) - the view counts down to it.</summary>
     public Action<DateTimeOffset>? LimitChanged { get; init; }
+
+    /// <summary>Step 14 B: the session's USB devices or whether it may offer any changed (any thread) - the "USB" button follows <see cref="DeskScreen.UsbAvailability"/> and <see cref="DeskScreen.Usb"/>.</summary>
+    public Action? UsbChanged { get; init; }
+
+    /// <summary>Step 14 B: the steered PC answered about a device, in a sentence (asked, attached, declined, blocked with the reason, detached; any thread).</summary>
+    public Action<string>? UsbMessage { get; init; }
 }
 
 /// <summary>
@@ -137,6 +143,9 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     private readonly SemaphoreSlim _sendingFiles = new(1, 1);
     private PendingTransfer? _transfer;
     private string _mode;
+    private readonly string _resolution;
+    private readonly string? _pictureWish;
+    private string _quality;
 
     private DeskScreen(string serverUrl, int fitWidth, int fitHeight, string? h264Library, string? token, DeskTarget target, string session, IScreenHost host, DeskScreenCallbacks callbacks, DeskScreenOptions options)
     {
@@ -150,6 +159,9 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         _fitWidth = fitWidth;
         _fitHeight = fitHeight;
         _h264Library = h264Library;
+        _resolution = DeskConnectionChoices.SocketResolution(options.Resolution);
+        _quality = options.Quality is { } quality && DeskConnectionChoices.Qualities.Contains(quality) ? quality : "auto";
+        _pictureWish = options.Picture;
         _token = token;
         _target = target;
         _session = session;
@@ -182,20 +194,48 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     /// The socket's address. The resolution is always "native" (MatDesk never asks the other computer to change its resolution; the picture is scaled here); <paramref name="monitor"/> only
     /// when one is wanted (without it the host shows its primary monitor), <paramref name="selfMark"/> only when it is a valid mark (<see cref="ScreenFrames.IsMark"/>).
     /// </summary>
-    internal static Uri ScreenUri(string serverUrl, string deskId, string session, int fitWidth, int fitHeight, string picture = DeskApi.PictureTiles, int? monitor = null, string? selfMark = null) =>
-        ServerSocket.WebSocketAddress(serverUrl, DeskApi.ScreenPath(deskId), ScreenQuery(session, fitWidth, fitHeight, picture, monitor, selfMark));
+    internal static Uri ScreenUri(string serverUrl, string deskId, string session, int fitWidth, int fitHeight, string picture = DeskApi.PictureTiles, int? monitor = null, string? selfMark = null, string resolution = Resolution, string? quality = null) =>
+        ServerSocket.WebSocketAddress(serverUrl, DeskApi.ScreenPath(deskId), ScreenQuery(session, fitWidth, fitHeight, picture, monitor, selfMark, resolution, quality));
 
     /// <summary>
     /// Step 13: the socket of an anonymous session - the relay address the server answered (<c>wss://server1.desk.matcloud.info/r/&lt;session&gt;</c>, or the server's own <c>/r/&lt;session&gt;</c>)
     /// with the ticket in the query (no Authorization header) and the usual query of the screen.
     /// </summary>
-    internal static Uri RelayUri(string relay, string ticket, string session, int fitWidth, int fitHeight, string picture = DeskApi.PictureTiles, int? monitor = null, string? selfMark = null) =>
-        new UriBuilder(relay) { Query = $"ticket={Uri.EscapeDataString(ticket)}&" + ScreenQuery(session, fitWidth, fitHeight, picture, monitor, selfMark) }.Uri;
+    internal static Uri RelayUri(string relay, string ticket, string session, int fitWidth, int fitHeight, string picture = DeskApi.PictureTiles, int? monitor = null, string? selfMark = null, string resolution = Resolution, string? quality = null) =>
+        new UriBuilder(relay) { Query = $"ticket={Uri.EscapeDataString(ticket)}&" + ScreenQuery(session, fitWidth, fitHeight, picture, monitor, selfMark, resolution, quality) }.Uri;
 
-    private static string ScreenQuery(string session, int fitWidth, int fitHeight, string picture, int? monitor, string? selfMark) =>
-        $"session={Uri.EscapeDataString(session)}&picture={picture}&fitWidth={Math.Max(0, fitWidth)}&fitHeight={Math.Max(0, fitHeight)}&resolution={Resolution}"
+    private static string ScreenQuery(string session, int fitWidth, int fitHeight, string picture, int? monitor, string? selfMark, string resolution, string? quality) =>
+        $"session={Uri.EscapeDataString(session)}&picture={picture}&fitWidth={Math.Max(0, fitWidth)}&fitHeight={Math.Max(0, fitHeight)}&resolution={Uri.EscapeDataString(DeskConnectionChoices.SocketResolution(resolution))}"
+        + (quality is null ? "" : $"&quality={DeskConnectionChoices.HostQuality(quality)}")
         + (monitor is >= 0 ? $"&monitor={monitor}" : "")
         + (ScreenFrames.IsMark(selfMark) ? $"&{ScreenFrames.SelfMark}={Uri.EscapeDataString(selfMark!)}" : "");
+
+    /// <summary>Step 14 A: the picture quality wished now (auto/high/balanced/low; the session bar's choice, at the start the computer's setting).</summary>
+    public string Quality => _quality;
+
+    /// <summary>Step 14 A: the resolution asked for (<c>native</c> unless the computer's settings say <c>auto</c> or a size).</summary>
+    public string AskedResolution => _resolution;
+
+    // The socket carries the quality only when it is not the host's default, so an address without settings stays as it was.
+    private string? QualityForSocket => _quality == "auto" ? null : _quality;
+
+    /// <summary>
+    /// Step 14 A: another picture quality in the running session (the session bar): <c>screen.config { quality }</c> with the value the host understands
+    /// (<see cref="DeskConnectionChoices.HostQuality"/>). Also before the picture runs: it then goes with the socket's address.
+    /// </summary>
+    public void SetQuality(string quality)
+    {
+        if (!DeskConnectionChoices.Qualities.Contains(quality) || quality == _quality)
+        {
+            return;
+        }
+
+        _quality = quality;
+        if (_socket is not null)
+        {
+            Post("screen.config", new JsonObject { ["quality"] = DeskConnectionChoices.HostQuality(quality) });
+        }
+    }
 
     /// <summary>Step 13: the session runs without a sign-in (at most 15 minutes, always with the password).</summary>
     public bool IsAnonymous => _target.Anonymous;
@@ -274,11 +314,11 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
             // Step 13: no sign-in - the server gives the session, the address of its socket (a relay node or the server itself) and a ticket that is good once, for a minute.
             var anonymous = await DeskClient.AnonymousAsync(_target.ServerId, _target.DeskId, _target.Mode, cancellationToken);
             _session = anonymous.Session;
-            uri = RelayUri(anonymous.Relay, anonymous.Ticket, _session, _fitWidth, _fitHeight, picture, _openMonitor, _selfMark);
+            uri = RelayUri(anonymous.Relay, anonymous.Ticket, _session, _fitWidth, _fitHeight, picture, _openMonitor, _selfMark, _resolution, QualityForSocket);
         }
         else
         {
-            uri = ScreenUri(_serverUrl, _target.DeskId, _session, _fitWidth, _fitHeight, picture, _openMonitor, _selfMark);
+            uri = ScreenUri(_serverUrl, _target.DeskId, _session, _fitWidth, _fitHeight, picture, _openMonitor, _selfMark, _resolution, QualityForSocket);
         }
 
         try
@@ -345,6 +385,13 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
             return DeskApi.PictureTiles;
         }
 
+        if (_pictureWish == DeskApi.PictureTiles)
+        {
+            // step 14 A: the settings of this computer ask for the lossless tiles
+            _pictureNote = "für diesen Computer eingestellt";
+            return DeskApi.PictureTiles;
+        }
+
         var carried = await WaitForFeaturesAsync(features, cancellationToken);
         if (carried is null || !carried.Contains(DeskApi.FeatureH264))
         {
@@ -393,7 +440,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 
     public void Input(JsonObject data)
     {
-        if (IsViewOnly || IsSelfLocked || !MoveMayGo(data))
+        if (IsViewOnly || IsSelfLocked || UsbQuestionOpen || !MoveMayGo(data))
         {
             return;
         }
@@ -635,6 +682,11 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         }
 
         Interlocked.Exchange(ref _decoder, null)?.Dispose();
+        if (_usb is { } usb)
+        {
+            usb.EndAll();
+            await usb.DisposeAsync();
+        }
     }
 
     // ---- the server's messages ----
@@ -691,6 +743,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         }
 
     ended:
+        EndUsb();
         _transfer?.Done.TrySetException(new BusinessException($"Die Sitzung ist beendet – die Dateien sind nicht angekommen."));
         _ready.TrySetException(new ScreenException(reason ?? $"„{_target.ServerName}“ hat die Sitzung beendet."));
         _ended.TrySetResult(reason);
@@ -732,6 +785,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 
                 SetPhase(DeskPhase.Open);
                 _ready.TrySetResult();
+                _callbacks.UsbChanged?.Invoke();
                 Ready(data);
                 break;
             case "screen.monitor":
@@ -790,6 +844,13 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
                 break;
             case DeskSessionOps.Features:
                 ApplyFeatures(data);
+                ApplyUsbFeature(data);
+                break;
+            case DeskUsbOps.State:
+            case DeskUsbOps.Data:
+            case DeskUsbOps.Ack:
+            case DeskUsbOps.Detach:
+                HandleUsb(op, data, payload);
                 break;
             case "screen.clip" when _capabilities.Clipboard:
             case "screen.clip.done" when _capabilities.Clipboard:
@@ -906,6 +967,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         var next = DeskModes.Normalize(mode);
         _mode = next;
         _callbacks.ModeChanged?.Invoke(new DeskModeChange(next, reason));
+        _callbacks.UsbChanged?.Invoke();
     }
 
     /// <summary>

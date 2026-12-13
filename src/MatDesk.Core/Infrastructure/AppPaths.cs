@@ -24,6 +24,9 @@ public static class AppPaths
     /// <summary>Cisco's OpenH264 decoder, fetched on first use (see H264Codec): a library of Cisco's, never part of MatDesk's own files.</summary>
     public static string CodecDirectory => Path.Combine(DataDirectory, "codecs");
 
+    /// <summary>Step 14 A: what each server with saved computers (feature "computers") last answered, one file per account - shown while the server cannot be reached; never synced.</summary>
+    public static string ComputersDirectory => Path.Combine(DataDirectory, "computers");
+
     /// <summary>Files a session hands over (the clipboard) on their way to the system.</summary>
     public static string TemporaryDirectory => Path.Combine(Path.GetTempPath(), AppInfo.ProductName + (HasOverride ? "-" + Path.GetFileName(DataDirectory) : ""));
 

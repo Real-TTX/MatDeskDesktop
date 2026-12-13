@@ -98,6 +98,12 @@ public sealed record AppSettings
     /// <summary>The monitor the person chose per computer in a session (step 12; only this computer, never synced): the next session with it shows that monitor again.</summary>
     public IReadOnlyList<DeskMonitorChoice> MonitorChoices { get; init; } = [];
 
+    /// <summary>
+    /// Step 14 A: the server accounts whose list of saved computers lives on the server (feature "computers") and that have taken over this computer's earlier MatCloud entries of that
+    /// server once (<c>POST /app/api/desk/computers/import</c>). Only this computer, never synced: another computer imports its own entries once too (an entry the server has wins).
+    /// </summary>
+    public IReadOnlyList<Guid> ComputersImported { get; init; } = [];
+
     // ---- Share this computer ----
 
     /// <summary>"Diesen PC freigeben" is on: MatDesk shows ID and password and lets somebody in after the question - as long as it runs.</summary>

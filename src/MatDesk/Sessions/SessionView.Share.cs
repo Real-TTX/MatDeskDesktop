@@ -78,7 +78,8 @@ public sealed partial class SessionView
     private Button BuildShare()
     {
         var settings = SettingsService.Get();
-        (_clipboardOn, _soundOn, _filesOn) = (settings.SessionClipboard, settings.SessionSound, settings.SessionFiles);
+        // step 14 A: the computer's settings first (a wish - the other computer still decides), else the app's
+        (_clipboardOn, _soundOn, _filesOn) = (_wish.Clipboard ?? settings.SessionClipboard, _wish.Sound ?? settings.SessionSound, _wish.Files ?? settings.SessionFiles);
 
         _clipboardSwitch.IsChecked = _clipboardOn;
         _soundSwitch.IsChecked = _soundOn;

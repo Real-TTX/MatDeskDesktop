@@ -77,6 +77,9 @@
             </StackPanel>
           </TabItem>
 
+          <!-- ===== USB (step 14 B): usbipd-win, Windows only; the content is UsbSettingsPanel ===== -->
+          <TabItem x:Name="UsbTabItem" Header="USB" />
+
           <!-- ===== Server ===== -->
           <TabItem x:Name="ServersTabItem" Header="Server">
             <StackPanel>
@@ -84,6 +87,11 @@
                          Text="Verbunden wird immer über einen Server, der die Desk-API spricht: MatGate oder MatDesk. Du kannst mehrere eintragen; einer ist der Standard. Angemeldet wird im Browser – diese App bekommt dabei nie dein Kennwort." />
               <pages:ServersPanel x:Name="Servers" />
             </StackPanel>
+          </TabItem>
+
+          <!-- ===== Profile (step 14 A: the named profiles of a server that keeps the saved computers) ===== -->
+          <TabItem x:Name="ProfilesTabItem" Header="Profile">
+            <pages:ProfilesPanel x:Name="Profiles" />
           </TabItem>
 
           <!-- ===== Cloud ===== -->

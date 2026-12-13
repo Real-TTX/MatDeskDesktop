@@ -75,7 +75,7 @@ public sealed partial class DeskTests
         FakeDeskScreenServer.Monitor(1, 1280, 1024, primary: false, left: -1280));
 
     // An open session whose host has the monitors the test gives; the hello is read, the host asks for no password and says yes.
-    private static async Task<ScreenSession> OpenScreensAsync(FakeDeskScreenServer screenServer, DeskScreenOptions? options, JsonArray? monitors, int shown = 0, int width = 1920, int height = 1080, string mode = DeskModes.Control, DeskServerAccount? account = null)
+    private static async Task<ScreenSession> OpenScreensAsync(FakeDeskScreenServer screenServer, DeskScreenOptions? options, JsonArray? monitors, int shown = 0, int width = 1920, int height = 1080, string mode = DeskModes.Control, DeskServerAccount? account = null, string? h264Library = null)
     {
         account ??= await SignedInAsync(new FakeDeskServer());
         var (callbacks, _, _) = Callbacks(_ => null);
@@ -90,7 +90,7 @@ public sealed partial class DeskTests
             MonitorsChanged = state => { lock (states) { states.Add(state); } },
             SelfViewChanged = self => { lock (selves) { selves.Add(self); } },
             PointerMoved = pointer => { lock (pointers) { pointers.Add(pointer); } },
-        }, options: options);
+        }, h264Library, options: options);
         var connecting = screen.ConnectAsync(CancellationToken.None);
         var far = await screenServer.Far;
         var hello = await FakeDeskScreenServer.ReceiveAny(far);

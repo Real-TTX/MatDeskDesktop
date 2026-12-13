@@ -165,8 +165,10 @@ internal static class SelfTest
             remove { }
         }
 
-        public void SetShare(bool? clipboard = null, bool? files = null, bool? audio = null) =>
-            Share = new QuickDeskShare(clipboard ?? Share.Clipboard, files ?? Share.Files, audio ?? Share.Audio);
+        public void SetShare(bool? clipboard = null, bool? files = null, bool? audio = null, bool? usb = null) =>
+            Share = new QuickDeskShare(clipboard ?? Share.Clipboard, files ?? Share.Files, audio ?? Share.Audio, usb ?? Share.Usb);
+
+        public Task<bool> DetachUsbAsync(string id) => Task.FromResult(false);
 
         public void Stop()
         {
