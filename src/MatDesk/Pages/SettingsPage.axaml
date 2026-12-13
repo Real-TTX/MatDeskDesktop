@@ -86,6 +86,11 @@
             </StackPanel>
           </TabItem>
 
+          <!-- ===== Profile (step 14 A: the named profiles of a server that keeps the saved computers) ===== -->
+          <TabItem x:Name="ProfilesTabItem" Header="Profile">
+            <pages:ProfilesPanel x:Name="Profiles" />
+          </TabItem>
+
           <!-- ===== Cloud ===== -->
           <TabItem x:Name="CloudTabItem" Header="MatCloud">
             <StackPanel>

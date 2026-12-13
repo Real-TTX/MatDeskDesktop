@@ -73,7 +73,19 @@ public sealed record MyComputer
 
     public DateTimeOffset? LastConnected { get; init; }
 
-    public bool IsRemembered => FavoriteId is not null;
+    /// <summary>Step 14 A: the account keeps its computers on its server (feature <c>computers</c>): what is done with this entry goes to the server's list (and the MatCloud favourite keeps the name).</summary>
+    public bool FromServerList { get; init; }
+
+    /// <summary>Step 14 A: the entry in the server's list (<see cref="DeskSavedComputer.Id"/>); null: not saved there.</summary>
+    public Guid? SavedId { get; init; }
+
+    /// <summary>Step 14 A: the profile chosen for this computer (null: its group's, else the default).</summary>
+    public Guid? ProfileId { get; init; }
+
+    /// <summary>Step 14 A: the computer's own settings (what differs from its profile); null: none.</summary>
+    public DeskConnectionSettings? Settings { get; init; }
+
+    public bool IsRemembered => FavoriteId is not null || SavedId is not null;
 
     /// <summary>A device of the account: "Gerät entfernen" is offered (the server decides whether it may).</summary>
     public bool CanRemoveDevice => Source == ComputerSource.OwnDevice;
@@ -90,8 +102,28 @@ public sealed record ServerComputers(DeskServerAccount Account, IReadOnlyList<De
 /// <summary>The list as loaded: the computers, the waiting QuickDesk hosts of each server, and what was wrong with a server.</summary>
 public sealed record MyComputersView(IReadOnlyList<MyComputer> Computers, IReadOnlyList<(DeskServerAccount Account, DeskSessionEntry Entry)> Waiting, IReadOnlyDictionary<Guid, string> Problems);
 
-/// <summary>A group with its computers as the page shows them; <see cref="Group"/> null = "Ohne Gruppe".</summary>
-public sealed record ComputerSection(DeskGroup? Group, IReadOnlyList<MyComputer> Computers, bool Collapsed);
+/// <summary>A group with its computers as the page shows them; <see cref="Group"/> null = "Ohne Gruppe". <see cref="View"/>: what the group is made of (the MatCloud group, the servers' groups of that name).</summary>
+public sealed record ComputerSection(DeskGroup? Group, IReadOnlyList<MyComputer> Computers, bool Collapsed)
+{
+    public ComputerGroupView? View { get; init; }
+}
+
+/// <summary>Step 14 A: the group of one server account's list (<see cref="DeskComputerGroup"/>) that is part of a group of the page.</summary>
+public sealed record ServerGroupPart(Guid ServerId, Guid GroupId, string Name, int Order, Guid? ProfileId);
+
+/// <summary>
+/// A group as the page shows it (step 14 A): the MatCloud group (<see cref="LocalId"/>, for the servers without a list of their own) and the groups of the servers' lists
+/// (<see cref="Parts"/>) that have the same name - ONE group "Büro" on the page, whatever server its computers are on. <see cref="Key"/> is what folds it.
+/// </summary>
+public sealed record ComputerGroupView(Guid Key, string Name, int Order, Guid? LocalId, IReadOnlyList<ServerGroupPart> Parts)
+{
+    /// <summary>The page's group as a <see cref="DeskGroup"/> (its name and place; the id is <see cref="Key"/>).</summary>
+    public DeskGroup AsGroup(AppSettings settings) =>
+        LocalId is { } id && settings.Groups.FirstOrDefault(group => group.Id == id) is { } local ? local : new DeskGroup { Id = Key, Name = Name, Order = Order };
+
+    public bool Holds(MyComputer computer) => computer.GroupId is { } id &&
+        (computer.FromServerList ? Parts.Any(part => part.ServerId == computer.ServerId && part.GroupId == id) : LocalId == id);
+}
 
 /// <summary>
 /// "Meine Computer" (docs/matdesk-plan.md, step 11 C): one list out of the devices of every signed-in server account (<c>GET devices</c>: name, fixed ID, system, online, last seen), the devices of other accounts this
@@ -144,7 +176,9 @@ public static class MyComputers
             problem ??= exception.Message;
         }
 
-        return new ServerComputers(account, devices, sessions, devices is null && sessions is null ? problem : null);
+        // step 14 A: a server that lists "computers" keeps the saved computers of the account - read them (the first time this computer's MatCloud entries go up once)
+        var listProblem = await DeskComputerBooks.UpdateAsync(account, info, cancellationToken);
+        return new ServerComputers(account, devices, sessions, devices is null && sessions is null ? problem : listProblem);
     }
 
     private static async Task<DeskInfo?> TryInfoAsync(DeskServerAccount account, CancellationToken cancellationToken)
@@ -211,11 +245,64 @@ public static class MyComputers
             }
         }
 
+        // step 14 A: an account whose server keeps the list - its saved computers complete what the server said (its MatCloud favourites are left out: the list has them since the import)
+        var listed = new HashSet<Guid>();
+        foreach (var account in settings.Servers)
+        {
+            if (DeskComputerBooks.Of(account.Id) is not { } book)
+            {
+                continue;
+            }
+
+            listed.Add(account.Id);
+            foreach (var saved in book.Computers)
+            {
+                var key = KeyOf(account, saved.DeskId);
+                if (!rows.TryGetValue(key, out var row))
+                {
+                    var host = waiting.FirstOrDefault(item => item.Item1.Id == account.Id && item.Item2.DeskId == saved.DeskId).Item2;
+                    row = Base(account, saved.DeskId) with
+                    {
+                        Source = host is null ? ComputerSource.Favorite : ComputerSource.QuickHost,
+                        Online = host is null ? null : true,
+                        LastSeen = host is null ? null : AppClock.UtcNow,
+                        Os = host?.Os ?? "",
+                        ServerSideName = host?.Name ?? "",
+                        Busy = host?.Busy ?? false,
+                        ActiveMode = host?.ActiveMode,
+                        ViewMode = host?.ViewMode ?? true,
+                    };
+                }
+
+                var mode = book.Effective(saved).Mode;
+                rows[key] = row with
+                {
+                    SavedId = saved.Id,
+                    FavoriteId = settings.Favorites.FirstOrDefault(favorite => favorite.ServerId == account.Id && favorite.DeskId == saved.DeskId)?.Id,
+                    Name = saved.Name.Trim().Length > 0 ? saved.Name.Trim() : row.ServerSideName.Length > 0 ? row.ServerSideName : DeskApi.FormatId(saved.DeskId),
+                    GroupId = saved.GroupId is { } id && book.Groups.Any(group => group.Id == id) ? id : null,
+                    Note = saved.Note?.Trim() is { Length: > 0 } note ? note : null,
+                    Mode = mode is DeskModes.Control or DeskModes.View ? mode : null,
+                    LastConnected = saved.LastConnected,
+                    ProfileId = saved.ProfileId,
+                    Settings = saved.Settings,
+                };
+            }
+        }
+
+        foreach (var key in rows.Keys.ToList())
+        {
+            if (listed.Contains(rows[key].ServerId))
+            {
+                rows[key] = rows[key] with { FromServerList = true };
+            }
+        }
+
         // the favourites: they complete what the server said, and stand alone when it said nothing
         foreach (var favorite in settings.Favorites)
         {
             var account = settings.Servers.FirstOrDefault(server => server.Id == favorite.ServerId);
-            if (account is null)
+            if (account is null || listed.Contains(account.Id))
             {
                 continue;
             }
@@ -276,20 +363,21 @@ public static class MyComputers
     {
         sort ??= settings.ComputersSort;
         onlineFirst ??= settings.ComputersOnlineFirst;
-        var groups = settings.Groups.OrderBy(group => group.Order).ThenBy(group => group.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(group => group.Id).ToList();
+        var views = GroupViews(settings);
         var sections = new List<ComputerSection>();
         var query = search?.Trim() ?? "";
-        foreach (var group in groups)
+        foreach (var view in views)
         {
-            var inside = Order(computers.Where(computer => computer.GroupId == group.Id && Matches(computer, group, query)), sort, onlineFirst.Value);
+            var group = view.AsGroup(settings);
+            var inside = Order(computers.Where(computer => view.Holds(computer) && Matches(computer, group, query)), sort, onlineFirst.Value);
             // while searching only the groups with a result stand there; without a search an empty group does too (it can be filled)
             if (query.Length == 0 || inside.Count > 0)
             {
-                sections.Add(new ComputerSection(group, inside, settings.CollapsedGroups.Contains(group.Id) && query.Length == 0));
+                sections.Add(new ComputerSection(group, inside, settings.CollapsedGroups.Contains(view.Key) && query.Length == 0) { View = view });
             }
         }
 
-        var loose = Order(computers.Where(computer => computer.GroupId is null && Matches(computer, null, query)), sort, onlineFirst.Value);
+        var loose = Order(computers.Where(computer => !views.Any(view => view.Holds(computer)) && Matches(computer, null, query)), sort, onlineFirst.Value);
         if (loose.Count > 0)
         {
             sections.Add(new ComputerSection(null, loose, false));
@@ -320,6 +408,46 @@ public static class MyComputers
         bool Has(string? text) => text?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true;
         return Has(computer.Name) || Has(computer.ServerSideName) || Has(computer.Note) || Has(computer.ServerName) || Has(group?.Shown)
             || computer.DeskId.Contains(query, StringComparison.Ordinal) || (digits.Length >= 3 && digits.Length == query.Count(c => !char.IsWhiteSpace(c) && c != '-') && computer.DeskId.Contains(digits, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The groups of the page (step 14 A): the MatCloud groups and the groups of every server list, ONE per name (the import made the server's "Büro" out of the MatCloud "Büro"; the
+    /// browser may have made another one of the same name) - in their order, by name when two have the same place.
+    /// </summary>
+    public static IReadOnlyList<ComputerGroupView> GroupViews(AppSettings settings)
+    {
+        var views = new List<(string Name, Guid Key, int Order, Guid? LocalId, List<ServerGroupPart> Parts)>();
+        foreach (var local in settings.Groups.OrderBy(group => group.Order).ThenBy(group => group.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(group => group.Id))
+        {
+            views.Add((local.Shown, local.Id, local.Order, local.Id, []));
+        }
+
+        foreach (var account in settings.Servers)
+        {
+            if (DeskComputerBooks.Of(account.Id) is not { } list)
+            {
+                continue;
+            }
+
+            foreach (var group in list.Groups.OrderBy(group => group.Order).ThenBy(group => group.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var name = group.Name.Trim();
+                var part = new ServerGroupPart(account.Id, group.Id, name, group.Order, group.ProfileId);
+                var index = views.FindIndex(view => string.Equals(view.Name.Trim(), name, StringComparison.CurrentCultureIgnoreCase));
+                if (index >= 0)
+                {
+                    views[index].Parts.Add(part);
+                }
+                else
+                {
+                    views.Add((name, group.Id, group.Order, null, [part]));
+                }
+            }
+        }
+
+        return [.. views
+            .OrderBy(view => view.Order).ThenBy(view => view.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(view => view.Key)
+            .Select(view => new ComputerGroupView(view.Key, view.Name, view.Order, view.LocalId, view.Parts))];
     }
 
     /// <summary>How a computer's last sighting reads: "jetzt" while online, else "zuletzt gesehen <when>", empty when unknown.</summary>
@@ -392,9 +520,274 @@ public static class MyComputers
     /// <summary>A session with this computer opened: "zuletzt verbunden" (only for a remembered one).</summary>
     public static void NoteConnected(Guid serverId, string deskId)
     {
+        if (DeskComputerBooks.KeepsList(serverId))
+        {
+            // step 14 A: on the server (in the background; a server that cannot be reached misses this one)
+            _ = DeskComputerBooks.TouchAsync(serverId, deskId);
+            return;
+        }
+
         if (DeskFavorites.Find(serverId, deskId) is { } favorite)
         {
             DeskComputers.Touch(favorite.Id);
         }
     }
+
+    // ---- step 14 A: the same for every account - on the server where it keeps the list, else the MatCloud favourites as before ----
+
+    /// <summary>Remembers the computer (creates its entry) unless it is; the name defaults to the one the server knows.</summary>
+    public static async Task RememberAsync(MyComputer computer, string? name = null)
+    {
+        if (!computer.FromServerList)
+        {
+            Remember(computer, name);
+            return;
+        }
+
+        await ChangeOnServerAsync(computer, saved => name is { Length: > 0 } && name.Trim().Length > 0 ? saved with { Name = name.Trim() } : saved, name);
+    }
+
+    /// <summary>Remembers a computer by its server and Desk-ID (the bar "Diesen Computer merken?").</summary>
+    public static async Task RememberAsync(Guid serverId, string deskId, string? name)
+    {
+        if (!DeskComputerBooks.KeepsList(serverId))
+        {
+            Remember(serverId, deskId, name);
+            return;
+        }
+
+        await RememberAsync(Listed(serverId, deskId), name);
+    }
+
+    /// <summary>Forgets a computer: its entry goes from the server's list (and the MatCloud favourite with it).</summary>
+    public static async Task ForgetAsync(MyComputer computer)
+    {
+        if (!computer.FromServerList)
+        {
+            Forget(computer);
+            return;
+        }
+
+        if (computer.SavedId is { } id)
+        {
+            await DeskComputerBooks.DeleteComputerAsync(computer.ServerId, id);
+        }
+
+        if (DeskFavorites.Find(computer.ServerId, computer.DeskId) is { } favorite)
+        {
+            DeskFavorites.Delete(favorite.Id);
+        }
+    }
+
+    public static async Task RenameAsync(MyComputer computer, string name)
+    {
+        if (!computer.FromServerList)
+        {
+            Rename(computer, name);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new BusinessException("Bitte einen Namen angeben.", nameof(DeskFavorite.Name));
+        }
+
+        await ChangeOnServerAsync(computer, saved => saved with { Name = name.Trim() }, name);
+    }
+
+    /// <summary>Puts a computer into a group of the page (null: "Ohne Gruppe"). The server of the computer gets a group of that name when it has none yet; a MatCloud computer a MatCloud group.</summary>
+    public static async Task MoveToGroupAsync(MyComputer computer, ComputerGroupView? view)
+    {
+        if (!computer.FromServerList)
+        {
+            Guid? local = view is null ? null : view.LocalId ?? DeskComputers.AddGroup(view.Name).Id;
+            MoveToGroup(computer, local);
+            return;
+        }
+
+        Guid? groupId = null;
+        if (view is not null)
+        {
+            groupId = view.Parts.FirstOrDefault(part => part.ServerId == computer.ServerId)?.GroupId;
+            if (groupId is null)
+            {
+                var list = DeskComputerBooks.Of(computer.ServerId);
+                var id = view.LocalId is { } local && list?.Groups.All(group => group.Id != local) != false ? local : Guid.NewGuid();
+                groupId = (await DeskComputerBooks.SaveGroupAsync(computer.ServerId, new DeskComputerGroup(id, view.Name, view.Order))).Id;
+            }
+        }
+
+        await ChangeOnServerAsync(computer, saved => saved with { GroupId = groupId });
+    }
+
+    /// <summary>"In Gruppe … › Neue Gruppe …": a group of this name (one that is there already is taken) with the computer in it.</summary>
+    public static async Task MoveToNewGroupAsync(MyComputer computer, string name)
+    {
+        var trimmed = name.Trim();
+        if (GroupViews(SettingsService.Get()).FirstOrDefault(view => string.Equals(view.Name.Trim(), trimmed, StringComparison.CurrentCultureIgnoreCase)) is { } existing)
+        {
+            await MoveToGroupAsync(computer, existing);
+            return;
+        }
+
+        if (!computer.FromServerList)
+        {
+            MoveToGroup(computer, DeskComputers.AddGroup(trimmed).Id);
+            return;
+        }
+
+        var last = GroupViews(SettingsService.Get()).Select(view => view.Order).DefaultIfEmpty(0).Max();
+        var group = await DeskComputerBooks.SaveGroupAsync(computer.ServerId, new DeskComputerGroup(Guid.NewGuid(), trimmed, last + DeskComputers.OrderStep));
+        await ChangeOnServerAsync(computer, saved => saved with { GroupId = group.Id });
+    }
+
+    public static async Task SetNoteAsync(MyComputer computer, string? note)
+    {
+        if (!computer.FromServerList)
+        {
+            SetNote(computer, note);
+            return;
+        }
+
+        var kept = note?.Trim() is { Length: > 0 } text ? text : null;
+        await ChangeOnServerAsync(computer, saved => saved with { Note = kept });
+    }
+
+    /// <summary>The standard mode ("control", "view", null = the profile's, else the page's choice); on the server it is the computer's own setting <c>mode</c>.</summary>
+    public static async Task SetModeAsync(MyComputer computer, string? mode)
+    {
+        if (!computer.FromServerList)
+        {
+            SetMode(computer, mode);
+            return;
+        }
+
+        var kept = mode is DeskModes.Control or DeskModes.View ? mode : null;
+        await ChangeOnServerAsync(computer, saved => saved with { Settings = Tidy((saved.Settings ?? DeskConnectionSettings.Empty) with { Mode = kept }) });
+    }
+
+    /// <summary>The dialog "Einstellungen für &lt;Computer&gt;": the profile and the computer's own settings (what differs from the profile; null fields = "wie Profil").</summary>
+    public static async Task SaveSettingsAsync(MyComputer computer, Guid? profileId, DeskConnectionSettings? settings)
+    {
+        if (!computer.FromServerList)
+        {
+            throw new BusinessException($"„{computer.ServerName}“ speichert keine Einstellungen je Computer (der Server ist dafür zu alt).");
+        }
+
+        await ChangeOnServerAsync(computer, saved => saved with { ProfileId = profileId, Settings = Tidy(settings) });
+    }
+
+    /// <summary>
+    /// The session bar's "Für diesen Computer merken": what the session shows now goes into the computer's own settings (the fields given; the others and its profile stay). A computer that
+    /// is not saved yet is saved by it (<paramref name="name"/>).
+    /// </summary>
+    public static async Task RememberSessionSettingsAsync(Guid serverId, string deskId, string name, DeskConnectionSettings now)
+    {
+        if (!DeskComputerBooks.KeepsList(serverId))
+        {
+            throw new BusinessException($"„{DeskServers.Find(serverId)?.Name}“ speichert keine Einstellungen je Computer (der Server ist dafür zu alt).");
+        }
+
+        await ChangeOnServerAsync(Listed(serverId, deskId) with { Name = name }, saved => saved with { Settings = Tidy(now.Over(saved.Settings) with { Extra = saved.Settings?.Extra }) }, name);
+    }
+
+    /// <summary>The group of one server gets a profile (null: none - its computers fall back to the default).</summary>
+    public static async Task SetGroupProfileAsync(ServerGroupPart part, Guid? profileId)
+    {
+        var group = DeskComputerBooks.Of(part.ServerId)?.Groups.FirstOrDefault(item => item.Id == part.GroupId) ?? throw new BusinessException("Diese Gruppe gibt es nicht (mehr).");
+        await DeskComputerBooks.SaveGroupAsync(part.ServerId, group with { ProfileId = profileId });
+    }
+
+    /// <summary>Renames a group of the page: the MatCloud group and every server's group of that name.</summary>
+    public static async Task RenameGroupAsync(ComputerGroupView view, string name)
+    {
+        var trimmed = name.Trim();
+        if (GroupViews(SettingsService.Get()).Any(other => other.Key != view.Key && string.Equals(other.Name.Trim(), trimmed, StringComparison.CurrentCultureIgnoreCase)))
+        {
+            throw new BusinessException("Eine Gruppe mit diesem Namen gibt es schon.", nameof(DeskGroup.Name));
+        }
+
+        if (view.LocalId is { } local)
+        {
+            DeskComputers.RenameGroup(local, trimmed);
+        }
+
+        foreach (var part in view.Parts)
+        {
+            if (DeskComputerBooks.Of(part.ServerId)?.Groups.FirstOrDefault(item => item.Id == part.GroupId) is { } group)
+            {
+                await DeskComputerBooks.SaveGroupAsync(part.ServerId, group with { Name = trimmed });
+            }
+        }
+    }
+
+    /// <summary>Takes a group of the page away (the MatCloud group and the servers' groups of that name); the computers stay, under "Ohne Gruppe".</summary>
+    public static async Task DeleteGroupAsync(ComputerGroupView view)
+    {
+        if (view.LocalId is { } local)
+        {
+            DeskComputers.DeleteGroup(local);
+        }
+
+        foreach (var part in view.Parts)
+        {
+            await DeskComputerBooks.DeleteGroupAsync(part.ServerId, part.GroupId);
+        }
+    }
+
+    /// <summary>Moves a group of the page one place up or down - in MatCloud and on each server.</summary>
+    public static async Task MoveGroupAsync(ComputerGroupView view, int direction)
+    {
+        if (view.LocalId is { } local)
+        {
+            DeskComputers.MoveGroup(local, direction);
+        }
+
+        foreach (var part in view.Parts)
+        {
+            await DeskComputerBooks.MoveGroupAsync(part.ServerId, part.GroupId, direction);
+        }
+    }
+
+    /// <summary>A computer of an account whose server keeps the list, as far as it is known here (the bar "Diesen Computer merken?", the session bar).</summary>
+    public static MyComputer Listed(Guid serverId, string deskId)
+    {
+        var account = DeskServers.Require(serverId);
+        var saved = DeskComputerBooks.Find(serverId, deskId);
+        return Base(account, deskId) with
+        {
+            FromServerList = true,
+            SavedId = saved?.Id,
+            Name = saved?.Name ?? "",
+            FavoriteId = DeskFavorites.Find(serverId, deskId)?.Id,
+            GroupId = saved?.GroupId,
+            Note = saved?.Note,
+            ProfileId = saved?.ProfileId,
+            Settings = saved?.Settings,
+            LastConnected = saved?.LastConnected,
+        };
+    }
+
+    // The entry as the server has it (a computer that is not saved yet: a new one, named by the given name, the one the server knows, or its ID), changed and written; the
+    // MatCloud favourite keeps the name, so that an older MatDesk keeps its list.
+    private static async Task<DeskSavedComputer> ChangeOnServerAsync(MyComputer computer, Func<DeskSavedComputer, DeskSavedComputer> change, string? name = null)
+    {
+        var current = computer.SavedId is { } id ? DeskComputerBooks.Of(computer.ServerId)?.Computers.FirstOrDefault(item => item.Id == id) : null;
+        current ??= DeskComputerBooks.Find(computer.ServerId, computer.DeskId);
+        current ??= new DeskSavedComputer(
+            computer.FavoriteId ?? Guid.NewGuid(),
+            computer.DeskId,
+            name?.Trim() is { Length: > 0 } given ? given : computer.ServerSideName.Length > 0 ? computer.ServerSideName : computer.Name.Length > 0 ? computer.Name : DeskApi.FormatId(computer.DeskId));
+        var saved = await DeskComputerBooks.SaveComputerAsync(computer.ServerId, change(current));
+        if (DeskFavorites.Find(computer.ServerId, saved.DeskId) is not { } favorite || favorite.Name != saved.Name)
+        {
+            DeskFavorites.Save(computer.ServerId, saved.DeskId, saved.Name);
+        }
+
+        return saved;
+    }
+
+    // Settings without a single field are no settings (the server keeps null then).
+    private static DeskConnectionSettings? Tidy(DeskConnectionSettings? settings) =>
+        settings is null || (settings with { Extra = null }) == DeskConnectionSettings.Empty && settings.Extra is not { Count: > 0 } ? null : settings;
 }

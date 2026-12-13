@@ -9,8 +9,11 @@ namespace MatDesk.Core.Business;
 /// carries in its title (the other computer looks for it among its windows - found, the viewer sits at that very PC); <see cref="ChosenMonitor"/> = the monitor the person chose for this
 /// computer (remembered per computer, <see cref="DeskMonitorChoices"/>); <see cref="SelfSeen"/>/<see cref="SelfOverride"/>/<see cref="SelfAwayMonitor"/> = what the session before on this view
 /// learnt about a self view (it stays so for the view: a new socket asks for the other monitor at once and keeps the lock or the "Trotzdem steuern").
+/// Step 14 A, the settings of the computer: <see cref="Resolution"/> (<c>native</c> = null, <c>auto</c>, <c>WxH</c>: asked in the socket's address and said again with
+/// <c>fitUser</c> after <c>screen.ready</c> - the person's choice, step 12), <see cref="Quality"/> (auto/high/balanced/low, <see cref="DeskConnectionChoices.HostQuality"/>) and
+/// <see cref="Picture"/> (<c>tiles</c> keeps H.264 away; <c>h264</c> only where the server lists it and the decoder is there, as always).
 /// </summary>
-public sealed record DeskScreenOptions(string? SelfMark = null, int? ChosenMonitor = null, bool SelfSeen = false, bool SelfOverride = false, int? SelfAwayMonitor = null)
+public sealed record DeskScreenOptions(string? SelfMark = null, int? ChosenMonitor = null, bool SelfSeen = false, bool SelfOverride = false, int? SelfAwayMonitor = null, string? Resolution = null, string? Quality = null, string? Picture = null)
 {
     public static readonly DeskScreenOptions None = new();
 }
@@ -81,6 +84,7 @@ public sealed partial class DeskScreen
     private int _shownMonitor = -1;
     private long _moveHoldUntil;
     private string _sessionKind = "";
+    private bool _resolutionSaid;
 
     /// <summary>A new random mark for a session's window title (<see cref="ScreenFrames.IsMark"/>: 6 to 40 letters, digits or "-").</summary>
     public static string NewSelfMark()
@@ -257,6 +261,13 @@ public sealed partial class DeskScreen
         if (_selfMark is not null)
         {
             Post("screen.config", new JsonObject { [ScreenFrames.SelfMark] = _selfMark });
+        }
+
+        if (_resolution != Resolution && !_resolutionSaid)
+        {
+            // step 14 A: a resolution of the computer's settings is the person's choice (step 12: only on request) - said with fitUser, as the browser viewer does
+            _resolutionSaid = true;
+            Post("screen.config", new JsonObject { ["resolution"] = _resolution, ["fitWidth"] = _fitWidth, ["fitHeight"] = _fitHeight, [ScreenFrames.FitUser] = true });
         }
 
         if (!SelfAway(shown) && wanted is { } index && shown >= 0 && index != shown)

@@ -430,6 +430,7 @@ public static class DeskServers
             };
         });
         CloudSyncService.Kick();
+        DeskComputerBooks.Forget(id);
     }
 
     /// <summary>Asks a server what it is. Never throws for an unreachable or foreign server: the message says why it does not count.</summary>

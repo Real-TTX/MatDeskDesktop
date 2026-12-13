@@ -123,6 +123,8 @@ public sealed class MyComputersPanel : UserControl
         var frame = new Border { ClipToBounds = true, Child = new StackPanel { Margin = new Thickness(0, 0, 0, -1), Children = { _waiting, _sections, _empty } } }.Themed("MatCard");
         frame.Padding = new Thickness(0);
         Content = new StackPanel { Children = { _head, _problems, frame } };
+        // step 14 A: a server's list of saved computers changed (read again, or changed here): drawn again without asking the servers
+        Ui.WhileShown(this, () => DeskComputerBooks.Changed += OnBooksChanged, () => DeskComputerBooks.Changed -= OnBooksChanged, () => { });
     }
 
     /// <summary>The page connects: the computer and the mode wanted ("control", "view"), null = the entry's standard mode, else the page's choice.</summary>
@@ -343,7 +345,7 @@ public sealed class MyComputersPanel : UserControl
         var query = _search.Text ?? "";
         ShownSections = MyComputers.Sections(settings, _computers, query);
         _sections.Children.Clear();
-        var grouped = settings.Groups.Count > 0;
+        var grouped = ShownSections.Any(section => section.Group is not null) || MyComputers.GroupViews(settings).Count > 0;
         foreach (var section in ShownSections)
         {
             if (SectionHead(section, grouped) is { } head)
@@ -456,17 +458,23 @@ public sealed class MyComputersPanel : UserControl
             }
         };
         Button? menu = null;
-        if (group is not null)
+        if (group is not null && section.View is { } view)
         {
-            menu = Menus.IconButton("more-horizontal", $"Gruppe {name}: Aktionen", "Umbenennen, verschieben, löschen");
+            menu = Menus.IconButton("more-horizontal", $"Gruppe {name}: Aktionen", "Umbenennen, verschieben, Profil, löschen");
             menu.Height = menu.Width = 28;
             menu.Tag = "group-menu";
             var panel = Menus.Panel();
             var flyout = Menus.Flyout(panel);
-            panel.Children.Add(Menus.Entry(flyout, "edit", "Umbenennen …", async () => await RenameGroupAsync(group)));
-            panel.Children.Add(Menus.Entry(flyout, "arrow-up", "Nach oben", () => MoveGroup(group, -1)));
-            panel.Children.Add(Menus.Entry(flyout, "arrow-down", "Nach unten", () => MoveGroup(group, 1)));
-            panel.Children.Add(Menus.Entry(flyout, "trash", "Gruppe löschen", async () => await DeleteGroupAsync(group)));
+            panel.Children.Add(Menus.Entry(flyout, "edit", "Umbenennen …", async () => await RenameGroupAsync(view)));
+            panel.Children.Add(Menus.Entry(flyout, "arrow-up", "Nach oben", async () => await MoveGroupAsync(view, -1)));
+            panel.Children.Add(Menus.Entry(flyout, "arrow-down", "Nach unten", async () => await MoveGroupAsync(view, 1)));
+            if (view.Parts.Count > 0)
+            {
+                // step 14 A: a group of a server's list can have a profile for its computers
+                panel.Children.Add(Menus.Entry(flyout, "layers", DeskSettingsWords.Say("groupProfile"), async () => await GroupProfileAsync(view)));
+            }
+
+            panel.Children.Add(Menus.Entry(flyout, "trash", "Gruppe löschen", async () => await DeleteGroupAsync(view)));
             menu.Flyout = flyout;
         }
 
@@ -613,9 +621,18 @@ public sealed class MyComputersPanel : UserControl
         panel.Children.Add(Menus.Entry(flyout, "edit", "Umbenennen …", async () => await RenameAsync(computer)));
         panel.Children.Add(Menus.Entry(flyout, "folder", "In Gruppe …", async () => await MoveToGroupAsync(computer)));
         panel.Children.Add(Menus.Entry(flyout, "file-text", "Notiz …", async () => await NoteAsync(computer)));
-        panel.Children.Add(Menus.Entry(flyout, "sliders", "Standardmodus …", async () => await DefaultModeAsync(computer)));
+        if (computer.FromServerList)
+        {
+            // step 14 A: the server keeps settings per computer - profile, mode, monitor, quality … in one dialog
+            panel.Children.Add(Menus.Entry(flyout, "sliders", DeskSettingsWords.Say("settingsForMenu"), async () => await SettingsAsync(computer)));
+        }
+        else
+        {
+            panel.Children.Add(Menus.Entry(flyout, "sliders", "Standardmodus …", async () => await DefaultModeAsync(computer)));
+        }
+
         panel.Children.Add(computer.IsRemembered
-            ? Menus.Entry(flyout, "x", "Vergessen", () => Forget(computer))
+            ? Menus.Entry(flyout, "x", "Vergessen", async () => await ForgetAsync(computer))
             : Menus.Entry(flyout, "star", "Merken", async () => await RememberAsync(computer)));
         if (computer.CanRemoveDevice)
         {
@@ -649,12 +666,28 @@ public sealed class MyComputersPanel : UserControl
         }
     }
 
+    private async Task RunAsync(Func<Task> action, string? done = null)
+    {
+        try
+        {
+            await action();
+            if (done is not null)
+            {
+                Tell(done, InfoSeverity.Success);
+            }
+        }
+        catch (BusinessException exception)
+        {
+            Tell(exception.Message, InfoSeverity.Error);
+        }
+    }
+
     public async Task RenameAsync(MyComputer computer)
     {
         var name = await PromptDialog.AskAsync(Owner, "Computer umbenennen", $"Name für {computer.FormattedId}", computer.Name, "Umbenennen");
         if (name is not null)
         {
-            Run(() => MyComputers.Rename(computer, name));
+            await RunAsync(() => MyComputers.RenameAsync(computer, name));
         }
     }
 
@@ -666,28 +699,30 @@ public sealed class MyComputersPanel : UserControl
             return;
         }
 
-        Run(() =>
+        await RunAsync(async () =>
         {
-            MyComputers.Remember(computer, name);
+            await MyComputers.RememberAsync(computer, name);
             RememberPrompt.Withdraw(computer.ServerId, computer.DeskId);
-            Tell("Gemerkt – der Computer steht jetzt auf allen Computern, die mit derselben MatCloud verbunden sind.", InfoSeverity.Success);
+            Tell(computer.FromServerList
+                ? $"Gemerkt – der Computer steht jetzt bei „{computer.ServerName}“ in deiner Liste (auch im Browser)."
+                : "Gemerkt – der Computer steht jetzt auf allen Computern, die mit derselben MatCloud verbunden sind.", InfoSeverity.Success);
         });
     }
 
-    public void Forget(MyComputer computer) => Run(() =>
+    public Task ForgetAsync(MyComputer computer) => RunAsync(async () =>
     {
-        MyComputers.Forget(computer);
+        await MyComputers.ForgetAsync(computer);
         Tell($"{computer.Name} ist vergessen." + (computer.CanRemoveDevice ? " Das Gerät steht weiter in der Liste, solange es beim Server eingerichtet ist." : ""), InfoSeverity.Info);
     });
 
     /// <summary>"In Gruppe …": a choice of "Ohne Gruppe", the groups and "Neue Gruppe …".</summary>
     public async Task MoveToGroupAsync(MyComputer computer)
     {
-        var groups = DeskComputers.Groups();
+        var views = MyComputers.GroupViews(SettingsService.Get());
         var options = new List<string> { "Ohne Gruppe" };
-        options.AddRange(groups.Select(group => group.Shown));
+        options.AddRange(views.Select(view => view.Name));
         options.Add("Neue Gruppe …");
-        var current = computer.GroupId is { } id ? groups.ToList().FindIndex(group => group.Id == id) + 1 : 0;
+        var current = views.ToList().FindIndex(view => view.Holds(computer)) + 1;
         var index = await ChoiceDialog.AskAsync(Owner, "In Gruppe", $"Gruppe für {computer.Name}", options, Math.Max(0, current), "Verschieben");
         if (index is not { } chosen)
         {
@@ -702,11 +737,11 @@ public sealed class MyComputersPanel : UserControl
                 return;
             }
 
-            Run(() => MyComputers.MoveToGroup(computer, DeskComputers.AddGroup(name).Id));
+            await RunAsync(() => MyComputers.MoveToNewGroupAsync(computer, name));
             return;
         }
 
-        Run(() => MyComputers.MoveToGroup(computer, chosen == 0 ? null : groups[chosen - 1].Id));
+        await RunAsync(() => MyComputers.MoveToGroupAsync(computer, chosen == 0 ? null : views[chosen - 1]));
     }
 
     public async Task NoteAsync(MyComputer computer)
@@ -714,7 +749,7 @@ public sealed class MyComputersPanel : UserControl
         var note = await PromptDialog.AskAsync(Owner, "Notiz", $"Notiz zu {computer.Name} (höchstens {DeskComputers.MaxNoteLength} Zeichen; leer = keine)", computer.Note ?? "", "Speichern");
         if (note is not null)
         {
-            Run(() => MyComputers.SetNote(computer, note));
+            await RunAsync(() => MyComputers.SetNoteAsync(computer, note));
         }
     }
 
@@ -725,7 +760,16 @@ public sealed class MyComputersPanel : UserControl
         var index = await ChoiceDialog.AskAsync(Owner, "Standardmodus", $"Was „Verbinden“ bei {computer.Name} tut", options, computer.Mode == DeskModes.Control ? 1 : computer.Mode == DeskModes.View ? 2 : 0, "Speichern");
         if (index is { } chosen)
         {
-            Run(() => MyComputers.SetMode(computer, chosen == 1 ? DeskModes.Control : chosen == 2 ? DeskModes.View : null));
+            await RunAsync(() => MyComputers.SetModeAsync(computer, chosen == 1 ? DeskModes.Control : chosen == 2 ? DeskModes.View : null));
+        }
+    }
+
+    /// <summary>Step 14 A: "Einstellungen für &lt;Computer&gt;" (profile, mode, monitor, resolution, quality, picture, exchange, full screen, USB).</summary>
+    public async Task SettingsAsync(MyComputer computer)
+    {
+        if (await ComputerSettingsDialog.ShowAsync(Owner, computer))
+        {
+            Tell(DeskSettingsWords.Say("saved", computer.Name), InfoSeverity.Success);
         }
     }
 
@@ -768,7 +812,10 @@ public sealed class MyComputersPanel : UserControl
         view.OfferPermanentNow();
     }
 
+
     // ---- groups ----
+
+    private void OnBooksChanged() => Ui.Post(Render);
 
     public async Task NewGroupAsync()
     {
@@ -779,23 +826,49 @@ public sealed class MyComputersPanel : UserControl
         }
     }
 
-    public async Task RenameGroupAsync(DeskGroup group)
+    public async Task RenameGroupAsync(ComputerGroupView view)
     {
-        var name = await PromptDialog.AskAsync(Owner, "Gruppe umbenennen", "Name der Gruppe", group.Name, "Umbenennen");
+        var name = await PromptDialog.AskAsync(Owner, "Gruppe umbenennen", "Name der Gruppe", view.Name, "Umbenennen");
         if (name is not null)
         {
-            Run(() => DeskComputers.RenameGroup(group.Id, name));
+            await RunAsync(() => MyComputers.RenameGroupAsync(view, name));
         }
     }
 
-    public void MoveGroup(DeskGroup group, int direction) => Run(() => DeskComputers.MoveGroup(group.Id, direction));
+    public Task MoveGroupAsync(ComputerGroupView view, int direction) => RunAsync(() => MyComputers.MoveGroupAsync(view, direction));
 
-    public async Task DeleteGroupAsync(DeskGroup group)
+    public async Task DeleteGroupAsync(ComputerGroupView view)
     {
-        var yes = await ConfirmDialog.AskAsync(Owner, "Gruppe löschen", $"Die Gruppe „{group.Name}“ wird gelöscht. Die Computer darin bleiben erhalten und stehen danach unter „Ohne Gruppe“.", "Löschen", isDestructive: true);
+        var yes = await ConfirmDialog.AskAsync(Owner, "Gruppe löschen", $"Die Gruppe „{view.Name}“ wird gelöscht. Die Computer darin bleiben erhalten und stehen danach unter „Ohne Gruppe“.", "Löschen", isDestructive: true);
         if (yes)
         {
-            Run(() => DeskComputers.DeleteGroup(group.Id));
+            await RunAsync(() => MyComputers.DeleteGroupAsync(view));
+        }
+    }
+
+    /// <summary>Step 14 A: "Profil der Gruppe …" - the profile of the computers of the group that have none of their own (asked per server when the group is on several).</summary>
+    public async Task GroupProfileAsync(ComputerGroupView view)
+    {
+        var part = view.Parts[0];
+        if (view.Parts.Count > 1)
+        {
+            var servers = view.Parts.Select(item => DeskServers.Find(item.ServerId)?.Name ?? "?").ToList();
+            if (await ChoiceDialog.AskAsync(Owner, DeskSettingsWords.Say("groupProfile").TrimEnd(' ', '…'), DeskSettingsWords.Say("whichServer"), servers, 0, "Weiter") is not { } which)
+            {
+                return;
+            }
+
+            part = view.Parts[which];
+        }
+
+        var profiles = DeskComputerBooks.Profiles(part.ServerId);
+        var options = new List<string> { DeskSettingsWords.Say("profileNone") };
+        options.AddRange(profiles.Select(profile => profile.IsDefault ? $"{profile.Name} ({DeskSettingsWords.Say("defaultProfile")})" : profile.Name));
+        var current = part.ProfileId is { } id ? profiles.ToList().FindIndex(profile => profile.Id == id) + 1 : 0;
+        var chosen = await ChoiceDialog.AskAsync(Owner, DeskSettingsWords.Say("groupProfile").TrimEnd(' ', '…'), DeskSettingsWords.Say("groupProfileText", view.Name), options, Math.Max(0, current), DeskSettingsWords.Say("save"));
+        if (chosen is { } index)
+        {
+            await RunAsync(() => MyComputers.SetGroupProfileAsync(part, index == 0 ? null : profiles[index - 1].Id));
         }
     }
 }

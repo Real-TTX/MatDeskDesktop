@@ -62,6 +62,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
     public SessionView(DeskTarget target)
     {
         _target = target;
+        TakeWish();
         this.Use(BackgroundProperty, "Mat.Surface");
 
         _state.Text = $"{target.FormattedId} über „{target.ServerName}“";
@@ -83,7 +84,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         // Abdocken, Trennen. Below it the status bar (SessionView.Status).
         var (direction, badge, request, modeMessage) = BuildMode();
         var bar = new DockPanel { Margin = new Thickness(12, 7), LastChildFill = true };
-        bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, _controlInstead, request, BuildPermanent(), BuildShare(), BuildMonitors(), _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
+        bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, _controlInstead, request, BuildPermanent(), BuildShare(), BuildConnection(), BuildMonitors(), _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
         bar.Children.Add(Ui.Docked(new Border { Margin = new Thickness(0, 0, 12, 0), Child = _pill, VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
         // The badge and the name of the other computer (it shrinks with an ellipsis when the window is narrow); the direction in words and the way it goes (the server) are in the tip, the status bar below and the tab.
         var left = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"), ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
@@ -256,7 +257,8 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 Ui.Post(() => ShowState("Verbinde …", "refresh", Tone.Accent, "Lade den H.264-Decoder …", "Beim ersten Mal lädt die App den Decoder (OpenH264) von Cisco. Das dauert einen Moment.", "refresh"));
             }
 
-            var decoder = await H264Codec.PrepareAsync(token);
+            // step 14 A: the computer's settings may ask for the lossless tiles - then the decoder is not even fetched
+            var decoder = _wish.Picture == DeskApi.PictureTiles ? null : await H264Codec.PrepareAsync(token);
             backend = DeskScreen.For(_target, _wantedWidth, _wantedHeight, this, new DeskScreenCallbacks
             {
                 AskPassword = AskPasswordAsync,
@@ -272,9 +274,10 @@ public sealed partial class SessionView : UserControl, IScreenHost
             _backend = backend;
             Ui.Post(StartLimit);
             await backend.ConnectAsync(token);
+            // noted before the session counts as connected: whoever waits for that finds "zuletzt verbunden" written
+            MyComputers.NoteConnected(_target.ServerId, _target.DeskId);
             _isConnected = true;
             _everConnected = true;
-            MyComputers.NoteConnected(_target.ServerId, _target.DeskId);
             backend.SoundEnabled(_soundOn);
 
             // The first picture is whatever the other computer showed when it opened: drawn at once, not only after the next change.
@@ -451,7 +454,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _image.Opacity = title is null ? 1 : 0.35;
 
         // Strg+Alt+Entf and Vollbild only mean something while the picture runs (the bar has no room for more than the way back otherwise).
-        _fullScreen.IsVisible = _share.IsVisible = title is null;
+        _fullScreen.IsVisible = _share.IsVisible = _connection.IsVisible = title is null;
         UpdateModeButtons();
         UpdateMonitorBox();
     }

@@ -54,6 +54,7 @@ public static class SettingsService
             ComputersSort = next.ComputersSort == "recent" ? "recent" : "name",
             ComputersOnlineFirst = next.ComputersOnlineFirst,
             MonitorChoices = next.MonitorChoices,
+            ComputersImported = next.ComputersImported,
         });
     }
 

@@ -26,6 +26,7 @@ public partial class SettingsPage : UserControl
     public const string GeneralTab = "general";
     public const string SessionsTab = "sessions";
     public const string ServersTab = "servers";
+    public const string ProfilesTab = "profiles";
     public const string CloudTab = "cloud";
     public const string UpdatesTab = "updates";
     public const string AdvancedTab = "advanced";
@@ -73,6 +74,9 @@ public partial class SettingsPage : UserControl
         Load();
     }
 
+    /// <summary>The tab "Profile" is the one shown (a closed profile form tells its message there).</summary>
+    public bool IsProfilesTabShown => Tabs.SelectedItem == ProfilesTabItem;
+
     /// <summary>A sign-in in the browser is waiting for its confirmation (the main window stays open meanwhile).</summary>
     public bool IsSigningInInBrowser => _browserSignIn is not null;
 
@@ -80,6 +84,7 @@ public partial class SettingsPage : UserControl
     {
         SessionsTab => SessionsTabItem,
         ServersTab => ServersTabItem,
+        ProfilesTab => ProfilesTabItem,
         CloudTab => CloudTabItem,
         UpdatesTab => UpdatesTabItem,
         AdvancedTab => AdvancedTabItem,

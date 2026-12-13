@@ -18,3 +18,12 @@ public sealed class ReplacementNeededException(string message, string? existing)
     /// <summary>The words for what would be replaced ("Anna Meier (Matgate)"), null when unknown.</summary>
     public string? Existing { get; } = existing;
 }
+
+/// <summary>Step 14 A: a desk server refused a change of the saved computers; <see cref="Error"/> is its word (<c>unknown_computer</c>, <c>too_many</c>, …), null when it gave none.</summary>
+public sealed class DeskListRefusedException(string message, string? error) : BusinessException(message)
+{
+    public string? Error { get; } = error;
+
+    /// <summary>The server does not know an entry this computer still has: its list here is old and is read again.</summary>
+    public bool ListIsStale => Error is "unknown_computer" or "unknown_group" or "unknown_profile";
+}
