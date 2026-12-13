@@ -5,8 +5,9 @@
     guarded by OperatingSystem.IsWindows() or [SupportedOSPlatform("windows")].
     MatCloud/ is a COPY of the contract of MatCloud (routes, DTOs, MatCloudClient): never edited here, copied again with
     node ../MatCloud/tools/contract-copy.js src/MatDesk.Core (see CLAUDE.md).
-    The Desk-API v1 types (Mat.Remote.Contracts) and the screen interfaces of the engine (Mat.Remote) are Matgate's: the submodule
-    external/Matgate (see CLAUDE.md).
+    The Desk-API v1 types (Mat.Remote.Contracts), the screen interfaces and the OpenH264 decoder (Mat.Remote.Screen - not all of
+    Mat.Remote, whose RDP/VNC engine and database/SSH packages MatDesk does not need) are Matgate's: the submodule external/Matgate
+    (see CLAUDE.md).
   -->
   <PropertyGroup>
     <TargetFramework>$(DesktopTargetFramework)</TargetFramework>
@@ -32,7 +33,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\external\Matgate\Mat.Remote.Contracts\Mat.Remote.Contracts.csproj" />
-    <ProjectReference Include="..\..\external\Matgate\Mat.Remote\Mat.Remote.csproj" />
+    <ProjectReference Include="..\..\external\Matgate\Mat.Remote.Screen\Mat.Remote.Screen.csproj" />
     <!-- "Diesen PC freigeben": the host of QuickDesk (DeskHost), the one Matgate's agent has as well. -->
     <ProjectReference Include="..\..\external\Matgate\agent\Mat.Agent\Mat.Agent.csproj" />
   </ItemGroup>

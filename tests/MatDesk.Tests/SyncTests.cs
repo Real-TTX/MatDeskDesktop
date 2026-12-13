@@ -339,7 +339,7 @@ public sealed partial class SyncTests : IDisposable
     }
 
     [Fact]
-    public async Task The_sign_in_ThixLauncher_left_for_desk_connects_without_the_browser()
+    public async Task The_sign_in_MatLauncher_left_for_desk_connects_without_the_browser()
     {
         _anna.Use();
         var token = _cloud.LeaveHandoff("ANNA-PC");
