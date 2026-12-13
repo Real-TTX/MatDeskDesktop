@@ -55,6 +55,12 @@ internal sealed class TestData : IDisposable
         UnattendedAccess.ExistingDescriptionForTests = null;
         UnattendedAccess.PollForTests = TimeSpan.FromSeconds(1);
         MachineIdentity.ForTests = "test-machine-1";
+        // step 14 B: no real usbipd, msiexec, UAC or registry - a test that wants USB sets its fakes
+        MatDesk.Core.Business.Usb.UsbipdWin.ResetForTests();
+        MatDesk.Core.Business.Usb.DeskUsbRules.ResetForTests();
+        MatDesk.Core.Business.Usb.UsbWords.Language = null;
+        DeskScreen.UsbConnectForTests = null;
+        DeskScreen.UsbOnAnySystemForTests = false;
         Environment.SetEnvironmentVariable("MATGATE_AGENT_SCREEN_TEST", "1");
     }
 

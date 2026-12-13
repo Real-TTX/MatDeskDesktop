@@ -78,6 +78,12 @@ public sealed class DeskScreenCallbacks
 
     /// <summary>Step 13: an anonymous session said until when it runs (<c>desk.accepted { until }</c>; any thread) - the view counts down to it.</summary>
     public Action<DateTimeOffset>? LimitChanged { get; init; }
+
+    /// <summary>Step 14 B: the session's USB devices or whether it may offer any changed (any thread) - the "USB" button follows <see cref="DeskScreen.UsbAvailability"/> and <see cref="DeskScreen.Usb"/>.</summary>
+    public Action? UsbChanged { get; init; }
+
+    /// <summary>Step 14 B: the steered PC answered about a device, in a sentence (asked, attached, declined, blocked with the reason, detached; any thread).</summary>
+    public Action<string>? UsbMessage { get; init; }
 }
 
 /// <summary>
@@ -635,6 +641,11 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         }
 
         Interlocked.Exchange(ref _decoder, null)?.Dispose();
+        if (_usb is { } usb)
+        {
+            usb.EndAll();
+            await usb.DisposeAsync();
+        }
     }
 
     // ---- the server's messages ----
@@ -691,6 +702,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         }
 
     ended:
+        EndUsb();
         _transfer?.Done.TrySetException(new BusinessException($"Die Sitzung ist beendet – die Dateien sind nicht angekommen."));
         _ready.TrySetException(new ScreenException(reason ?? $"„{_target.ServerName}“ hat die Sitzung beendet."));
         _ended.TrySetResult(reason);
@@ -732,6 +744,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 
                 SetPhase(DeskPhase.Open);
                 _ready.TrySetResult();
+                _callbacks.UsbChanged?.Invoke();
                 Ready(data);
                 break;
             case "screen.monitor":
@@ -790,6 +803,13 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
                 break;
             case DeskSessionOps.Features:
                 ApplyFeatures(data);
+                ApplyUsbFeature(data);
+                break;
+            case DeskUsbOps.State:
+            case DeskUsbOps.Data:
+            case DeskUsbOps.Ack:
+            case DeskUsbOps.Detach:
+                HandleUsb(op, data, payload);
                 break;
             case "screen.clip" when _capabilities.Clipboard:
             case "screen.clip.done" when _capabilities.Clipboard:
@@ -906,6 +926,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         var next = DeskModes.Normalize(mode);
         _mode = next;
         _callbacks.ModeChanged?.Invoke(new DeskModeChange(next, reason));
+        _callbacks.UsbChanged?.Invoke();
     }
 
     /// <summary>
