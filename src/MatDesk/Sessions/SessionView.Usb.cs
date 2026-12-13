@@ -16,14 +16,17 @@ namespace MatDesk.Sessions;
 /// <summary>
 /// Step 14 B, USB devices of this PC at the steered PC (Windows ↔ Windows): the button "USB" of the session bar - there on Windows, enabled while the session may offer devices
 /// (<see cref="DeskScreen.UsbAvailability"/>: the server lists "usb", the host did not say no, "Steuern", not anonymous) - opens the list of this PC's devices (usbipd-win: bus id, VID:PID, name,
-/// state); what the PC would refuse anyway (keyboard, mouse, hub, camera, sound) is greyed with the reason. "Anschließen" binds the device at usbipd once (administrator rights) and offers it;
-/// the PC's answer (asked, installing, attached, declined, blocked, detached) shows in the row and as a message under the bar; "Trennen" per device. At the end of the session every device is
-/// detached and what this session bound is unbound. Devices a rule of the computer marks "Auto" are offered without a click. Where the server keeps the computer list (and not anonymous)
-/// each device has "Für diesen Computer merken" and "automatisch anbieten": a rule (VID/PID, serial, name, Auto) in the computer's own settings.
+/// state); what the PC would refuse anyway (keyboard, mouse, hub, camera, sound) is greyed with the reason. "Anschließen" shares a device that is not shared yet at usbipd - once per device,
+/// ever (one question for administrator rights, which also closes usbipd's firewall rule when needed) - and offers it; the PC's answer (asked, installing, attached, declined, blocked,
+/// detached) shows in the row and as a message under the bar; "Trennen" per device. At the end of the session every device is detached; usbipd keeps it shared (reached from this PC only;
+/// "Freigabe aufheben" in Einstellungen › USB). Devices a rule of the computer marks "Auto" are offered without a click. Where the server keeps the computer list (and not anonymous)
+/// each device has "Für diesen Computer merken" and "automatisch anbieten": a rule (VID/PID, serial, name, Auto) in the computer's own settings. The full-screen bar has the same button
+/// (<see cref="FullUsbButton"/>), which opens the same list.
 /// </summary>
 public sealed partial class SessionView
 {
     private readonly Button _usb = Ui.Button("plug", UsbWords.Button);
+    private Button _fullUsb = new();
     private readonly StackPanel _usbList = new() { Spacing = 6 };
     private readonly TextBlock _usbWhy = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, IsVisible = false };
     private readonly InfoBar _usbPause = new() { Margin = new Thickness(12, 8, 12, 0), IsVisible = false };
@@ -70,6 +73,7 @@ public sealed partial class SessionView
                     TextWrapping = TextWrapping.Wrap,
                     FontSize = 12,
                 }.Themed("MatText.Muted"),
+                new TextBlock { Text = UsbWords.SharedOnce, TextWrapping = TextWrapping.Wrap, FontSize = 12 }.Themed("MatText.Muted"),
                 _usbWhy,
                 _usbList,
             },
@@ -102,10 +106,30 @@ public sealed partial class SessionView
         }
 
         RenderUsb();
+        UpdateFullUsb();
         if (availability.Available && _usbSession is { } session)
         {
             _ = AutoOfferAsync(session);
         }
+    }
+
+    /// <summary>The button "USB" of the full-screen bar (tests): it opens the bar's list.</summary>
+    internal Button FullUsbButton => _fullUsb;
+
+    // The full-screen bar's button: an icon, the bar's list as its flyout.
+    private Button BuildFullUsb()
+    {
+        _fullUsb = BarButton("plug", UsbWords.German ? "USB-Geräte weiterleiten" : "Forward USB devices", () => (_usb.Flyout as FlyoutBase)?.ShowAt(_fullUsb), compact: true);
+        _fullUsb.IsVisible = false;
+        return _fullUsb;
+    }
+
+    // The full-screen button follows the bar's: there, enabled and with the same tip.
+    private void UpdateFullUsb()
+    {
+        _fullUsb.IsVisible = _usb.IsVisible;
+        _fullUsb.IsEnabled = _usb.IsEnabled;
+        ToolTip.SetTip(_fullUsb, ToolTip.GetTip(_usb));
     }
 
     private async Task AutoOfferAsync(UsbSessionDevices session)
@@ -316,22 +340,6 @@ public sealed partial class SessionView
         _usbLocal = [];
         _usbProblem = null;
         _usbList.Children.Clear();
-    }
-
-    private static async Task ReleaseUsbAsync(UsbSessionDevices? session)
-    {
-        if (session is null || session.BoundHere.Count == 0)
-        {
-            return;
-        }
-
-        try
-        {
-            await session.ReleaseAsync();
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            Log.Warning("USB: unbinding at the end of the session: " + exception.Message);
-        }
+        UpdateFullUsb();
     }
 }

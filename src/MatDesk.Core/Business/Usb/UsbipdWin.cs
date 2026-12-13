@@ -54,6 +54,8 @@ public interface IUsbipdRunner
 /// that connection to the PC that is steered (<see cref="UsbViewerBridge"/>). usbipd-win is GPL-3.0: it is never part of MatDesk - "USB-Weiterleitung einrichten" fetches the pinned,
 /// unmodified MSI of its GitHub release (version, size and SHA-256 fixed, like Cisco's OpenH264) and installs it with administrator rights (<c>msiexec /i … /qn</c>); MatDesk talks to it
 /// only through its command line and its TCP port. Binding a device (<c>usbipd bind --busid</c>: from then on usbipd may lend it out) needs administrator rights too, listing does not.
+/// A device is bound ONCE and stays bound (usbipd keeps it over restarts; it stays usable here until somebody attaches it); usbipd is never reachable from the LAN - the install and the
+/// first bind disable the MSI's inbound firewall rule in the same elevated step (<see cref="UsbipdFirewall"/>), so each needs only one question for administrator rights.
 /// </summary>
 public static partial class UsbipdWin
 {
@@ -99,6 +101,8 @@ public static partial class UsbipdWin
         ProgramForTests = null;
         HandlerForTests = null;
         PackageForTests = null;
+        // tests never read the firewall of the computer they run on: "nur dieser PC" unless a test says otherwise
+        UsbipdFirewall.SnapshotForTests = () => new FirewallSnapshot([], [true, true, true]);
     }
 
     private static IUsbipdRunner Runner => RunnerForTests ?? ProcessRunner.Instance;
@@ -345,14 +349,18 @@ public static partial class UsbipdWin
 
         using (installer)
         {
+            // ONE question for administrator rights: install, then disable the MSI's inbound firewall rule (usbipd is reached on 127.0.0.1 only)
             var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
-            var code = await Runner.RunElevatedAsync(Path.Combine(system, "msiexec.exe"), ["/i", installer.Path, "/qn", "/norestart"], cancellationToken);
-            Log.Info($"usbipd-win {Version}: msiexec ended with {code?.ToString(CultureInfo.InvariantCulture) ?? "declined"}.");
+            var code = await RunScriptAsync([ElevatedStep.Install(Path.Combine(system, "msiexec.exe"), installer.Path), ElevatedStep.Secure()], cancellationToken);
+            Log.Info($"usbipd-win {Version}: the setup ended with {code?.ToString(CultureInfo.InvariantCulture) ?? "declined"}.");
             switch (code)
             {
                 case null:
                     throw new BusinessException("Die Rückfrage nach Administratorrechten wurde abgelehnt – usbipd-win wurde nicht installiert.");
-                case 0 or 3010 or 1641:
+                case 0:
+                    break;
+                case ScriptSecureFailed:
+                    Log.Warning("usbipd-win: installed, but its firewall rule could not be disabled.");
                     break;
                 default:
                     throw new BusinessException($"Die Installation von usbipd-win ist fehlgeschlagen (msiexec {code}).");
@@ -365,19 +373,120 @@ public static partial class UsbipdWin
         }
     }
 
-    /// <summary>usbipd may lend the device out from now on (<c>usbipd bind --busid</c>, administrator rights). False when the question was declined.</summary>
-    public static Task<bool> BindAsync(string busId, CancellationToken cancellationToken = default) => ElevatedAsync("bind", busId, cancellationToken);
+    /// <summary>
+    /// usbipd may lend the device out from now on (<c>usbipd bind --busid</c>, administrator rights) - for good: usbipd keeps the binding over restarts, the device stays usable on this PC
+    /// until somebody attaches it, and nobody on the LAN reaches usbipd (<see cref="UsbipdFirewall"/>). When the MSI's firewall rule is still enabled, the SAME elevated step disables it (one
+    /// question). False when the question was declined.
+    /// </summary>
+    public static async Task<bool> BindAsync(string busId, CancellationToken cancellationToken = default)
+    {
+        CheckBusId(busId);
+        if (!UsbipdFirewall.Read().NeedsSecuring)
+        {
+            return await ElevatedAsync("bind", busId, cancellationToken);
+        }
 
-    /// <summary>usbipd lends it out no more (<c>usbipd unbind --busid</c>, administrator rights).</summary>
-    public static Task<bool> UnbindAsync(string busId, CancellationToken cancellationToken = default) => ElevatedAsync("unbind", busId, cancellationToken);
+        if (!IsInstalled)
+        {
+            throw new BusinessException("usbipd-win ist nicht installiert.");
+        }
 
-    private static async Task<bool> ElevatedAsync(string command, string busId, CancellationToken cancellationToken)
+        var code = await RunScriptAsync([ElevatedStep.Bind(ProgramPath, busId), ElevatedStep.Secure()], cancellationToken);
+        Log.Info($"usbipd bind {busId} + firewall: {code?.ToString(CultureInfo.InvariantCulture) ?? "declined"}.");
+        switch (code)
+        {
+            case null:
+                return false;
+            case 0:
+                return true;
+            case ScriptSecureFailed:
+                Log.Warning("usbipd: bound, but its firewall rule could not be disabled.");
+                return true;
+            default:
+                throw new BusinessException($"usbipd konnte das Gerät nicht freigeben ({code}).");
+        }
+    }
+
+    /// <summary>"Freigabe aufheben" (Einstellungen › USB): usbipd lends it out no more (<c>usbipd unbind --busid</c>, administrator rights). False when the question was declined.</summary>
+    public static Task<bool> UnbindAsync(string busId, CancellationToken cancellationToken = default)
+    {
+        CheckBusId(busId);
+        return ElevatedAsync("unbind", busId, cancellationToken);
+    }
+
+    /// <summary>
+    /// "Absichern" (Einstellungen › USB, for an install of before or one an MSI repair opened again): disables the MSI's inbound firewall rule
+    /// (<c>netsh advfirewall firewall set rule name=usbipd dir=in new enable=no</c>, administrator rights). False when the question was declined.
+    /// </summary>
+    public static async Task<bool> SecureAsync(CancellationToken cancellationToken = default)
+    {
+        if (!IsInstalled)
+        {
+            throw new BusinessException("usbipd-win ist nicht installiert.");
+        }
+
+        var code = await Runner.RunElevatedAsync(UsbipdFirewall.NetshPath, UsbipdFirewall.DisableArguments, cancellationToken);
+        Log.Info($"usbipd firewall rule disabled: {code?.ToString(CultureInfo.InvariantCulture) ?? "declined"}.");
+        return code switch
+        {
+            null => false,
+            0 => true,
+            _ => throw new BusinessException($"Die Firewall-Regel „{UsbipdFirewall.RuleName}“ ließ sich nicht ausschalten (netsh {code})."),
+        };
+    }
+
+    private static void CheckBusId(string busId)
     {
         if (!DeskUsb.IsValidBusId(busId))
         {
             throw new BusinessException("Ungültige Bus-ID.");
         }
+    }
 
+    // ---- one elevated step for several things (one question for administrator rights)
+
+    /// <summary>The exit code of the script when usbipd's bind failed.</summary>
+    internal const int ScriptBindFailed = 90;
+
+    /// <summary>The exit code of the script when everything before worked but netsh could not disable the firewall rule (not fatal: the state then says "im lokalen Netz erreichbar").</summary>
+    internal const int ScriptSecureFailed = 92;
+
+    /// <summary>One part of an elevated script: its PowerShell lines.</summary>
+    internal sealed record ElevatedStep(string Lines)
+    {
+        /// <summary>msiexec /i &lt;msi&gt; /qn /norestart; 0, 3010 and 1641 count as done, any other code ends the script with it.</summary>
+        public static ElevatedStep Install(string msiexec, string msi) => new(
+            $"$p = Start-Process -FilePath {Literal(msiexec)} -ArgumentList {Literal($"/i \"{msi}\" /qn /norestart")} -Wait -PassThru -WindowStyle Hidden\n" +
+            "if (@(0, 3010, 1641) -notcontains $p.ExitCode) { exit $p.ExitCode }\n");
+
+        public static ElevatedStep Bind(string usbipd, string busId)
+        {
+            CheckBusId(busId);
+            return new($"& {Literal(usbipd)} bind --busid {Literal(busId)}\nif ($LASTEXITCODE -ne 0) {{ exit {ScriptBindFailed} }}\n");
+        }
+
+        public static ElevatedStep Secure() => new(
+            $"& {Literal(UsbipdFirewall.NetshPath)} {string.Join(' ', UsbipdFirewall.DisableArguments.Select(Literal))} | Out-Null\nif ($LASTEXITCODE -ne 0) {{ exit {ScriptSecureFailed} }}\n");
+
+        // a PowerShell string taken as it is ('…', a ' doubled)
+        private static string Literal(string text) => "'" + text.Replace("'", "''", StringComparison.Ordinal) + "'";
+    }
+
+    /// <summary>The script of the steps (tests read it back).</summary>
+    internal static string ScriptOf(IReadOnlyList<ElevatedStep> steps) => string.Concat(steps.Select(step => step.Lines)) + "exit 0\n";
+
+    /// <summary>powershell.exe of this Windows.</summary>
+    internal static string PowerShellPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+
+    /// <summary>Runs the steps as ONE elevated PowerShell (<c>-EncodedCommand</c>: no quoting of paths through a shell). The exit code; null when the question was declined.</summary>
+    private static Task<int?> RunScriptAsync(IReadOnlyList<ElevatedStep> steps, CancellationToken cancellationToken)
+    {
+        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(ScriptOf(steps)));
+        return Runner.RunElevatedAsync(PowerShellPath, ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded], cancellationToken);
+    }
+
+    private static async Task<bool> ElevatedAsync(string command, string busId, CancellationToken cancellationToken)
+    {
         if (!IsInstalled)
         {
             throw new BusinessException("usbipd-win ist nicht installiert.");

@@ -101,11 +101,43 @@ public sealed partial class UiTests
         Assert.Equal(DeskUsbReasons.Viewer, NextOp(far, window, DeskUsbOps.Detach)["reason"]!.GetValue<string>());
         WaitFor(() => view.UsbOffered.Single().State == DeskUsbStates.Detached, window);
 
-        // the end of the session unbinds what it bound
+        // the end of the session leaves the binding (one question per device, ever): nothing elevated runs
         SessionHub.CloseAll();
-        WaitFor(() => runner.Elevated.Count == 2, window);
-        Assert.Equal(["unbind", "--busid", "1-2"], runner.Elevated[1].Arguments);
         Settle(window);
+        Assert.Single(runner.Elevated);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_full_screen_bar_has_the_usb_button_with_the_same_list()
+    {
+        using var data = new TestData();
+        FakeUsbipd(data);
+        using var screenServer = FakeDeskScreenServer.Install();
+        var (window, view, far, session) = OpenSession(screenServer);
+        WaitFor(() => view.UsbButton.IsVisible, window);
+        view.IsFullScreen = true;
+        Settle(window);
+        Assert.True(view.IsFullBarShown);
+        Assert.True(view.FullUsbButton.IsVisible);
+        Assert.True(view.FullUsbButton.IsEnabled);
+        Assert.Equal("USB-Geräte weiterleiten", Avalonia.Automation.AutomationProperties.GetName(view.FullUsbButton));
+
+        // it opens the bar's flyout, at itself: the same list of this PC's devices
+        view.FullUsbButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WaitFor(() => view.UsbButton.Flyout!.IsOpen && view.UsbRows.Count == 2, window);
+        Assert.Equal("SanDisk Stick · 0781:5567 · nicht freigegeben", view.UsbRows[0]);
+        view.UsbButton.Flyout!.Hide();
+
+        // the host says no: the full-screen button follows the bar's
+        HostSaysUsb(far, window, session, usb: false, reason: DeskUsbReasons.Platform);
+        WaitFor(() => !view.FullUsbButton.IsEnabled, window);
+        Assert.Equal(view.UsbWhy, Avalonia.Controls.ToolTip.GetTip(view.FullUsbButton));
+
+        view.IsFullScreen = false;
+        SessionHub.CloseAll();
+        Settle(window);
+        Assert.False(view.FullUsbButton.IsVisible);
         window.Close();
     }
 
@@ -150,8 +182,11 @@ public sealed partial class UiTests
         Pump(page.UsbPanel.RefreshAsync(), window);
         Assert.Equal("usbipd-win 5.3.0 ist installiert.", page.UsbPanel.StateText);
         Assert.False(page.UsbPanel.InstallButton.IsVisible);
+        Assert.Equal("Erreichbar: nur dieser PC.", page.UsbPanel.ReachText);
+        Assert.False(page.UsbPanel.SecureButton.IsVisible);
+        page.UsbPanel.Message.Hide();
 
-        // not installed: the button; it fetches the pinned MSI (here a stand-in with its own hash) and runs msiexec elevated
+        // not installed: the button; it fetches the pinned MSI (here a stand-in with its own hash) and runs msiexec + the firewall step in ONE elevated script
         File.Delete(UsbipdWin.ProgramPath);
         var msi = new byte[] { 1, 2, 3, 4 };
         UsbipdWin.PackageForTests = new UsbipdPackage("5.3.0", System.Runtime.InteropServices.Architecture.X64, "https://github.example/usbipd-win_5.3.0_x64.msi", msi.Length,
@@ -161,12 +196,78 @@ public sealed partial class UiTests
         Pump(page.UsbPanel.RefreshAsync(), window);
         Assert.Equal("usbipd-win ist nicht installiert.", page.UsbPanel.StateText);
         Assert.True(page.UsbPanel.InstallButton.IsVisible);
+        Assert.Equal("", page.UsbPanel.ReachText);
 
         page.UsbPanel.InstallButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         WaitFor(() => page.UsbPanel.StateText == "usbipd-win 5.3.0 ist installiert.", window);
-        Assert.EndsWith("msiexec.exe", runner.Elevated.Single().Program, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("/qn", runner.Elevated.Single().Arguments[2]);
+        var script = FakeUsbipdRunner.Script(runner.Elevated.Single())!;
+        Assert.Contains("msiexec.exe' -ArgumentList '/i ", script);
+        Assert.Contains("/qn /norestart", script);
+        Assert.Contains("'name=usbipd' 'dir=in' 'new' 'enable=no'", script);
         Assert.True(page.UsbPanel.Message.IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Settings_usb_secures_an_open_install_and_lists_the_shared_devices_with_unshare()
+    {
+        using var data = new TestData();
+        var runner = FakeUsbipd(data);
+        runner.Answers["state"] = (0, """
+            {"Devices":[
+              {"BusId":"1-2","ClientIPAddress":null,"Description":"SanDisk Stick","InstanceId":"USB\\VID_0781&PID_5567\\4C53","IsForced":false,"PersistedGuid":"c1b0c7bb-cc52-4a8e-9a2f-5d0f1f0b7c11","StubInstanceId":null},
+              {"BusId":"1-3","ClientIPAddress":"127.0.0.1","Description":"Prolific Serial","InstanceId":"USB\\VID_067B&PID_2303\\5&1&0&3","IsForced":false,"PersistedGuid":"0d8f1c41-6c09-4f75-9d84-2a7f8c3b2e01","StubInstanceId":null},
+              {"BusId":"1-5","ClientIPAddress":null,"Description":"Not shared","InstanceId":"USB\\VID_1050&PID_0407\\0001","IsForced":false,"PersistedGuid":null,"StubInstanceId":null}
+            ]}
+            """);
+        // the MSI's rule as an install of before (or an MSI repair) leaves it
+        var ruleOn = true;
+        UsbipdFirewall.SnapshotForTests = () => new FirewallSnapshot(
+            [$@"v2.33|Action=Allow|Active={(ruleOn ? "TRUE" : "FALSE")}|Dir=In|Protocol=6|LPort=3240|RA4=LocalSubnet|App=C:\Program Files\usbipd-win\usbipd.exe|Name=usbipd|"], [true, true, true]);
+        runner.OnElevated = arguments =>
+        {
+            if (arguments.Contains("enable=no"))
+            {
+                ruleOn = false;
+            }
+        };
+        var page = new SettingsPage();
+        var window = new Window { Content = page, Width = 1100, Height = 800 };
+        window.Show();
+        page.SelectTab(SettingsPage.UsbTab);
+        Settle(window);
+        Pump(page.UsbPanel.RefreshAsync(), window);
+
+        Assert.StartsWith("Im lokalen Netz erreichbar", page.UsbPanel.ReachText);
+        Assert.True(page.UsbPanel.SecureButton.IsVisible);
+        Assert.Equal(["SanDisk Stick · 1-2 · freigegeben", "Prolific Serial · 1-3 · in Benutzung"], page.UsbPanel.SharedRows);
+        Assert.True(page.UsbPanel.UnshareButtons[0].IsEnabled);
+        // a device somebody uses now is not taken away from here
+        Assert.False(page.UsbPanel.UnshareButtons[1].IsEnabled);
+
+        // "Absichern": netsh on the MSI's rule, elevated; then "nur dieser PC"
+        page.UsbPanel.SecureButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WaitFor(() => page.UsbPanel.ReachText == "Erreichbar: nur dieser PC.", window);
+        Assert.Equal(["advfirewall", "firewall", "set", "rule", "name=usbipd", "dir=in", "new", "enable=no"], runner.Elevated.Single().Arguments);
+        Assert.False(page.UsbPanel.SecureButton.IsVisible);
+        Assert.Equal("usbipd ist jetzt nur noch von diesem PC erreichbar.", page.UsbPanel.Message.Text);
+
+        // "Freigabe aufheben": usbipd unbind, elevated
+        Assert.Equal("Freigabe aufheben: SanDisk Stick", Avalonia.Automation.AutomationProperties.GetName(page.UsbPanel.UnshareButtons[0]));
+        page.UsbPanel.UnshareButtons[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WaitFor(() => runner.Elevated.Count == 2 && page.UsbPanel.Message.Text == "„SanDisk Stick“ ist nicht mehr freigegeben.", window);
+        Assert.Equal(["unbind", "--busid", "1-2"], runner.Elevated[1].Arguments);
+        Assert.Equal(UsbipdWin.ProgramPath, runner.Elevated[1].Program);
+
+        // declined: the device stays shared, said in words
+        runner.ElevatedCode = null;
+        page.UsbPanel.UnshareButtons[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WaitFor(() => page.UsbPanel.Message.Text == UsbWords.UnshareDeclined, window);
+
+        // nothing shared
+        runner.Answers["state"] = (0, """{"Devices":[]}""");
+        Pump(page.UsbPanel.RefreshAsync(), window);
+        Assert.Empty(page.UsbPanel.SharedRows);
         window.Close();
     }
 

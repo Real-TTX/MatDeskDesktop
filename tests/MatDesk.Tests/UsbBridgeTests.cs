@@ -35,7 +35,7 @@ public sealed class UsbBridgeTests : IAsyncDisposable
     {
         _usbipd = new FakeUsbipd(deviceClass);
         Refusal = refusal;
-        Host = new DeskUsb(_controller, Ask) { Window = window, ChunkBytes = 16 * 1024 };
+        Host = new DeskUsb(_controller, Ask) { Window = window, ChunkBytes = 16 * 1024, PeerCheck = LoopbackPeerCheck.Anyone };
         Viewer = new DeskUsbViewer(() => Session, ToHostAsync, _usbipd.ConnectAsync) { Window = window, ChunkBytes = 16 * 1024 };
         Viewer.Message += text =>
         {

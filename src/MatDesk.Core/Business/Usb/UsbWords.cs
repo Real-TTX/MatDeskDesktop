@@ -37,7 +37,48 @@ public static class UsbWords
 
     public static string HostHasNoUsb => Say("Der andere PC nimmt keine USB-Geräte an.", "The other PC does not take USB devices.");
 
-    public static string Binding => Say("Gerät wird freigegeben (Administratorrechte) …", "Sharing the device (administrator rights) …");
+    public static string Binding => Say("Gerät wird einmalig freigegeben (Administratorrechte) …", "Sharing the device once (administrator rights) …");
+
+    /// <summary>Who reaches usbipd (Einstellungen › USB).</summary>
+    public static string Reach(UsbipdReach reach) => reach switch
+    {
+        UsbipdReach.ThisPcOnly => Say("Erreichbar: nur dieser PC.", "Reachable: this PC only."),
+        UsbipdReach.LocalNetwork => Say(
+            "Im lokalen Netz erreichbar – die Firewall-Regel „usbipd“ des Installationspakets lässt Port 3240 aus dem lokalen Subnetz zu. „Absichern“ schaltet sie aus.",
+            "Reachable from the local network – the installer's firewall rule “usbipd” lets port 3240 in from the local subnet. “Secure” switches it off."),
+        UsbipdReach.OtherRule => Say(
+            "Im lokalen Netz erreichbar – eine andere Firewall-Regel öffnet Port 3240 oder usbipd.exe. Bitte in der Windows-Firewall prüfen.",
+            "Reachable from the local network – another firewall rule opens port 3240 or usbipd.exe. Please check it in Windows Firewall."),
+        UsbipdReach.FirewallOff => Say(
+            "Im lokalen Netz erreichbar – die Windows-Firewall ist für ein Netzwerkprofil ausgeschaltet.",
+            "Reachable from the local network – Windows Firewall is switched off for a network profile."),
+        _ => Say("Ob usbipd aus dem lokalen Netz erreichbar ist, ließ sich nicht lesen.", "Whether usbipd is reachable from the local network could not be read."),
+    };
+
+    public static string Secure => Say("Absichern", "Secure");
+
+    public static string Secured => Say("usbipd ist jetzt nur noch von diesem PC erreichbar.", "usbipd is now reachable from this PC only.");
+
+    public static string SecureDeclined => Say("Die Rückfrage nach Administratorrechten wurde abgelehnt – die Firewall-Regel ist unverändert.",
+        "The question for administrator rights was declined – the firewall rule is unchanged.");
+
+    public static string SharedDevices => Say("Freigegebene Geräte", "Shared devices");
+
+    public static string NoSharedDevices => Say("Kein Gerät ist freigegeben – das geschieht beim ersten „Anschließen“ in einer Sitzung.", "No device is shared – that happens at the first “Attach” in a session.");
+
+    public static string Unshare => Say("Freigabe aufheben", "Stop sharing");
+
+    public static string Unshared(string name) => Say("„{name}“ ist nicht mehr freigegeben.", "“{name}” is no longer shared.", name);
+
+    public static string UnshareDeclined => Say("Die Rückfrage nach Administratorrechten wurde abgelehnt – das Gerät bleibt freigegeben.",
+        "The question for administrator rights was declined – the device stays shared.");
+
+    public static string InUse => Say("wird gerade an einem anderen PC benutzt", "in use at another PC right now");
+
+    /// <summary>The hint of the session's list: a device is shared once and stays so (usbipd keeps it), reachable from this PC only; Einstellungen › USB takes it back.</summary>
+    public static string SharedOnce => Say(
+        "Beim ersten Anschließen wird ein Gerät einmalig freigegeben (eine Rückfrage nach Administratorrechten) und bleibt es – erreichbar nur von diesem PC, hier weiter nutzbar, solange es nicht angeschlossen ist. Aufheben: Einstellungen › USB.",
+        "The first time a device is attached it is shared once (one question for administrator rights) and stays shared – reachable from this PC only, usable here while it is not attached. Undo: Settings › USB.");
 
     public static string BindDeclined => Say("Die Rückfrage nach Administratorrechten wurde abgelehnt – das Gerät wurde nicht freigegeben.",
         "The question for administrator rights was declined – the device was not shared.");
