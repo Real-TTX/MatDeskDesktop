@@ -351,7 +351,7 @@ public sealed class SharePanel : UserControl
 
     public TextBlock Progress => _progress;
 
-    public DeskServerAccount? Server => _server.SelectedItem as DeskServerAccount;
+    public DeskServerAccount? Server => _server.SelectedItem is DeskServerAccount shown ? DeskServers.Find(shown.Id) ?? shown : null;
 
     /// <summary>The group chosen for "Unbeaufsichtigter Zugriff"; null: the account alone.</summary>
     public Guid? ChosenGroup => (_group.SelectedItem as GroupItem)?.Id;
@@ -611,12 +611,16 @@ public sealed class SharePanel : UserControl
         _updating = true;
         try
         {
-            if (!_server.ItemsSource?.Cast<DeskServerAccount>().Select(account => account.Id).SequenceEqual(accounts.Select(account => account.Id)) ?? true)
+            // The same accounts (by id) keep the shown list; an account that changed (the master's version after the start, a sign-in) is a NEW record that is not in that list, so the
+            // selection is made from the list that is shown - selecting the new record would leave the choice empty ("Zuerst einen Server einrichten" with the master there).
+            var shown = _server.ItemsSource?.Cast<DeskServerAccount>().ToList();
+            if (shown is null || !shown.Select(account => account.Id).SequenceEqual(accounts.Select(account => account.Id)))
             {
                 _server.ItemsSource = accounts;
+                shown = accounts;
             }
 
-            _server.SelectedItem = accounts.FirstOrDefault(account => account.Id == chosen) ?? accounts.FirstOrDefault();
+            _server.SelectedItem = shown.FirstOrDefault(account => account.Id == chosen) ?? shown.FirstOrDefault();
         }
         finally
         {
@@ -1123,7 +1127,7 @@ public sealed class SharePanel : UserControl
         {
             if (_share.IsChecked == true)
             {
-                if (Server is not { } account)
+                if ((Server ?? DeskServers.Default()) is not { } account)
                 {
                     throw new BusinessException("Zuerst einen Server einrichten (Einstellungen › Server).");
                 }
@@ -1139,6 +1143,8 @@ public sealed class SharePanel : UserControl
         }
         catch (BusinessException exception)
         {
+            // In the log too: the tile shows it in one short line, and a report of "it did not switch on" needs the whole sentence.
+            Log.Warning($"Share this PC could not be switched on: {exception.Message}");
             _switchError = exception.Message;
         }
         finally
