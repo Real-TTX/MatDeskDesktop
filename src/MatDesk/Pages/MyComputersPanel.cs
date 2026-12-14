@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Mat.Remote.Contracts.Desk;
 using MatDesktop;
+using MatDesk.Look;
 using MatDesk.Controls;
 using MatDesk.Core.Business;
 using MatDesk.Core.Models;
@@ -29,6 +30,11 @@ public sealed class MyComputersPanel : UserControl
     /// <summary>The width from which the search stands in the head; below it gets a line of its own.</summary>
     private const double SearchInHeadFrom = 600;
 
+    /// <summary>The width of the list under which its rows give the name the room: the state as its dot, "Verbinden" as its icon (the words are their tips).</summary>
+    public const double NarrowRowsBelow = 760;
+
+    private bool _narrowRows;
+
     private readonly TextBox _search = new() { Watermark = "Suchen: Name, ID, Notiz, Gruppe …", MinWidth = 120, MaxWidth = 300 };
     private readonly ComboBox _sort = new() { MinWidth = 200, ItemsSource = new[] { "Nach Name", "Zuletzt verbunden" }, SelectedIndex = 0 };
     private readonly ToggleSwitch _onlineFirst = new() { OnContent = "", OffContent = "" };
@@ -40,9 +46,10 @@ public sealed class MyComputersPanel : UserControl
     private readonly StackPanel _title;
     private readonly StackPanel _sections = new();
     private readonly StackPanel _waiting = new() { IsVisible = false };
-    private readonly Border _empty = new() { Padding = new Thickness(14, 12), IsVisible = false };
+    private readonly Border _empty = new() { Padding = new Thickness(12, 12), IsVisible = false };
+    private readonly TextBlock _emptyTitle = new();
     private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _setUpServer = Menus.Small("server", "Server einrichten");
+    private readonly Button _setUpServer = Menus.Small("server", "Server einrichten", DeskLook.SoftButton);
     private readonly InfoBar _problems = new() { Margin = new Thickness(0, 0, 0, 8) };
     private IReadOnlyDictionary<Guid, string> _serverProblems = new Dictionary<Guid, string>();
     private (Guid ServerId, string Text)? _waitingProblem;
@@ -104,27 +111,41 @@ public sealed class MyComputersPanel : UserControl
             Orientation = Orientation.Horizontal,
             Spacing = 10,
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { new TextBlock { Text = "Meine Computer", FontWeight = FontWeight.SemiBold, FontSize = MatTokens.Type.FsLg, VerticalAlignment = VerticalAlignment.Center }, _count },
+            Children = { new TextBlock { Text = "Meine Computer", FontWeight = FontWeight.SemiBold, FontSize = DeskLook.Type.Card, VerticalAlignment = VerticalAlignment.Center }.Use(TextBlock.ForegroundProperty, "Mat.Text"), _count },
         };
         ArrangeHead(double.MaxValue);
-        SizeChanged += (_, e) => ArrangeHead(e.NewSize.Width);
-
-        _empty.Child = new DockPanel
+        SizeChanged += (_, e) =>
         {
-            Children =
-            {
-                Ui.Docked(new Border { Margin = new Thickness(12, 0, 0, 0), Child = _setUpServer, VerticalAlignment = VerticalAlignment.Center }, Dock.Right),
-                Ui.Docked(new MatIcon { Icon = "monitor", Size = 18, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center }.Use(MatIcon.ForegroundProperty, "Mat.TextMuted"), Dock.Left),
-                _hint,
-            },
+            ArrangeHead(e.NewSize.Width);
+            SetNarrowRows(e.NewSize.Width < NarrowRowsBelow);
         };
 
-        // every row has its line below; the last one is hidden under the frame
-        var frame = new Border { ClipToBounds = true, Child = new StackPanel { Margin = new Thickness(0, 0, 0, -1), Children = { _waiting, _sections, _empty } } }.Themed("MatCard");
-        frame.Padding = new Thickness(0);
+        // the empty state: a tile with the icon, a short title over the sentence, the way out at the right where there is one
+        _empty.Child = DeskLook.Empty("monitor", _emptyTitle, _hint, _setUpServer);
+
+        // the rows stand in one card without lines between them: each answers the pointer with its own rounded surface
+        var frame = DeskLook.Card(new StackPanel { Spacing = 1, Children = { _waiting, _sections, _empty } }, new Thickness(6));
         Content = new StackPanel { Children = { _head, _problems, frame } };
         // step 14 A: a server's list of saved computers changed (read again, or changed here): drawn again without asking the servers
         Ui.WhileShown(this, () => DeskComputerBooks.Changed += OnBooksChanged, () => DeskComputerBooks.Changed -= OnBooksChanged, () => { });
+    }
+
+    /// <summary>Whether the rows show their short forms because the list is narrow (tests, and the page for its waiting rows).</summary>
+    public bool NarrowRows => _narrowRows;
+
+    /// <summary>The rows changed between their long and their short forms (the page draws its waiting rows again).</summary>
+    public event Action? NarrowRowsChanged;
+
+    private void SetNarrowRows(bool narrow)
+    {
+        if (narrow == _narrowRows)
+        {
+            return;
+        }
+
+        _narrowRows = narrow;
+        Render();
+        NarrowRowsChanged?.Invoke();
     }
 
     /// <summary>The page connects: the computer and the mode wanted ("control", "view"), null = the entry's standard mode, else the page's choice.</summary>
@@ -162,7 +183,7 @@ public sealed class MyComputersPanel : UserControl
     public InfoBar Problems => _problems;
 
     /// <summary>The words of the list when there is nothing to show.</summary>
-    public string HintText => _empty.IsVisible ? _hint.Text ?? "" : "";
+    public string HintText => _empty.IsVisible ? $"{_emptyTitle.Text} {_hint.Text}" : "";
 
     /// <summary>The head of the group "Wartet jetzt" (tests); visible while somebody waits.</summary>
     public Control WaitingGroup => _waiting;
@@ -376,13 +397,13 @@ public sealed class MyComputersPanel : UserControl
         var anyServer = settings.Servers.Count > 0;
         var signedIn = settings.Servers.Any(server => server.IsSignedIn);
         _setUpServer.IsVisible = !anyServer && !AccessPolicy.AreServersDisabled;
-        _hint.Text = !anyServer
-            ? "Noch kein Server eingerichtet – diese App verbindet immer über einen Server (MatGate oder einen MatDesk-Server)."
-            : shown > 0 ? ""
-            : query.Length > 0 ? "Nichts gefunden."
+        (_emptyTitle.Text, _hint.Text) = !anyServer
+            ? ("Noch kein Server eingerichtet", "Diese App verbindet immer über einen Server (MatGate oder einen MatDesk-Server).")
+            : shown > 0 ? ("", "")
+            : query.Length > 0 ? ("Nichts gefunden.", "Gesucht wird in Name, ID, Notiz und Gruppe.")
             : !signedIn
-                ? "Melde dich bei deinem Server an („Anmelden“ bei „Anderen PC fernsteuern“) – dann stehen hier die PCs, die du dort eingerichtet hast, und die, die du dir merkst."
-                : "Noch kein Computer. Richte „Unbeaufsichtigter Zugriff“ ein („Zugriff auf diesen PC“ › „Optionen“), biete in einer QuickDesk-Sitzung „Dauerhaften Zugriff“ an oder merke dir einen Computer mit „Merken“.";
+                ? ("Nicht angemeldet", "Melde dich bei deinem Server an („Anmelden“ bei „Anderen PC fernsteuern“) – dann stehen hier die PCs, die du dort eingerichtet hast, und die, die du dir merkst.")
+                : ("Noch kein Computer", "Richte „Unbeaufsichtigter Zugriff“ ein („Zugriff auf diesen PC“ › „Optionen“), biete in einer QuickDesk-Sitzung „Dauerhaften Zugriff“ an oder merke dir einen Computer mit „Merken“.");
         _empty.IsVisible = _hint.Text.Length > 0;
     }
 
@@ -412,13 +433,13 @@ public sealed class MyComputersPanel : UserControl
         Spacing = 6,
         Children =
         {
-            new MatIcon { Icon = collapsed ? "chevron-right" : "chevron-down", Size = 15 },
+            new MatIcon { Icon = collapsed ? "chevron-right" : "chevron-down", Size = 14 },
             new TextBlock { Text = name, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
-            new TextBlock { Text = $"({count})", VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.Normal },
+            new TextBlock { Text = $"{count}", VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.Normal, FontSize = 11.5, Opacity = 0.8 },
         },
     };
 
-    // A narrow head of a group: the toggle with the count at the left, the menu of the group at the right, on a tint.
+    // The head of a group: no bar - the toggle with the count in the muted colour (the waiting ones in the accent's text) and the group's menu at the right; air above it parts the groups.
     private static Border GroupHead(Button toggle, Button? menu, Tone tone)
     {
         var dock = new DockPanel();
@@ -428,14 +449,8 @@ public sealed class MyComputersPanel : UserControl
         }
 
         dock.Children.Add(toggle);
-        var head = new Border { Child = dock, Padding = new Thickness(6, 1, 6, 1), MinHeight = 32, BorderThickness = new Thickness(0, 0, 0, 1) };
-        head.Use(Border.BackgroundProperty, tone == Tone.Accent ? "Mat.AccentSoft" : "Mat.Surface2");
-        head.Use(Border.BorderBrushProperty, "Mat.Border");
-        if (tone == Tone.Accent)
-        {
-            toggle.Use(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, "Mat.AccentText");
-        }
-
+        var head = new Border { Child = dock, Padding = new Thickness(2, 6, 6, 0), MinHeight = 32 };
+        toggle.Use(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, tone == Tone.Accent ? "Mat.AccentText" : "Mat.TextMuted");
         return head;
     }
 
@@ -461,7 +476,7 @@ public sealed class MyComputersPanel : UserControl
         if (group is not null && section.View is { } view)
         {
             menu = Menus.IconButton("more-horizontal", $"Gruppe {name}: Aktionen", "Umbenennen, verschieben, Profil, löschen");
-            menu.Height = menu.Width = 28;
+            menu.Height = menu.Width = 32;
             menu.Tag = "group-menu";
             var panel = Menus.Panel();
             var flyout = Menus.Flyout(panel);
@@ -483,6 +498,8 @@ public sealed class MyComputersPanel : UserControl
 
     // ---- a row ----
 
+    // One line: the system's tile, the name (large), the ID as a chip and the system and server in the muted colour; the state as a chip in a column of its own, then "Verbinden" (soft at rest,
+    // the accent under the pointer or with the keyboard in the row) and "…". Everything else the list knows - how it came to be, when it was seen and connected, the standard mode - is the tip of the row.
     private Control Row(MyComputer computer)
     {
         var details = new List<string> { computer.FormattedId };
@@ -494,22 +511,26 @@ public sealed class MyComputersPanel : UserControl
         details.Add(computer.ServerName);
         details.Add(KindText(computer));
         details.AddRange(SeenParts(computer));
-        var info = string.Join(" · ", details);
 
-        var name = new TextBlock { Text = computer.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 280, Margin = new Thickness(10, 0, 12, 0) };
-        var line = new TextBlock { Text = info, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted");
+        var name = new TextBlock { Text = computer.Name, FontWeight = FontWeight.SemiBold, FontSize = 14.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 280, Margin = new Thickness(12, 0, 10, 0) };
+        name.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        var id = DeskLook.Chip(computer.FormattedId, mono: true);
+        id.Margin = new Thickness(0, 0, 10, 0);
+        var where = computer.OsName.Length > 0 ? $"{computer.OsName} · {computer.ServerName}" : computer.ServerName;
+        var line = new TextBlock { Text = where, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = DeskLook.Type.Small, VerticalAlignment = VerticalAlignment.Center };
+        line.Use(TextBlock.ForegroundProperty, "Mat.TextFaint");
         line.TextWrapping = TextWrapping.NoWrap;
-        ToolTip.SetTip(line, string.Join("\n", details));
 
         var mode = EffectiveMode(computer);
         var viewing = mode == DeskModes.View;
-        var connect = Menus.Small(viewing ? "eye" : "play", viewing ? "Ansehen" : "Verbinden", computer.Busy ? null : "MatButton.Primary");
+        var connect = RowAction(viewing ? "eye" : "play", viewing ? "Ansehen" : "Verbinden", _narrowRows);
         connect.IsEnabled = !computer.Busy;
         connect.Tag = "connect";
         AutomationProperties.SetName(connect, viewing ? $"{computer.Name} ansehen" : $"Mit {computer.Name} verbinden");
         connect.Click += (_, _) => Connect(computer, null);
 
         var menu = Menus.IconButton("more-horizontal", $"{computer.Name}: weitere Aktionen", "Steuern, Nur ansehen, Umbenennen, Gruppe, Notiz …", 18);
+        menu.Width = menu.Height = 32;
         menu.Tag = "menu";
         var flyout = Menus.Flyout(Menus.Panel());
         flyout.Opening += (_, _) => FillMenu(flyout, computer);
@@ -517,33 +538,59 @@ public sealed class MyComputersPanel : UserControl
         menu.Flyout = flyout;
 
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-        right.Children.Add(StateOf(computer));
         if (computer.Busy)
         {
             right.Children.Add(new StatePill(computer.ActiveMode == DeskModes.View ? "Wird angesehen" : computer.ActiveMode == DeskModes.Control ? "Wird gesteuert" : "Besetzt", "users", Tone.Warning));
         }
 
+        right.Children.Add(StateOf(computer, _narrowRows));
         right.Children.Add(connect);
         right.Children.Add(menu);
 
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), Tag = computer };
-        var icon = Ui.IconTile("monitor", 28, 15);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), RowDefinitions = new RowDefinitions(computer.Note is { Length: > 0 } ? "Auto,Auto" : "*"), Tag = computer };
+        var icon = Ui.IconTile("monitor", 32, 16, "Mat.Surface2", "Mat.TextMuted");
+        icon.CornerRadius = new CornerRadius(9);
         icon.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetRowSpan(icon, 2);
         row.Children.Add(icon);
-        // the name takes what it needs and gives way (trimmed) where the row is narrow; the line after it takes the rest
-        row.Children.Add(Ui.Cell(new DockPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Docked(name, Dock.Left), line } }, 0, 1));
+        // the name takes what it needs and gives way (trimmed) where the row is narrow; the chip and the muted words after it take the rest
+        row.Children.Add(Ui.Cell(new DockPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Docked(name, Dock.Left), Ui.Docked(id, Dock.Left), line } }, 0, 1));
         row.Children.Add(Ui.Cell(right, 0, 2));
+        Grid.SetRowSpan(right, 2);
         if (computer.Note is { Length: > 0 } note)
         {
-            var noteLine = new TextBlock { Text = note, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1, FontSize = 12, FontStyle = FontStyle.Italic, Margin = new Thickness(10, 0, 0, 2) }.Themed("MatText.Muted");
+            var noteLine = new TextBlock { Text = note, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1, FontSize = 12, Margin = new Thickness(12, 1, 0, 1) };
+            noteLine.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
             noteLine.TextWrapping = TextWrapping.NoWrap;
             ToolTip.SetTip(noteLine, note);
             row.Children.Add(Ui.Cell(noteLine, 1, 1));
         }
 
         AutomationProperties.SetName(row, computer.Name);
-        return new Border { Child = row, Padding = new Thickness(10, 3, 8, 3), MinHeight = 42, BorderThickness = new Thickness(0, 0, 0, 1), Tag = computer }
-            .Use(Border.BorderBrushProperty, "Mat.Border");
+        var frame = new Border { Child = row, Padding = new Thickness(8, 5, 6, 5), MinHeight = 44, Tag = computer, Classes = { DeskLook.Row } };
+        ToolTip.SetTip(frame, string.Join("\n", details.Prepend(computer.Name)));
+        // what the tip says, also for the keyboard and a screen reader; the actions have their own tips (the tip of the row stays off them)
+        AutomationProperties.SetHelpText(frame, string.Join(", ", details));
+        ToolTip.SetTip(connect, AutomationProperties.GetName(connect));
+        ToolTip.SetPlacement(frame, PlacementMode.Pointer);
+        return frame;
+    }
+
+    /// <summary>The action of a row: soft in the accent's tint at rest, filled with the accent while its row is under the pointer or holds the keyboard.</summary>
+    internal static Button RowAction(string icon, string text, bool iconOnly = false)
+    {
+        var button = Menus.Small(icon, text, DeskLook.QuietButton);
+        if (iconOnly && button.Content is IconLabel label)
+        {
+            label.IsTextVisible = false;
+            ToolTip.SetTip(button, text);
+            button.Padding = new Thickness(9, 0);
+        }
+
+        button.Classes.Add(DeskLook.RowAction);
+        button.MinHeight = 32;
+        button.Height = 32;
+        return button;
     }
 
     private string EffectiveMode(MyComputer computer) => computer.Mode ?? PageMode();
@@ -559,23 +606,25 @@ public sealed class MyComputersPanel : UserControl
     };
 
     // The dot and the word: green "online", grey "offline", hollow "unbekannt"; the tip says when it was last seen.
-    private static Control StateOf(MyComputer computer)
+    private static Control StateOf(MyComputer computer, bool dotOnly = false)
     {
-        var (word, fill, text) = computer.Online switch
+        var (word, fill, text, tint) = computer.Online switch
         {
-            true => ("online", "Mat.Success", "Mat.SuccessText"),
-            false => ("offline", "Mat.TextFaint", "Mat.TextMuted"),
-            _ => ("unbekannt", "Mat.BorderStrong", "Mat.TextMuted"),
+            true => ("online", "Mat.Success", "Mat.SuccessText", "Mat.SuccessBg"),
+            false => ("offline", "Mat.TextFaint", "Mat.TextMuted", "Mat.Surface2"),
+            _ => ("unbekannt", "Mat.BorderStrong", "Mat.TextMuted", "Mat.Surface2"),
         };
-        var dot = new Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center }.Use(Shape.FillProperty, fill);
-        var state = new StackPanel
+        var dot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center }.Use(Shape.FillProperty, fill);
+        var words = new TextBlock { Text = word, FontSize = 11.5, FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center }.Use(TextBlock.ForegroundProperty, text);
+        var state = new Border
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 5,
-            MinWidth = 76,
+            Padding = new Thickness(8, 2, 9, 2),
+            MinHeight = 22,
+            MinWidth = dotOnly ? 0 : 84,
+            CornerRadius = new CornerRadius(999),
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { dot, new TextBlock { Text = word, FontSize = 12, VerticalAlignment = VerticalAlignment.Center }.Use(TextBlock.ForegroundProperty, text) },
-        };
+            Child = dotOnly ? dot : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { dot, words } },
+        }.Use(Border.BackgroundProperty, tint);
         ToolTip.SetTip(state, MyComputers.SeenText(computer, Formats.Ago));
         AutomationProperties.SetName(state, word);
         return state;

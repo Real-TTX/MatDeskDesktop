@@ -35,6 +35,7 @@ public sealed class ProfilesPanel : UserControl
     {
         _list.Themed("MatList");
         _list.ItemContainerTheme = Ui.Theme("MatCardRow");
+        _list.Classes.Add(Look.DeskLook.CardList);
         _list.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<DeskProfile>((item, _) => item is null ? new Panel() : Row(item), supportsRecycling: false);
         AutomationProperties.SetName(_list, DeskSettingsWords.Say("profiles"));
         AutomationProperties.SetName(_server, DeskSettingsWords.Say("profilesServer"));

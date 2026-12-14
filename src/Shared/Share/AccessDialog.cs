@@ -6,6 +6,7 @@ using MatDesktop;
 using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Desk;
 using MatDesk.Core.Business;
+using MatDesk.Look;
 
 namespace MatDesk.Share;
 
@@ -38,11 +39,12 @@ public sealed class AccessDialog : MatWindow
         var who = request.Anonymous ? AnonymousWords.Name : QuickDeskName.CleanDisplayName(request.Viewer) ?? "Jemand";
         var claimed = QuickDeskName.CleanDisplayName(request.Server);
         Who = who;
-        var heading = new TextBlock { Text = Heading(request), FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
-        var asking = new SelectableTextBlock { Text = who, FontSize = 22, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0) };
+        var heading = new TextBlock { Text = Heading(request), FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        heading.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        var asking = new SelectableTextBlock { Text = who, FontSize = 20, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
         asking.Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
         var from = ShareUi.Colored($"über {serverAddress}" + (claimed is not null && !claimed.Equals(serverAddress, StringComparison.OrdinalIgnoreCase) ? $" (nennt sich „{claimed}“)" : "") + (request.Invited ? " – mit der Einladung dieses Programms" : ""), "Mat.TextMuted", wrap: true);
-        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 20) };
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 6), LineHeight = 20 };
         text.Use(TextBlock.ForegroundProperty, "Mat.Text");
         foreach (var (part, bold) in Sentence(request, endWhere))
         {
@@ -62,9 +64,22 @@ public sealed class AccessDialog : MatWindow
         _decline.IsCancel = true;
         _decline.IsDefault = true;
         _decline.Click += (_, _) => Answer(false);
+        foreach (var button in new[] { _allow, _decline })
+        {
+            button.MinHeight = 38;
+            button.Padding = new Thickness(18, 0);
+        }
+
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _allow, _decline } };
 
-        var content = new StackPanel { Margin = new Thickness(24, 22), Children = { heading, asking, from, text, actions } };
+        // the head: what is asked, beside a tile with the eye (watch) or the keyboard (steer); then who asks and through which server, on the second surface
+        var mark = new Border { Width = 44, Height = 44, CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, Child = new MatIcon { Icon = request.Mode == DeskModes.View && !controlRequest ? "eye" : "keyboard", Size = 22, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }.Use(MatIcon.ForegroundProperty, "Mat.AccentText") }.Use(Border.BackgroundProperty, "Mat.AccentSoft");
+        var head = new DockPanel { Children = { DockLeft(mark), heading } };
+        var avatar = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top, Child = new MatIcon { Icon = "user", Size = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }.Use(MatIcon.ForegroundProperty, "Mat.TextMuted") }.Use(Border.BackgroundProperty, "Mat.Surface3");
+        from.FontSize = 12.5;
+        var person = new Border { Padding = new Thickness(14, 12), Margin = new Thickness(0, 18, 0, 0), CornerRadius = new CornerRadius(12), Child = new DockPanel { Children = { DockLeft(avatar), new StackPanel { Spacing = 2, Children = { asking, text, from } } } } }.Use(Border.BackgroundProperty, "Mat.Surface2");
+        actions.Margin = new Thickness(0, 22, 0, 0);
+        var content = new StackPanel { Margin = new Thickness(24, 24, 24, 22), Children = { head, person, actions } };
         if (request.Anonymous)
         {
             // Step 13: "ANONYME VERBINDUNG" on top, in the danger tone of the theme - before anything else is read.
@@ -75,8 +90,7 @@ public sealed class AccessDialog : MatWindow
             {
                 Padding = new Thickness(14, 10),
                 Margin = new Thickness(0, 0, 0, 14),
-                CornerRadius = new CornerRadius(6),
-                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
                 Child = new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
@@ -85,7 +99,6 @@ public sealed class AccessDialog : MatWindow
                 },
             };
             banner.Use(Border.BackgroundProperty, "Mat.DangerBg");
-            banner.Use(Border.BorderBrushProperty, "Mat.DangerLine");
             Avalonia.Automation.AutomationProperties.SetName(banner, Banner);
             content.Children.Insert(0, banner);
         }
@@ -155,6 +168,12 @@ public sealed class AccessDialog : MatWindow
             ("steuern", true),
             (" – Ihren Bildschirm sehen und Maus und Tastatur benutzen. Erlauben Sie das nur, wenn Sie diese Person kennen und sie Sie darum gebeten hat. Sie können die Sitzung jederzeit mit „Beenden“ " + endWhere + " beenden.", false),
         ];
+    }
+
+    private static Control DockLeft(Control control)
+    {
+        DockPanel.SetDock(control, Dock.Left);
+        return control;
     }
 
     public Button AllowButton => _allow;
