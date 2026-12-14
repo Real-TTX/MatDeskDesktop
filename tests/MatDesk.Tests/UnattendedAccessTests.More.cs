@@ -134,6 +134,23 @@ public sealed partial class UnattendedAccessTests
     }
 
     [Fact]
+    public async Task AnOrdinaryMatgateAgentIsNotUnknownButADeskOneOrOneThatDoesNotAnswerIs()
+    {
+        using var data = new TestData();
+        await SetUpAsync(data, installed: true);
+
+        // Set up by hand for a Matgate (its status says "Desk": false): none of MatDesk's business, no warning.
+        UnattendedAccess.AgentIsDeskForTests = () => false;
+        Assert.False(UnattendedAccess.HasUnknownAgent);
+
+        // A desk device MatDesk knows nothing of, or an agent that does not answer (stopped, older): still offered for removal.
+        UnattendedAccess.AgentIsDeskForTests = () => true;
+        Assert.True(UnattendedAccess.HasUnknownAgent);
+        UnattendedAccess.AgentIsDeskForTests = () => null;
+        Assert.True(UnattendedAccess.HasUnknownAgent);
+    }
+
+    [Fact]
     public async Task UninstallingMatDeskRemovesTheAgentAndTheDeviceAndSaysWhatIsLeftWhenItCannot()
     {
         using var data = new TestData();

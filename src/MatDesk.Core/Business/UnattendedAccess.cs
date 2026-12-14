@@ -73,8 +73,69 @@ public static class UnattendedAccess
     /// <summary>
     /// An agent of the installed kind is on this computer but MatDesk has no state for it (the settings were lost, a crash or a timeout during the setup, MatDesk reinstalled): the page offers to remove it.
     /// It may also be one somebody set up by hand - then <see cref="RemoveUnknownAgentAsync"/> leaves it alone and says so.
+    /// An ordinary Matgate agent (set up for a Matgate by hand: it listens and Matgate connects to it, <c>"Desk": false</c> in its status) is NOT unknown - it is none of MatDesk's
+    /// business and the page must not warn about it. Only an agent that says it is a desk device, or one that does not answer (stopped, older than the status pipe), counts.
     /// </summary>
-    public static bool HasUnknownAgent => Current is null && IsAvailableHere && ElevatedAgent.IsInstalled;
+    public static bool HasUnknownAgent => Current is null && IsAvailableHere && ElevatedAgent.IsInstalled && InstalledAgentIsDesk() != false;
+
+    /// <summary>Seam of the tests: what the installed agent's status says (true = desk device, false = ordinary agent, null = no answer). Null here = ask the real status pipe.</summary>
+    internal static Func<bool?>? AgentIsDeskForTests { get; set; }
+
+    private static readonly TimeSpan AgentKindKept = TimeSpan.FromMinutes(1);
+    private static readonly object AgentKindLock = new();
+    private static (bool? IsDesk, DateTime Until) _agentKind;
+
+    /// <summary>
+    /// Whether the installed agent is a desk device: its status pipe (every user may read it, no secret in it) answers <c>"Desk": true/false</c>. Null when it does not answer
+    /// or does not say. Asked at most once a minute (the page asks on every refresh; the pipe may take up to 300 ms when nobody listens).
+    /// </summary>
+    internal static bool? InstalledAgentIsDesk()
+    {
+        if (AgentIsDeskForTests is { } seam)
+        {
+            return seam();
+        }
+
+        lock (AgentKindLock)
+        {
+            if (DateTime.UtcNow < _agentKind.Until)
+            {
+                return _agentKind.IsDesk;
+            }
+
+            var isDesk = ReadAgentIsDesk();
+            _agentKind = (isDesk, DateTime.UtcNow + AgentKindKept);
+            return isDesk;
+        }
+    }
+
+    /// <summary>Forgets the remembered answer of the status pipe (after MatDesk installed or removed an agent).</summary>
+    internal static void ForgetAgentKind()
+    {
+        lock (AgentKindLock)
+        {
+            _agentKind = default;
+        }
+    }
+
+    private static bool? ReadAgentIsDesk()
+    {
+        try
+        {
+            var pipe = OperatingSystem.IsWindows() ? "matgate-agent-status" : "/tmp/matgate-agent-status";
+            using var client = new System.IO.Pipes.NamedPipeClientStream(".", pipe, System.IO.Pipes.PipeDirection.In);
+            client.Connect(300);
+            using var reader = new StreamReader(client, System.Text.Encoding.UTF8);
+            using var status = System.Text.Json.JsonDocument.Parse(reader.ReadToEnd());
+            return status.RootElement.TryGetProperty("Desk", out var desk) && desk.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False
+                ? desk.GetBoolean()
+                : null;
+        }
+        catch (Exception exception) when (exception is TimeoutException or IOException or System.Text.Json.JsonException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Removes an agent that MatDesk has no state for (administrator question). The answer says what happened in words.</summary>
     public static async Task<string> RemoveUnknownAgentAsync(CancellationToken cancellationToken = default)
@@ -86,6 +147,7 @@ public static class UnattendedAccess
         }
 
         var exit = await AgentInstall.RunAsync(ElevatedAgent.InstalledProgramPath, ["uninstall", "--desk"], cancellationToken);
+        ForgetAgentKind();
         return exit switch
         {
             0 => "Der Agent ist entfernt.",
