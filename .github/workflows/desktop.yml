@@ -110,7 +110,7 @@ jobs:
       # and the stacks of every thread: scripts/test-hang-stacks.sh), the whole step after 45 (the headless UI tests take about 20 to 30 minutes on a hosted Windows runner).
       - name: Test
         timeout-minutes: 45
-        run: dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions --logger "console;verbosity=normal" --blame-hang-timeout 10m --blame-hang-dump-type full --results-directory TestResults
+        run: dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions --logger "console;verbosity=normal" --blame-hang-timeout 6m --blame-hang-dump-type mini --results-directory TestResults
         env:
           MATDESK_SCREENSHOTS: ${{ github.workspace }}/screenshots
 
