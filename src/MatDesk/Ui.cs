@@ -156,6 +156,7 @@ internal static class Ui
         if (theme is not null)
         {
             button.Themed(theme);
+            button.Classes.Add(Look.DeskLook.OwnLook);
         }
 
         return button;
@@ -201,8 +202,8 @@ internal static class Ui
     /// <summary>A hairline of the theme (between rows and areas of a card).</summary>
     public static Border Line(Thickness margin) => new Border { Height = 1, Margin = margin }.Use(Border.BackgroundProperty, "Mat.Border");
 
-    /// <summary>A card of MatDesktop (surface, hairline, large radius) around the content.</summary>
-    public static Border Card(Control child, Thickness? padding = null) => new Border { Child = child, Padding = padding ?? new Thickness(20) }.Themed("MatCard");
+    /// <summary>A card of the page (surface, large radius, soft shadow; DeskLook) around the content.</summary>
+    public static Border Card(Control child, Thickness? padding = null) => Look.DeskLook.Card(child, padding);
 
     /// <summary>Copies a text to the clipboard of the window of <paramref name="control"/>.</summary>
     public static async Task CopyTextAsync(Control control, string text)

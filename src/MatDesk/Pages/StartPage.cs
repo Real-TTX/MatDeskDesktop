@@ -9,6 +9,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Mat.Remote.Contracts.Desk;
 using MatDesktop;
+using MatDesk.Look;
 using MatDesk.Controls;
 using MatDesk.Core.Business;
 using MatDesk.Core.Infrastructure;
@@ -38,13 +39,13 @@ public sealed class StartPage : UserControl
     private readonly Border _serverState = new() { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), VerticalAlignment = VerticalAlignment.Center };
     private readonly MatIcon _serverStateIcon = new() { Size = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _serverSignIn = Menus.IconButton("login", "Anmelden", iconSize: 14);
-    private readonly TextBox _id = new() { Watermark = "Desk-ID des anderen PCs", MaxLength = 24, MinWidth = 160, FontSize = 18, MinHeight = 36, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") };
+    private readonly TextBox _id = new() { Watermark = "Desk-ID des anderen PCs", MaxLength = 24, MinWidth = 160, FontSize = 17, MinHeight = 38, VerticalContentAlignment = VerticalAlignment.Center, FontFeatures = new FontFeatureCollection { FontFeature.Parse("tnum") } };
     private readonly Button _connect = Ui.Button("play", "Verbinden", "MatButton.Primary");
     private readonly Button _remember = Menus.Small("star", "Merken");
     private readonly Button _quickDesk = Menus.Small("plus", "QuickDesk");
     private readonly InfoBar _message = new() { Margin = new Thickness(0, 12, 0, 0) };
     private readonly MyComputersPanel _computers = new();
-    private readonly Border _rememberBar = new() { IsVisible = false, Padding = new Thickness(14, 8), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Margin = new Thickness(0, 14, 0, 0) };
+    private readonly Border _rememberBar = new() { IsVisible = false, Padding = new Thickness(16, 10), CornerRadius = new CornerRadius(DeskLook.CardRadius), Margin = new Thickness(0, 16, 0, 0) };
     private readonly TextBlock _rememberText = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBox _rememberName = new() { MinWidth = 180, MaxLength = 80, Watermark = "Name" };
     private readonly Button _rememberYes = Menus.Small("star", "Merken", "MatButton.Primary");
@@ -58,6 +59,7 @@ public sealed class StartPage : UserControl
     private readonly Grid _tiles = new();
     private readonly ScrollViewer _scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private Border _controlHead = new();
+    private Border _controlMark = new();
     private TextBlock _controlTitle = new();
     private bool _controlNarrow;
     private SplitRow _modeRow = null!;
@@ -67,7 +69,7 @@ public sealed class StartPage : UserControl
 
     public StartPage()
     {
-        this.Use(BackgroundProperty, "Mat.Surface");
+        this.Use(BackgroundProperty, "Mat.Bg");
 
         _server.DisplayMemberBinding = new Avalonia.Data.Binding(nameof(DeskServerAccount.Name));
         AutomationProperties.SetName(_server, "Server");
@@ -116,6 +118,7 @@ public sealed class StartPage : UserControl
         _computers.ConnectRequested += (computer, mode) => _ = ConnectComputerAsync(computer, mode);
         _computers.Told += (text, severity) => _message.Show(text, severity);
         _computers.RefreshRequested += () => _ = LoadSessionsAsync();
+        _computers.NarrowRowsChanged += LoadSessionsRows;
         _quickDesk.Click += async (_, _) => await CreateInviteAsync();
 
         BuildWaitingList();
@@ -178,6 +181,9 @@ public sealed class StartPage : UserControl
 
     /// <summary>The head of the right tile (tests).</summary>
     public Border ControlHead => _controlHead;
+
+    /// <summary>The tinted mark of the right tile's direction (tests).</summary>
+    public Border ControlMark => _controlMark;
 
     /// <summary>The right tile (tests).</summary>
     public Control ControlTile => _control;
@@ -262,7 +268,7 @@ public sealed class StartPage : UserControl
         // where the tile is narrow "Merken" and "QuickDesk" show their icons only (the words are their tips), the heading is smaller and the server choice narrower
         var modeRow = _modeRow = new SplitRow(_mode, actions) { Gap = 10, Shorten = SetControlNarrow };
 
-        var tile = DirectionCard.Build(Direction.Outgoing, [idRow, modeRow], out _controlHead, out _controlTitle, right: server);
+        var tile = DirectionCard.Build(Direction.Outgoing, [idRow, modeRow], out _controlHead, out _controlTitle, out _controlMark, right: server);
         tile.VerticalAlignment = VerticalAlignment.Stretch;
         return tile;
     }
@@ -300,11 +306,11 @@ public sealed class StartPage : UserControl
         {
             Setters =
             {
-                new Setter(Layoutable.MarginProperty, new Thickness(0)),
-                new Setter(TemplatedControl.PaddingProperty, new Thickness(10, 3, 8, 3)),
-                new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(0)),
-                new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(0, 0, 0, 1)),
-                new Setter(Layoutable.MinHeightProperty, 42d),
+                new Setter(Layoutable.MarginProperty, new Thickness(0, 0, 0, 1)),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(8, 5, 6, 5)),
+                new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(DeskLook.RowRadius)),
+                new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(0)),
+                new Setter(Layoutable.MinHeightProperty, 44d),
             },
         });
         _sessions.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<DeskSessionEntry>((item, _) => item is null ? new Panel() : Row(item), supportsRecycling: false);
@@ -339,7 +345,7 @@ public sealed class StartPage : UserControl
 
     private void BuildRememberBar()
     {
-        _rememberBar.Use(Border.BackgroundProperty, "Mat.AccentSoft").Use(Border.BorderBrushProperty, "Mat.Border");
+        _rememberBar.Use(Border.BackgroundProperty, "Mat.AccentSoft");
         _rememberText.Use(TextBlock.ForegroundProperty, "Mat.Text");
         AutomationProperties.SetName(_rememberName, "Name des Computers");
         AutomationProperties.SetName(_rememberBar, "Diesen Computer merken?");
@@ -700,7 +706,7 @@ public sealed class StartPage : UserControl
         SessionHub.Open(new DeskTarget(account.Id, account.Name, deskId, name ?? "") { Mode = mode, HostKind = hostKind, Anonymous = anonymous });
     }
 
-    // A waiting host in one line: the name, what the server says of it (ID, system, invitation, QuickDesk, since when), busy, Verbinden / Ansehen.
+    // A waiting host in one line, like a computer of the list: the name, the ID as a chip, what it is and since when in the muted colour, busy, Verbinden / Ansehen (soft until the row is pointed at).
     private Control Row(DeskSessionEntry entry)
     {
         var details = new List<string> { DeskApi.FormatId(entry.DeskId), entry.Os == "macos" ? "macOS" : entry.Os == "windows" ? "Windows" : entry.Os };
@@ -716,13 +722,17 @@ public sealed class StartPage : UserControl
         }
 
         details.Add($"wartet seit {Formats.When(entry.Since)}");
-        var name = new TextBlock { Text = entry.Name.Length > 0 ? entry.Name : DeskApi.FormatId(entry.DeskId), FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 280, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 12, 0) };
-        var line = new TextBlock { Text = string.Join(" · ", details), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted");
+        var name = new TextBlock { Text = entry.Name.Length > 0 ? entry.Name : DeskApi.FormatId(entry.DeskId), FontWeight = FontWeight.SemiBold, FontSize = 14.5, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 280, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 10, 0) };
+        name.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        var id = DeskLook.Chip(DeskApi.FormatId(entry.DeskId), mono: true);
+        id.Margin = new Thickness(0, 0, 10, 0);
+        var line = new TextBlock { Text = $"{(entry.Kind == "device" ? "Gerät" : "QuickDesk")} · wartet seit {Formats.When(entry.Since)}", TextTrimming = TextTrimming.CharacterEllipsis, FontSize = DeskLook.Type.Small, VerticalAlignment = VerticalAlignment.Center };
+        line.Use(TextBlock.ForegroundProperty, "Mat.TextFaint");
         line.TextWrapping = TextWrapping.NoWrap;
         ToolTip.SetTip(line, string.Join("\n", details));
 
         var viewing = _mode.Mode == DeskModes.View;
-        var connect = Menus.Small(viewing ? "eye" : "play", viewing ? "Ansehen" : "Verbinden", entry.Busy ? null : "MatButton.Primary");
+        var connect = MyComputersPanel.RowAction(viewing ? "eye" : "play", viewing ? "Ansehen" : "Verbinden", _computers.NarrowRows);
         connect.IsEnabled = !entry.Busy;
         AutomationProperties.SetName(connect, viewing ? $"{entry.Name} ansehen" : $"Mit {entry.Name} verbinden");
         if (viewing && !entry.ViewMode)
@@ -733,18 +743,19 @@ public sealed class StartPage : UserControl
 
         connect.Click += async (_, _) => await ConnectAsync(entry.DeskId, entry.Name);
         // the right margin is the room of the "…" of the computers below: the buttons stand in one column
-        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 40, 0) };
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 38, 0) };
         if (entry.Busy)
         {
             right.Children.Add(new StatePill(entry.ActiveMode == DeskModes.View ? "Wird angesehen" : entry.ActiveMode == DeskModes.Control ? "Wird gesteuert" : "Besetzt", "users", Tone.Warning));
         }
 
         right.Children.Add(connect);
-        var icon = Ui.IconTile("monitor", 28, 15);
+        var icon = Ui.IconTile("monitor", 32, 16, "Mat.Surface2", "Mat.AccentText");
+        icon.CornerRadius = new CornerRadius(9);
         icon.VerticalAlignment = VerticalAlignment.Center;
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
         row.Children.Add(icon);
-        row.Children.Add(Ui.Cell(new DockPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Docked(name, Dock.Left), line } }, 0, 1));
+        row.Children.Add(Ui.Cell(new DockPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Docked(name, Dock.Left), Ui.Docked(id, Dock.Left), line } }, 0, 1));
         row.Children.Add(Ui.Cell(right, 0, 2));
         return row;
     }
@@ -870,7 +881,8 @@ public sealed class StartPage : UserControl
                 }.Themed("MatText.Muted"),
             },
         };
-        return new Border { Child = content, Padding = new Thickness(16, 10, 16, 14), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Margin = new Thickness(0, 12, 0, 0) }
-            .Use(Border.BackgroundProperty, "Mat.Bg").Use(Border.BorderBrushProperty, Tones.Strong(Tone.Accent));
+        var card = DeskLook.Card(content, new Thickness(18, 12, 14, 16));
+        card.Margin = new Thickness(0, 16, 0, 0);
+        return card;
     }
 }

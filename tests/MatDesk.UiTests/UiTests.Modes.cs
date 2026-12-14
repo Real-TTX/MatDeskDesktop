@@ -64,7 +64,9 @@ public sealed partial class UiTests
             Assert.Contains(outgoing.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Anderen PC fernsteuern");
             Assert.Contains(incoming.GetVisualDescendants(), control => Avalonia.Automation.AutomationProperties.GetName(control) == "Anderer PC nach Dieser PC");
             Assert.Contains(outgoing.GetVisualDescendants(), control => Avalonia.Automation.AutomationProperties.GetName(control) == "Dieser PC nach Anderer PC");
-            Assert.NotEqual(ColorOf(incoming), ColorOf(outgoing));
+            // the tint of a direction is in the mark of its arrow (the heads themselves are the card's surface)
+            Assert.NotEqual(ColorOf(page.Share.HeadMark), ColorOf(page.ControlMark));
+            Assert.Equal(ColorOf(incoming), ColorOf(outgoing));
             Assert.Equal(Tone.Info, Directions.ToneOf(Direction.Incoming));
             Assert.Equal(Tone.Accent, Directions.ToneOf(Direction.Outgoing));
 
@@ -151,6 +153,11 @@ public sealed partial class UiTests
                     Assert.True(BoundsIn(page.Sessions, window).Y < BoundsIn(page.Computers.SectionsPanel, window).Y);
                     var row = page.Computers.RowOf("318274650")!;
                     Assert.True(row.Bounds.Height <= 46, $"a row without a note is {row.Bounds.Height} px high");
+                    // a narrow list gives the names the room: the state as its dot, "Verbinden" as its icon
+                    Assert.Equal(list.Width < MatDesk.Pages.MyComputersPanel.NarrowRowsBelow, page.Computers.NarrowRows);
+                    var name = row.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Büro-PC Anna");
+                    name.Measure(Size.Infinity);
+                    Assert.True(name.Bounds.Width + name.Margin.Left + name.Margin.Right + 1 >= name.DesiredSize.Width, $"the name stands whole at {width}: {name.Bounds.Width} of {name.DesiredSize.Width}");
                     window.Close();
                 }
             }
@@ -435,6 +442,16 @@ public sealed partial class UiTests
         window.MouseMove(centre + new Point(5, 5));
         Assert.Equal("m", NextInput(far, window, "m")["t"]!.GetValue<string>());
         Save(window, "session-control");
+
+        // A session of 1280 px (the menu open) has too little room for every word of the bar: the tools show their icons, the state, the badge and "Trennen" stay whole and inside the bar.
+        Assert.True(view.ToolsCompact);
+        var bar = new Rect(view.BarHost.TranslatePoint(default, window)!.Value, view.BarHost.Bounds.Size);
+        foreach (var part in new Control[] { view.DisconnectButton, view.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Steuern" && text.IsEffectivelyVisible) })
+        {
+            var bounds = new Rect(part.TranslatePoint(default, window)!.Value, part.Bounds.Size);
+            Assert.True(bounds.X >= bar.X && bounds.Right <= bar.Right + 1, $"{part} lies inside the bar: {bounds} in {bar}");
+        }
+
 
         // The person takes the control back: watching again, the session stays - and nothing goes from here.
         Pump(FakeDeskScreenServer.Send(far, DeskOps.Mode, new() { ["session"] = session, ["mode"] = DeskModes.View, ["reason"] = DeskModeReasons.Revoked }), window);

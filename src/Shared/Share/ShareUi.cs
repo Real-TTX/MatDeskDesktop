@@ -25,6 +25,7 @@ internal static class ShareUi
         if (theme is not null)
         {
             button.Themed(theme);
+            button.Classes.Add(Look.DeskLook.OwnLook);
         }
 
         return button;

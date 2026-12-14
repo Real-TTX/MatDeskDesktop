@@ -31,6 +31,7 @@ public sealed class ServersPanel : UserControl
     {
         _list.Themed("MatList");
         _list.ItemContainerTheme = Ui.Theme("MatCardRow");
+        _list.Classes.Add(Look.DeskLook.CardList);
         _list.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<DeskServerAccount>((item, _) => item is null ? new Panel() : Row(item), supportsRecycling: false);
         AutomationProperties.SetName(_list, "Server");
         _list.SelectionChanged += (_, _) => ApplyButtons();

@@ -77,6 +77,7 @@
     <Compile Include="..\MatDesk.Core\Business\QuickDeskName.cs" Link="Business\QuickDeskName.cs" />
     <!-- The question before an access and the red frame with its bar: the same windows MatDesk shows for "Diesen PC freigeben" (src/Shared/Share). -->
     <Compile Include="..\Shared\Share\*.cs" Link="Share\%(Filename)%(Extension)" />
+    <Compile Include="..\Shared\Look\*.cs" Link="Look\%(Filename)%(Extension)" />
     <!-- MatDesktop: the same files as MatDesk's copy. -->
     <Compile Include="..\MatDesk\MatDesktop\**\*.cs" Link="MatDesktop\%(RecursiveDir)%(Filename)%(Extension)" />
     <AvaloniaXaml Include="..\MatDesk\MatDesktop\Themes\*.axaml" Link="MatDesktop\Themes\%(Filename)%(Extension)" />

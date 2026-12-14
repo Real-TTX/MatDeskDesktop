@@ -8,6 +8,7 @@ using Avalonia.VisualTree;
 using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Desk;
 using MatDesktop;
+using MatDesk.Look;
 using MatDesk.Controls;
 using MatDesk.Core.Business;
 using MatDesk.Core.Infrastructure;
@@ -62,13 +63,14 @@ public sealed class SharePanel : UserControl
     private readonly Button _options = Menus.Small("sliders", "Optionen");
     private readonly WrapPanel _facts = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _problems = new() { Spacing = 2, IsVisible = false };
-    private readonly Border _incoming = new() { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), IsVisible = false, Margin = new Thickness(0, 12, 0, 0) };
+    private readonly Border _incoming = new() { Padding = new Thickness(14, 8), CornerRadius = new CornerRadius(DeskLook.CardRadius), IsVisible = false, Margin = new Thickness(0, 12, 0, 0) };
     private readonly TextBlock _incomingText = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _incomingNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, IsVisible = false };
     private readonly StatePill _incomingMode = new();
     private readonly Button _revoke = Menus.Small("eye", "Nur noch ansehen lassen");
     private readonly Button _endSession = Menus.Small("power", "Beenden", "MatButton.Danger");
     private Border _head = new();
+    private Border _mark = new();
     private TextBlock _title = new();
     private SplitRow _codesRow = null!;
     private bool _narrow;
@@ -303,6 +305,9 @@ public sealed class SharePanel : UserControl
     /// <summary>The head of the tile: the heading, the arrow, the tint (tests).</summary>
     public Border Head => _head;
 
+    /// <summary>The tinted mark of the direction in the head (tests).</summary>
+    public Border HeadMark => _mark;
+
     public ComboBox ServerChoice => _server;
 
     public ToggleSwitch ShareSwitch => _share;
@@ -366,9 +371,9 @@ public sealed class SharePanel : UserControl
     private Control Build()
     {
         // row 2: the ID (with the "i" that says what it is) and the password, the tools at the right
-        var idLabel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { Ui.Colored("Ihre ID", "Mat.TextMuted", 11.5), _idInfo } };
+        var idLabel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { DeskLook.Label("Ihre ID"), _idInfo } };
         var idBlock = new StackPanel { Spacing = 0, Margin = new Thickness(0, 0, 12, 0), Children = { idLabel, _id } };
-        var passwordBlock = new StackPanel { Spacing = 0, Children = { Ui.Colored("Kennwort", "Mat.TextMuted", 11.5), new Border { MinHeight = 32, Child = _password } } };
+        var passwordBlock = new StackPanel { Spacing = 0, Children = { DeskLook.Label("Kennwort"), new Border { MinHeight = 32, Child = _password } } };
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom, Children = { _copy, _newPassword, _toolsGap, _options } };
         // ID and password always side by side; where the tile is narrow "Optionen" and what is allowed show only their icons (the words are their tips) and the heading is smaller - the tools go under
         // the codes only when even that does not fit
@@ -384,7 +389,7 @@ public sealed class SharePanel : UserControl
                 _codesRow,
                 _facts,
                 _problems,
-            ], out _head, out _title, beside: _state, right: _share);
+            ], out _head, out _title, out _mark, beside: _state, right: _share);
     }
 
     // The short forms of a narrow tile (see SplitRow.Shorten).
@@ -425,7 +430,6 @@ public sealed class SharePanel : UserControl
             Children = { new SplitRow(who, buttons) { Gap = 12 }, _incomingNote },
         };
         _incoming.Use(Border.BackgroundProperty, "Mat.DangerBg");
-        _incoming.Use(Border.BorderBrushProperty, "Mat.Danger");
         _incomingText.Use(TextBlock.ForegroundProperty, "Mat.DangerText");
     }
 
@@ -433,9 +437,8 @@ public sealed class SharePanel : UserControl
 
     private void BuildOptions()
     {
-        _optionsArea.Themed("MatCard");
+        _optionsArea.Themed(DeskLook.CardTheme);
         _optionsArea.Padding = new Thickness(18, 12, 18, 18);
-        _optionsArea.Use(Border.BorderBrushProperty, Tones.Strong(Tone.Info));
         AutomationProperties.SetName(_optionsArea, "Optionen: Zugriff auf diesen PC");
         var close = Menus.IconButton("x", "Optionen schließen");
         close.Click += (_, _) => OptionsOpen = false;
@@ -447,7 +450,7 @@ public sealed class SharePanel : UserControl
             Children =
             {
                 Ui.IconTile("sliders", 26, 14, Tones.Background(Tone.Info), Tones.Text(Tone.Info)),
-                Ui.Colored("Optionen – Zugriff auf diesen PC", Tones.Text(Tone.Info), MatTokens.Type.FsLg, FontWeight.SemiBold),
+                Ui.Colored("Optionen – Zugriff auf diesen PC", "Mat.Text", DeskLook.Type.Card, FontWeight.SemiBold),
             },
         };
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10), Children = { Ui.Docked(close, Dock.Right), title } };
