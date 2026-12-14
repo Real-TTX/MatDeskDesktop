@@ -106,11 +106,11 @@ jobs:
       # MatDesk.Tests: the desk servers against a fake (Desk-API v1), setup; MatDesk.UiTests: the UI rendered headless, a session through
       # the handshake against a fake server. The end-to-end test against a real Matgate and agent (DeskEndToEndTests) needs MATDESK_E2E_DESK
       # and is skipped here.
-      # A test that hangs is stopped after 10 minutes with a full dump of the test host (the step after it prints the tests in the order they ran
-      # and the stacks of every thread: scripts/test-hang-stacks.sh), the whole step after 30.
+      # A test that hangs is stopped after 20 minutes with a mini dump of the test host (the step after it prints the tests in the order they ran
+      # and the stacks of every thread: scripts/test-hang-stacks.sh), the whole step after 75: the headless UI tests get slower the longer the run goes (a start page late in the run takes 10 times as long as alone) and a hosted Windows runner is about 15 times slower than a desktop - 30 to 50 minutes; the dump is a mini dump (a full one ran out of disk).
       - name: Test
-        timeout-minutes: 30
-        run: dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions --logger "console;verbosity=normal" --blame-hang-timeout 10m --blame-hang-dump-type full --results-directory TestResults
+        timeout-minutes: 75
+        run: dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions --logger "console;verbosity=normal" --blame-hang-timeout 20m --blame-hang-dump-type mini --results-directory TestResults
         env:
           MATDESK_SCREENSHOTS: ${{ github.workspace }}/screenshots
 
@@ -196,7 +196,7 @@ jobs:
         run: dotnet build MatDesk.slnx -c Release --no-restore ${{ needs.version.outputs.props }}
 
       # The same tests as on Windows, here with the macOS defaults (Keychain, LaunchAgent).
-      # A test that hangs is stopped after 10 minutes with a full dump of the test host (the step after it prints the tests in the order they ran
+      # A test that hangs is stopped after 10 minutes with a mini dump of the test host (the step after it prints the tests in the order they ran
       # and the stacks of every thread: scripts/test-hang-stacks.sh), the whole step after 30.
       - name: Test
         timeout-minutes: 30

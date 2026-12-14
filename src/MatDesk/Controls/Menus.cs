@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using MatDesktop;
+using MatDesk.Look;
 
 namespace MatDesk.Controls;
 
@@ -53,7 +54,7 @@ public static class Menus
     /// <summary>A small button with an icon and a word that is lighter than a normal one (a row of tools).</summary>
     public static Button Small(string icon, string text, string? theme = null)
     {
-        var button = Ui.Button(icon, text, theme);
+        var button = Ui.Button(icon, text, theme ?? DeskLook.QuietButton);
         button.Padding = new Thickness(10, 0);
         return button;
     }

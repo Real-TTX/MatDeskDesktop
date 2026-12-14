@@ -5,7 +5,7 @@
              xmlns:pages="using:MatDesk.Pages"
              x:Class="MatDesk.Pages.SettingsPage">
   <!-- Settings in tabs: Allgemein | Sitzungen | Server | MatCloud | Updates | Erweitert. A switch applies at once (like macOS). -->
-  <Border Background="{DynamicResource Mat.Surface}">
+  <Border Background="{DynamicResource Mat.Bg}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="36,28,36,28" MaxWidth="880" HorizontalAlignment="Left">
         <TextBlock Text="Einstellungen" Theme="{StaticResource MatText.PageTitle}" />
@@ -17,7 +17,7 @@
         <TabControl x:Name="Tabs" Margin="0,14,0,0">
           <!-- ===== General ===== -->
           <TabItem x:Name="GeneralTabItem" Header="Allgemein">
-            <StackPanel>
+            <StackPanel><Border Theme="{StaticResource Desk.Card}" Padding="20,2"><StackPanel>
               <mat:MatSettingRow Title="Erscheinungsbild">
                 <ComboBox x:Name="ThemeChoice" MinWidth="220" AutomationProperties.Name="Erscheinungsbild">
                   <ComboBoxItem Content="Wie das System" />
@@ -28,12 +28,12 @@
               <mat:MatSettingRow Title="Bei der Anmeldung starten" Description="MatDesk startet unsichtbar im Infobereich / in der Menüleiste." BorderThickness="0">
                 <ToggleSwitch x:Name="AutostartSwitch" OnContent="" OffContent="" AutomationProperties.Name="Bei der Anmeldung starten" />
               </mat:MatSettingRow>
-            </StackPanel>
+            </StackPanel></Border></StackPanel>
           </TabItem>
 
           <!-- ===== Sessions ===== -->
           <TabItem x:Name="SessionsTabItem" Header="Sitzungen">
-            <StackPanel>
+            <StackPanel><Border Theme="{StaticResource Desk.Card}" Padding="20,2"><StackPanel>
               <mat:MatSettingRow Title="Sitzungen öffnen" Description="Die Sitzung mit einem anderen PC öffnet als Tab rechts vom Menü, in einem eigenen Fenster oder gleich im Vollbild. Ein Tab lässt sich jederzeit abdocken.">
                 <ComboBox x:Name="OpenInChoice" MinWidth="220" AutomationProperties.Name="Sitzungen öffnen">
                   <ComboBoxItem Content="Als Tab im Hauptfenster" />
@@ -71,10 +71,10 @@
               <mat:MatSettingRow Title="Nach einer Sitzung fragen, ob der Computer gemerkt werden soll" Description="Nach einer Sitzung mit einer ID, die noch nicht in „Meine Computer“ steht, fragt die Startseite „Diesen Computer merken?“. Aus: es wird nicht mehr gefragt (merken geht weiter mit „Merken“).">
                 <ToggleSwitch x:Name="AskRememberSwitch" OnContent="" OffContent="" AutomationProperties.Name="Nach einer Sitzung fragen, ob der Computer gemerkt werden soll" />
               </mat:MatSettingRow>
-              <mat:MatSettingRow Title="Dateien senden" Description="Neue Sitzungen dürfen Dateien an den anderen PC schicken (dort landen sie im Ordner Downloads, und die Person am PC sieht es), solange der andere PC es erlaubt.">
+              <mat:MatSettingRow Title="Dateien senden" BorderThickness="0" Description="Neue Sitzungen dürfen Dateien an den anderen PC schicken (dort landen sie im Ordner Downloads, und die Person am PC sieht es), solange der andere PC es erlaubt.">
                 <ToggleSwitch x:Name="FilesSwitch" OnContent="" OffContent="" AutomationProperties.Name="Dateien in neuen Sitzungen senden dürfen" />
               </mat:MatSettingRow>
-            </StackPanel>
+            </StackPanel></Border></StackPanel>
           </TabItem>
 
           <!-- ===== USB (step 14 B): usbipd-win, Windows only; the content is UsbSettingsPanel ===== -->
@@ -125,7 +125,7 @@
                 </StackPanel>
 
                 <!-- Waiting for the browser: the code to compare -->
-                <Border x:Name="BrowserCode" Theme="{StaticResource MatCard}" IsVisible="False" Margin="0,6,0,0">
+                <Border x:Name="BrowserCode" Theme="{StaticResource Desk.Card}" IsVisible="False" Margin="0,6,0,0">
                   <StackPanel Spacing="10">
                     <TextBlock Text="Dein Code" Theme="{StaticResource MatText.Muted}" />
                     <SelectableTextBlock x:Name="BrowserCodeText" FontFamily="{DynamicResource Mat.Mono}" FontSize="{DynamicResource Mat.FontSize3xl}"
@@ -165,7 +165,7 @@
 
               <!-- Connected: state and actions -->
               <StackPanel x:Name="CloudConnected" IsVisible="False" Spacing="16">
-                <Border Theme="{StaticResource MatCard}" MaxWidth="560" HorizontalAlignment="Left">
+                <Border Theme="{StaticResource Desk.Card}" MaxWidth="560" HorizontalAlignment="Left">
                   <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
                     <TextBlock Text="Cloud" Theme="{StaticResource MatText.Muted}" Margin="0,4,24,4" />
                     <SelectableTextBlock Grid.Column="1" x:Name="CloudServerText" Margin="0,4" />
@@ -195,6 +195,7 @@
               <!-- What goes through the cloud (also before signing in: the choice counts from the first sync on) -->
               <StackPanel Margin="0,28,0,0" MaxWidth="760" HorizontalAlignment="Left">
                 <TextBlock Text="Was abgeglichen wird" Theme="{StaticResource MatText.SectionTitle}" Margin="0,0,0,6" />
+<Border Theme="{StaticResource Desk.Card}" Padding="20,2"><StackPanel>
                 <mat:MatSettingRow Title="Server"
                                    Description="Name, Adresse und Art jedes Servers (MatGate, MatDesk) – nie die Anmeldung. Aus: die Server bleiben auf diesem Computer.">
                   <ToggleSwitch x:Name="SyncServersSwitch" OnContent="" OffContent="" AutomationProperties.Name="Server abgleichen" />
@@ -203,6 +204,7 @@
                                    Description="Die Computer, die du dir merkst, mit Gruppen, Notizen, Standardmodus und zuletzt verbunden – nie ein Kennwort oder ein Token. Aus: sie bleiben auf diesem Computer.">
                   <ToggleSwitch x:Name="SyncFavoritesSwitch" OnContent="" OffContent="" AutomationProperties.Name="Favoriten abgleichen" />
                 </mat:MatSettingRow>
+</StackPanel></Border>
                 <TextBlock Theme="{StaticResource MatText.Muted}" TextWrapping="Wrap" Margin="0,10,0,0" x:Name="SyncNeverText"
                            Text="Nie abgeglichen: die Anmeldung bei einem Server (Gerätekennung und Schlüssel), Kennwörter von Sitzungen und die Einstellungen dieses Computers. Ausschalten löscht nichts – weder hier noch in der Cloud; wieder einschalten gleicht alles nach." />
               </StackPanel>
@@ -212,7 +214,7 @@
           <!-- ===== Updates ===== -->
           <TabItem x:Name="UpdatesTabItem" Header="Updates">
             <StackPanel>
-              <Border Theme="{StaticResource MatCard}" MaxWidth="560" HorizontalAlignment="Left" Margin="0,0,0,14">
+              <Border Theme="{StaticResource Desk.Card}" MaxWidth="560" HorizontalAlignment="Left" Margin="0,0,0,14">
                 <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
                   <TextBlock Text="Installiert" Theme="{StaticResource MatText.Muted}" Margin="0,4,24,4" />
                   <TextBlock Grid.Column="1" x:Name="InstalledVersionText" Margin="0,4" />
@@ -235,19 +237,20 @@
                   <controls:IconLabel Icon="external" Text="Versionen auf GitHub" />
                 </Button>
               </controls:ActionBar>
+              <Border Theme="{StaticResource Desk.Card}" Padding="20,2"><StackPanel>
               <mat:MatSettingRow Title="Automatisch nach Updates suchen" Description="Beim Start und alle 6 Stunden, im eigenen Kanal (Release oder Nightly).">
                 <ToggleSwitch x:Name="CheckUpdatesSwitch" OnContent="" OffContent="" AutomationProperties.Name="Automatisch nach Updates suchen" />
               </mat:MatSettingRow>
               <mat:MatSettingRow Title="Updates automatisch installieren" BorderThickness="0"
                                  Description="Full-Auto-Update: neue Versionen werden ohne Rückfrage installiert, MatDesk startet danach neu im Hintergrund.">
                 <ToggleSwitch x:Name="AutoInstallSwitch" OnContent="" OffContent="" AutomationProperties.Name="Updates automatisch installieren" />
-              </mat:MatSettingRow>
+              </mat:MatSettingRow></StackPanel></Border>
             </StackPanel>
           </TabItem>
 
           <!-- ===== Advanced ===== -->
           <TabItem x:Name="AdvancedTabItem" Header="Erweitert">
-            <StackPanel>
+            <StackPanel><Border Theme="{StaticResource Desk.Card}" Padding="20,2"><StackPanel>
               <mat:MatSettingRow Title="Datenordner" x:Name="DataFolderRow">
                 <Button Click="OnOpenDataFolderClick">
                   <controls:IconLabel Icon="external" Text="Öffnen" />
@@ -267,7 +270,7 @@
               </mat:MatSettingRow>
               <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,16,0,0"
                          Text="Administratoren können MatDesk per Richtlinie einschränken (LockConfiguration, DisableCloud, DisableUpdates, DisableServers) – unter Windows in HKLM\SOFTWARE\Policies\MatDesk, unter macOS per Konfigurationsprofil info.schmoldt.matdesk.desktop." />
-            </StackPanel>
+            </StackPanel></Border></StackPanel>
           </TabItem>
         </TabControl>
       </StackPanel>

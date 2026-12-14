@@ -272,7 +272,7 @@ public sealed class SessionOverlay
     // The switches of a bar are made with the bar (a window that was taken down keeps its controls).
     private ToggleButton Switch(string icon, string name, bool on)
     {
-        var button = new ToggleButton { Content = new MatIcon { Icon = icon, Size = 16 }, IsChecked = on };
+        var button = new ToggleButton { Content = new MatIcon { Icon = icon, Size = 16 }, IsChecked = on, Height = 32, MinHeight = 0, MinWidth = 36, VerticalAlignment = VerticalAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
         ToolTip.SetTip(button, name + " – ein oder aus");
         AutomationProperties.SetName(button, name);
         button.IsCheckedChanged += (_, _) =>
@@ -494,6 +494,8 @@ public sealed class SessionOverlay
             WindowStartupLocation = WindowStartupLocation.Manual,
             Title = _product,
         };
+        // the frame, the bar and the hints in the full red of the light theme in both modes (the danger colour of dark mode is a pale pink: a frame that warns must not look soft)
+        window.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
         window.Use(Window.BackgroundProperty, "Mat.Danger");
 
         // Whoever watches steers the mouse and the keys: the frame and the bar must not be closable by them (Alt+F4, the task bar). Only "Beenden" (the whole program) and Hide() take them down.
@@ -572,6 +574,8 @@ public sealed class SessionOverlay
     {
         var window = NewOverlayWindow(piece);
         _bar = window;
+        // the switches and buttons in the colours of the red bar (no accent on red)
+        window.Styles.Add(MatDesk.Look.DeskLook.OnDangerStyles());
         _text = new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         _text.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
         // step 13: the banner and the time of an anonymous session - docked left of the rest of the line, so they are cut last
@@ -580,9 +584,9 @@ public sealed class SessionOverlay
         DockPanel.SetDock(_headline, Dock.Left);
         _notice = new TextBlock { Text = _noticeText, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = _noticeText.Length > 0 };
         _notice.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
-        var end = ShareUi.Button("power", "Beenden");
+        var end = ShareUi.Button("power", "Beenden", MatDesk.Look.DeskLook.OnDangerButton);
         end.Click += (_, _) => _end();
-        _revokeButton = ShareUi.Button("eye", "Nur noch ansehen lassen");
+        _revokeButton = ShareUi.Button("eye", "Nur noch ansehen lassen", MatDesk.Look.DeskLook.OnDangerButton);
         _revokeButton.Click += (_, _) => _revoke?.Invoke();
         ToolTip.SetTip(_revokeButton, "Nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.");
         AutomationProperties.SetName(end, _endDescription);
@@ -613,7 +617,7 @@ public sealed class SessionOverlay
         _usb.IsVisible = _usbOffered;
         var switches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center, Children = { _clipboard, _files, _audio, _usb } };
         // step 14 B: the attached USB devices of the support - "USB: SanDisk Stick von Anna Meier", "Trennen" in its menu (an icon only in a compact bar)
-        _usbButton = ShareUi.Button("plug", "");
+        _usbButton = ShareUi.Button("plug", "", MatDesk.Look.DeskLook.OnDangerButton);
         _usbButton.Margin = new Thickness(0, 0, 6, 0);
         _usbButton.MaxWidth = IsCompact ? 48 : 260;
         if (IsCompact)
@@ -624,6 +628,14 @@ public sealed class SessionOverlay
         DockPanel.SetDock(_usbButton, Dock.Right);
         content.Children.Add(_usbButton);
         ShowUsbButton();
+        // every button of the bar as high as its switches
+        foreach (var button in new Button[] { end, _revokeButton, _usbButton })
+        {
+            button.VerticalAlignment = VerticalAlignment.Center;
+            button.Height = 32;
+            button.MinHeight = 0;
+        }
+
         _revokeButton.Margin = new Thickness(0, 0, 6, 0);
         DockPanel.SetDock(_revokeButton, Dock.Right);
         content.Children.Add(_revokeButton);

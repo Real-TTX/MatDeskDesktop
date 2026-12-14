@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using MatDesktop;
+using MatDesk.Look;
 
 namespace MatDesk.Controls;
 
@@ -18,10 +19,11 @@ public enum Direction
 }
 
 /// <summary>
-/// A flat tile of the start page that stands for ONE direction (docs/matdesk-plan.md, step 10 D; compact since the start page was rebuilt): its own tint (<see cref="Directions.ToneOf"/>: the incoming
-/// side is blue, the outgoing side the accent) in the line around it and in its head, the arrow of the direction (↓ comes in, ↑ goes out; its tip and its name for a screen reader say the way, "Anderer PC
-/// → Dieser PC" / "Dieser PC → Anderer PC"), the heading ("Zugriff auf diesen PC" / "Anderen PC fernsteuern") and, in the head, what belongs to it (a state, a switch, the server). The body holds two or three
-/// short rows. Nobody has to read to see which side is which. The tint is MatDesktop's (never a colour of its own), light and dark.
+/// A tile of the start page that stands for ONE direction (docs/matdesk-plan.md, step 10 D; compact since the start page was rebuilt, calm since the polish of 0.7): a card on the page with a soft
+/// shadow (<see cref="DeskLook.Card"/>, no line around it), and in its head the mark of the direction - a rounded tile in the direction's own tint (<see cref="Directions.ToneOf"/>: the incoming side
+/// blue, the outgoing side the accent) with the arrow of the way (↓ comes in, ↑ goes out; its tip and its name for a screen reader say the way, "Anderer PC → Dieser PC" / "Dieser PC → Anderer PC") -,
+/// the heading ("Zugriff auf diesen PC" / "Anderen PC fernsteuern") and what belongs to it (a state, a switch, the server). The body holds two or three short rows. Nobody has to read to see which side
+/// is which. The tint is MatDesktop's (never a colour of its own), light and dark.
 /// </summary>
 public static class DirectionCard
 {
@@ -32,20 +34,22 @@ public static class DirectionCard
     public static (string From, string To) Ends(Direction direction) => direction == Direction.Incoming ? ("Anderer PC", "Dieser PC") : ("Dieser PC", "Anderer PC");
 
     /// <summary>
-    /// The tile: a tinted head in ONE line (the arrow, the heading, <paramref name="beside"/> right after the heading - it gets the room that is left and its words end in "…" where that is too little - and
-    /// <paramref name="right"/> at the right end), then the rows of <paramref name="content"/>. <paramref name="title"/> is the heading (a narrow tile sets it smaller, <see cref="SetNarrow"/>).
+    /// The tile: a head in ONE line (the mark, the heading, <paramref name="beside"/> right after the heading - it gets the room that is left and its words end in "…" where that is too little - and
+    /// <paramref name="right"/> at the right end), then the rows of <paramref name="content"/>. <paramref name="title"/> is the heading (a narrow tile sets it smaller, <see cref="SetNarrow"/>),
+    /// <paramref name="mark"/> the tinted tile of the arrow.
     /// </summary>
-    public static Border Build(Direction direction, IEnumerable<Control> content, out Border head, out TextBlock title, Control? beside = null, Control? right = null)
+    public static Border Build(Direction direction, IEnumerable<Control> content, out Border head, out TextBlock title, out Border mark, Control? beside = null, Control? right = null)
     {
         var tone = Directions.ToneOf(direction);
         var (from, to) = Ends(direction);
-        var arrow = Ui.IconTile(direction == Direction.Incoming ? "arrow-down" : "arrow-up", 28, 16, "Mat.Surface", Tones.Text(tone));
+        var arrow = mark = Ui.IconTile(direction == Direction.Incoming ? "arrow-down" : "arrow-up", 30, 16, Tones.Background(tone), Tones.Text(tone));
+        arrow.CornerRadius = new CornerRadius(9);
         arrow.VerticalAlignment = VerticalAlignment.Center;
         arrow.Margin = new Thickness(0, 0, 10, 0);
         AutomationProperties.SetName(arrow, $"{from} nach {to}");
         ToolTip.SetTip(arrow, $"{from} → {to}");
-        title = new TextBlock { Text = Heading(direction), FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), TextTrimming = TextTrimming.CharacterEllipsis };
-        title.Use(TextBlock.ForegroundProperty, Tones.Text(tone));
+        title = new TextBlock { Text = Heading(direction), FontSize = DeskLook.Type.Card, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+        title.Use(TextBlock.ForegroundProperty, "Mat.Text");
         ToolTip.SetTip(title, Heading(direction));
 
         // the heading at the left, what belongs to it at the right: one line, whatever the width (what is beside the heading gives way first)
@@ -68,27 +72,25 @@ public static class DirectionCard
             line.Children.Add(title);
         }
 
-        head = new Border { Padding = new Thickness(12, 4, 10, 4), MinHeight = 40, Child = line };
-        head.Use(Border.BackgroundProperty, Tones.Background(tone));
+        head = new Border { Padding = new Thickness(16, 10, 14, 0), Child = line };
+        head.Use(Border.BackgroundProperty, "Mat.Surface");
         AutomationProperties.SetName(head, Heading(direction));
 
-        var body = new StackPanel { Margin = new Thickness(12, 8, 12, 10), Spacing = 6 };
+        var body = new StackPanel { Margin = new Thickness(16, 8, 16, 10), Spacing = 6 };
         foreach (var control in content)
         {
             body.Children.Add(control);
         }
 
-        var card = new Border { Child = new DockPanel { Children = { Ui.Docked(head, Dock.Top), body } }, ClipToBounds = true }.Themed("MatCard");
-        card.Padding = new Thickness(0);
-        card.Use(Border.BorderBrushProperty, Tones.Strong(tone));
-        card.BorderThickness = new Thickness(1.5);
+        var card = DeskLook.Card(new DockPanel { Children = { Ui.Docked(head, Dock.Top), body } }, new Thickness(0));
+        head.CornerRadius = new CornerRadius(DeskLook.CardRadius, DeskLook.CardRadius, 0, 0);
         return card;
     }
 
     /// <summary>A narrow tile (its rows show their short forms) takes a smaller heading, so that the head stays in one line.</summary>
     public static void SetNarrow(TextBlock title, bool narrow)
     {
-        title.FontSize = narrow ? MatTokens.Type.FsMd : MatTokens.Type.FsLg;
+        title.FontSize = narrow ? MatTokens.Type.FsMd : DeskLook.Type.Card;
         title.Margin = new Thickness(0, 0, narrow ? 6 : 10, 0);
     }
 }

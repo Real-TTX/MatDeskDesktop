@@ -54,6 +54,7 @@ internal sealed class TestData : IDisposable
         ElevatedAgent.RunnerForTests = null;
         // no agent installed, whatever this computer has (a real one would show "Agent entfernen" in every test)
         ElevatedAgent.InstalledProgramForTests = () => Path.Combine(Path.GetTempPath(), "matdesk-uitests", "no-agent", "matgate-agent");
+        UnattendedAccess.AgentIsDeskForTests = () => null;
         UnattendedAccess.OnlineWaitForTests = null;
         UnattendedAccess.PollForTests = TimeSpan.FromSeconds(1);
         MachineIdentity.ForTests = "test-machine-1";

@@ -132,7 +132,8 @@ public sealed partial class SessionView
         var minimize = BarButton("minus", "Minimieren", () => MinimizeRequested?.Invoke(this, EventArgs.Empty), compact: true);
         var leave = BarButton("zoom-out", "Vollbild beenden", ToggleFullScreen);
         var disconnect = BarButton("power", "Trennen", () => Stop("Getrennt."));
-        disconnect.Themed("MatButton.Danger");
+        disconnect.Themed(Look.DeskLook.DangerButton);
+        disconnect.Classes.Add(Look.DeskLook.OwnLook);
 
         var separator = new Border { Width = 1, Margin = new Thickness(4, 6) }.Use(Border.BackgroundProperty, "Mat.Border");
         _fullBar.Child = new StackPanel
@@ -145,10 +146,10 @@ public sealed partial class SessionView
         _fullBar.Margin = new Thickness(12, 10, 12, 0);
         _fullBar.HorizontalAlignment = HorizontalAlignment.Center;
         _fullBar.VerticalAlignment = VerticalAlignment.Top;
-        _fullBar.CornerRadius = new CornerRadius(14);
-        _fullBar.BorderThickness = new Thickness(1);
+        _fullBar.CornerRadius = new CornerRadius(Look.DeskLook.CardRadius);
+        Look.DeskLook.Elevate(_fullBar, Look.Lift.Floating);
+        Look.DeskLook.QuietTools(_fullBar);
         _fullBar.Use(Border.BackgroundProperty, "Mat.Surface");
-        _fullBar.Use(Border.BorderBrushProperty, "Mat.Border");
         _fullBar.IsVisible = false;
         AutomationProperties.SetName(_fullBar, "Leiste der Sitzung");
 

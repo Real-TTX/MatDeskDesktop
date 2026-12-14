@@ -44,7 +44,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
     private readonly Button _secureAttention = Ui.Button("keyboard", "Strg+Alt+Entf");
     private readonly Button _fullScreen = Ui.Button("zoom-in", "Vollbild");
     private readonly Button _dock = new();
-    private readonly Button _disconnect = Ui.Button("power", "Trennen", "MatButton.Danger");
+    private readonly Button _disconnect = Ui.Button("power", "Trennen", Look.DeskLook.DangerButton);
     private readonly HashSet<PhysicalKey> _keysDown = [];
     private WriteableBitmap? _bitmap;
     private DeskScreen? _backend;
@@ -84,7 +84,8 @@ public sealed partial class SessionView : UserControl, IScreenHost
         // Abdocken, Trennen. Below it the status bar (SessionView.Status).
         var (direction, badge, request, modeMessage) = BuildMode();
         var bar = new DockPanel { Margin = new Thickness(12, 7), LastChildFill = true };
-        bar.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _reconnect, _controlInstead, request, BuildPermanent(), BuildShare(), BuildUsb(), BuildConnection(), BuildMonitors(), _secureAttention, _fullScreen, _dock, _disconnect } }, Dock.Right));
+        var tools = _tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { _reconnect, _controlInstead, request, BuildPermanent(), BuildShare(), BuildUsb(), BuildConnection(), BuildMonitors(), _secureAttention, _fullScreen, _dock, _disconnect } };
+        bar.Children.Add(Ui.Docked(tools, Dock.Right));
         bar.Children.Add(Ui.Docked(new Border { Margin = new Thickness(0, 0, 12, 0), Child = _pill, VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
         // The badge and the name of the other computer (it shrinks with an ellipsis when the window is narrow); the direction in words and the way it goes (the server) are in the tip, the status bar below and the tab.
         var left = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"), ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
@@ -93,6 +94,12 @@ public sealed partial class SessionView : UserControl, IScreenHost
         left.Children.Add(Ui.Cell(_limitBadge, 0, 1));
         left.Children.Add(Ui.Cell(direction, 0, 2));
         bar.Children.Add(left);
+        // the tools of the bar without lines: ghosts, "Trennen" in the soft tint of danger, the one main action (Neu verbinden, Stattdessen steuern) filled
+        Look.DeskLook.QuietTools(bar);
+        // where the bar is too narrow for every word, the tools show their icons only (the words are their tips) - the state, the mode and the name keep their room, "Trennen" its word
+        // (again when tools come or go: the stack changes its size then)
+        bar.SizeChanged += (_, e) => FitTools(e.NewSize.Width);
+        tools.SizeChanged += (_, _) => FitTools(bar.Bounds.Width);
 
         _overlayTitle.Use(TextBlock.ForegroundProperty, "Mat.Text");
         _overlayText.Themed("MatText.Muted");
@@ -104,7 +111,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _surface.Child = new Panel { Children = { _image, BuildPointer(), _perf, _overlay, _transferBar, BuildSelfHint(), BuildFullBar() } };
 
         var root = new DockPanel();
-        _barHost = new Border { Child = bar, BorderThickness = new Thickness(0, 0, 0, 1) }.Use(Border.BackgroundProperty, "Mat.Surface").Use(Border.BorderBrushProperty, "Mat.Border");
+        _barHost = new Border { Child = bar, BorderThickness = new Thickness(0, 0, 0, 1), ZIndex = 1 }.Use(Border.BackgroundProperty, "Mat.Surface").Use(Border.BorderBrushProperty, "Mat.Border").Use(Border.BoxShadowProperty, Look.DeskLook.ShadowKey(Look.Lift.Card));
         root.Children.Add(Ui.Docked(_barHost, Dock.Top));
         root.Children.Add(Ui.Docked(modeMessage, Dock.Top));
         root.Children.Add(Ui.Docked(_permanentMessage, Dock.Top));
@@ -771,5 +778,63 @@ public sealed partial class SessionView : UserControl, IScreenHost
     {
         _keysDown.Clear();
         Send(new JsonObject { ["t"] = "r" });
+    }
+
+    // ---- a narrow bar ----
+
+    private StackPanel? _tools;
+    private bool _toolsCompact;
+    private double _toolsFullWidth;
+
+    /// <summary>Whether the bar's tools show their icons only because the bar is narrow (tests).</summary>
+    internal bool ToolsCompact => _toolsCompact;
+
+    /// <summary>"Trennen" of the bar (tests).</summary>
+    internal Button DisconnectButton => _disconnect;
+
+    /// <summary>The bar above the session (tests).</summary>
+    internal Border BarHost => _barHost;
+
+    // The labels of the tools' IconLabels (all but "Trennen" and a filled main action): hidden where the words do not fit beside the state, the mode and the name (about 300 DIP).
+    private void FitTools(double width)
+    {
+        if (_tools is null)
+        {
+            return;
+        }
+
+        if (!_toolsCompact)
+        {
+            // the width the tools want with every word: a horizontal stack measures its children without a limit (the bar cuts only the stack)
+            var shown = _tools.Children.Where(child => child.IsVisible).ToList();
+            _toolsFullWidth = shown.Sum(child => child.DesiredSize.Width) + Math.Max(0, shown.Count - 1) * _tools.Spacing;
+        }
+
+        if (width <= 0)
+        {
+            return;
+        }
+
+        var compact = _toolsFullWidth > width - 300;
+        if (compact == _toolsCompact)
+        {
+            return;
+        }
+
+        _toolsCompact = compact;
+        foreach (var button in Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(_tools).OfType<Button>())
+        {
+            // "Trennen" and a filled main action keep their words
+            if (button == _disconnect || button.Classes.Contains(Look.DeskLook.OwnLook) || button.Content is not IconLabel label || label.Text.Length == 0)
+            {
+                continue;
+            }
+
+            label.IsTextVisible = !compact;
+            if (ToolTip.GetTip(button) is null)
+            {
+                ToolTip.SetTip(button, label.Text);
+            }
+        }
     }
 }
