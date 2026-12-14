@@ -53,6 +53,8 @@ internal sealed class TestData : IDisposable
         AgentPackage.HandlerForTests = null;
         ElevatedAgent.RunnerForTests = null;
         ElevatedAgent.InstalledProgramForTests = null;
+        // The real status pipe of this PC (an ordinary Matgate agent may run here) is never asked: an installed test agent does not answer.
+        UnattendedAccess.AgentIsDeskForTests = () => null;
         UnattendedAccess.OnlineWaitForTests = null;
         UnattendedAccess.ExistingDescriptionForTests = null;
         UnattendedAccess.PollForTests = TimeSpan.FromSeconds(1);
