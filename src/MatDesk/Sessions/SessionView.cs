@@ -97,7 +97,9 @@ public sealed partial class SessionView : UserControl, IScreenHost
         // the tools of the bar without lines: ghosts, "Trennen" in the soft tint of danger, the one main action (Neu verbinden, Stattdessen steuern) filled
         Look.DeskLook.QuietTools(bar);
         // where the bar is too narrow for every word, the tools show their icons only (the words are their tips) - the state, the mode and the name keep their room, "Trennen" its word
-        bar.LayoutUpdated += (_, _) => FitTools(bar.Bounds.Width);
+        // (again when tools come or go: the stack changes its size then)
+        bar.SizeChanged += (_, e) => FitTools(e.NewSize.Width);
+        tools.SizeChanged += (_, _) => FitTools(bar.Bounds.Width);
 
         _overlayTitle.Use(TextBlock.ForegroundProperty, "Mat.Text");
         _overlayText.Themed("MatText.Muted");
