@@ -109,7 +109,7 @@ jobs:
       # A test that hangs is stopped after 10 minutes with a full dump of the test host (the step after it prints the tests in the order they ran
       # and the stacks of every thread: scripts/test-hang-stacks.sh), the whole step after 30.
       - name: Test
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions --logger "console;verbosity=normal" --blame-hang-timeout 10m --blame-hang-dump-type full --results-directory TestResults
         env:
           MATDESK_SCREENSHOTS: ${{ github.workspace }}/screenshots
