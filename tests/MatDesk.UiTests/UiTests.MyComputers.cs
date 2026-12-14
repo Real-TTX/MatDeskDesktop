@@ -32,8 +32,9 @@ public sealed partial class UiTests
         entry.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
+    // What a row says: the words in it and its tip (the row shows the name, the ID, system and server and the state; how it came to be, when it was seen and connected and the standard mode are its tip).
     private static string TextOf(Control? row) =>
-        row is null ? "" : string.Join("\n", row.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? ""));
+        row is null ? "" : string.Join("\n", row.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? "").Append(ToolTip.GetTip(row) as string ?? ""));
 
     private static void LoadedComputers(MainWindow window, int count) =>
         WaitFor(() => window.StartPage.Computers.Computers.Count == count, window);
@@ -113,7 +114,7 @@ public sealed partial class UiTests
         Assert.Equal(["Büro-PC Anna"], page.Computers.ShownSections.SelectMany(section => section.Computers).Select(computer => computer.Name));
         page.Computers.SearchBox.Text = "gibt es nirgends";
         Settle(window);
-        Assert.Equal("Nichts gefunden.", page.Computers.HintText);
+        Assert.Equal("Nichts gefunden. Gesucht wird in Name, ID, Notiz und Gruppe.", page.Computers.HintText);
         page.Computers.SearchBox.Text = "";
         Settle(window);
 

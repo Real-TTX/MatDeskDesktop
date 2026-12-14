@@ -11,6 +11,7 @@ using Matgate.Agent.Desk;
 using QuickDesk.Business;
 using MatDesk.Core.Business;
 using MatDesk.Share;
+using MatDesk.Look;
 
 namespace QuickDesk.Windows;
 
@@ -55,7 +56,7 @@ public sealed class QuickDeskWindow : MatWindow
     private readonly TextBlock _platformHint = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
     private readonly Button _quit = Ui.Button("power", "Beenden");
     private readonly Button _otherAddress = Ui.Button("edit", "Andere Adresse");
-    private readonly Button _revoke = Ui.Button("eye", "Nur noch ansehen lassen");
+    private readonly Button _revoke = Ui.Button("eye", "Nur noch ansehen lassen", MatDesk.Look.DeskLook.QuietButton);
     private readonly TextBlock _fixedNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private readonly ToggleSwitch _shareClipboard = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _shareFiles = new() { OnContent = "", OffContent = "" };
@@ -101,7 +102,7 @@ public sealed class QuickDeskWindow : MatWindow
         SizeToContent = SizeToContent.Height;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        this.Use(BackgroundProperty, "Mat.Surface");
+        this.Use(BackgroundProperty, "Mat.Bg");
 
         _serverClaim.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
         _status.Use(TextBlock.ForegroundProperty, "Mat.Text");
@@ -269,9 +270,8 @@ public sealed class QuickDeskWindow : MatWindow
         var state = new DockPanel { HorizontalAlignment = HorizontalAlignment.Center, LastChildFill = true, Children = { _statusDot, _status } };
         var codes = new Border
         {
-            Padding = new Thickness(20, 18, 20, 20),
-            CornerRadius = new CornerRadius(14),
-            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(DeskLook.CardRadius + 2),
+            Padding = new Thickness(20, 18, 20, 22),
             Child = new StackPanel
             {
                 Children =
@@ -284,7 +284,7 @@ public sealed class QuickDeskWindow : MatWindow
                     passwordRow,
                 },
             },
-        }.Use(Border.BackgroundProperty, "Mat.AccentSoft").Use(Border.BorderBrushProperty, "Mat.AccentSoftStrong");
+        }.Use(Border.BackgroundProperty, "Mat.Surface").Elevate(Lift.Raised);
         _invitedNote.Margin = new Thickness(0, 6, 0, 0);
         _connectionPanel = new StackPanel { Margin = new Thickness(0, 16, 0, 0), Children = { codes, _permanentCard, _sharePanel, _hint } };
 
@@ -477,7 +477,7 @@ public sealed class QuickDeskWindow : MatWindow
     }
 
     private static Border Card(Control content, double padding = 20) =>
-        new Border { Child = content, Padding = new Thickness(padding) }.Themed("MatCard");
+        DeskLook.Card(content, new Thickness(padding));
 
     private async void ConnectToTypedAddress()
     {

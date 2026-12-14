@@ -4,11 +4,11 @@
              xmlns:controls="using:MatDesk.Controls"
              x:Class="MatDesk.Pages.AboutPage">
   <!-- About MatDesk: reached through the version at the foot of the menu (DESK-04); the version reads as everywhere (SETUP-07). -->
-  <Border Background="{DynamicResource Mat.Surface}">
+  <Border Background="{DynamicResource Mat.Bg}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="36,28" MaxWidth="680" HorizontalAlignment="Left" Spacing="18">
         <TextBlock Text="Über MatDesk" Theme="{StaticResource MatText.PageTitle}" />
-        <Border Theme="{StaticResource MatCard}" Padding="24">
+        <Border Theme="{StaticResource Desk.Card}" Padding="24">
           <StackPanel Spacing="18">
             <StackPanel Orientation="Horizontal" Spacing="18">
               <Image Source="/Assets/logo-256.png" Width="88" Height="88" RenderOptions.BitmapInterpolationMode="HighQuality" />

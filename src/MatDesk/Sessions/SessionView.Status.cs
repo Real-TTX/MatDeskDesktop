@@ -71,10 +71,10 @@ public sealed partial class SessionView
         {
             CornerRadius = new CornerRadius(999);
             Padding = new Thickness(8, 1);
-            BorderThickness = new Thickness(1);
+            BorderThickness = new Thickness(0);
             VerticalAlignment = VerticalAlignment.Center;
             Child = _text;
-            this.Use(BackgroundProperty, "Mat.Bg");
+            this.Use(BackgroundProperty, "Mat.Surface2");
             this.Use(BorderBrushProperty, "Mat.Border");
             Tone(null);
             IsVisible = false;
