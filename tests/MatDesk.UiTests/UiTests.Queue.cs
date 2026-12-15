@@ -13,8 +13,8 @@ using MatDesk.Dialogs;
 namespace MatDesk.UiTests;
 
 /// <summary>
-/// Step 16 D (docs/thixdesk-plan.md, "MatDesk-App (Betrachter)"): "Wartet jetzt" says who of the organisation took a waiting customer ("übernommen von …"); a QuickDesk invitation on a
-/// server that keeps designs sends no design (the server takes the organisation's default - the Desk-API has no list of designs for the app) and links to the organisation's pages in the browser.
+/// Step 16 D (docs/thixdesk-plan.md, "MatDesk-App (Betrachter)"): "Wartet jetzt" says who of the organisation took a waiting customer ("übernommen von …"); a QuickDesk invitation asks for the design where the organisation has several
+/// (GET /app/api/desk/designs, the default preselected), sends none otherwise (the server takes the default) and links to the organisation's pages in the browser.
 /// </summary>
 public sealed partial class UiTests
 {
@@ -102,16 +102,128 @@ public sealed partial class UiTests
         window.Close();
     }
 
-    // The sample server that lists "brand" and keeps what the invitations asked for.
+    [AvaloniaFact]
+    public void With_several_designs_the_invitation_asks_for_one_with_the_default_preselected_and_sends_it()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        var recorder = new BrandRecorder { Designs = [new("schule", "Schule", false), new("haupt", "Hauptmarke", true)] };
+        DeskServers.HandlerForTests = () => new BrandRecorder.Handler(recorder) { InnerHandler = new SampleData.Server() };
+        var window = Open();
+        var page = window.StartPage;
+        WaitFor(() => page.Sessions.ItemCount == 2, window);
+
+        page.QuickDeskButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WaitFor(() => PromptDialog.Current is not null, window);
+        PromptDialog.Current!.Answer("Frau Müller");
+        WaitFor(() => ChoiceDialog.Current is not null, window);
+
+        // the default first and preselected
+        Assert.Equal(["Hauptmarke (Standard)", "Schule"], ChoiceDialog.Current!.Options);
+        Assert.Equal(0, ChoiceDialog.Current.Selected);
+        Save(ChoiceDialog.Current, "start-invite-design-choice");
+        ChoiceDialog.Current.Answer(1);
+        WaitFor(() => page.InviteCard is not null, window);
+
+        Assert.Equal("schule", Assert.Single(recorder.Invites)["designId"]?.GetValue<string>());
+        var texts = page.InviteCard!.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? "").ToList();
+        Assert.Contains("QuickDesk erscheint im Design „Schule“. Designs und Dauer-Links pflegen Sie im Browser.", texts);
+        Assert.Contains(page.InviteCard!.GetVisualDescendants().OfType<Button>(), button => AutomationProperties.GetName(button) == "Firma verwalten …");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_cancelled_design_choice_makes_no_invitation()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        var recorder = new BrandRecorder { Designs = [new("schule", "Schule", false), new("haupt", "Hauptmarke", true)] };
+        DeskServers.HandlerForTests = () => new BrandRecorder.Handler(recorder) { InnerHandler = new SampleData.Server() };
+        var window = Open();
+        var page = window.StartPage;
+        WaitFor(() => page.Sessions.ItemCount == 2, window);
+
+        page.QuickDeskButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WaitFor(() => PromptDialog.Current is not null, window);
+        PromptDialog.Current!.Answer("Frau Müller");
+        WaitFor(() => ChoiceDialog.Current is not null, window);
+        ChoiceDialog.Current!.Answer(null);
+        Settle(window);
+
+        Assert.Empty(recorder.Invites);
+        Assert.Null(page.InviteCard);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void With_one_design_nothing_is_asked_and_none_is_sent()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        var recorder = new BrandRecorder { Designs = [new("haupt", "Hauptmarke", true)] };
+        DeskServers.HandlerForTests = () => new BrandRecorder.Handler(recorder) { InnerHandler = new SampleData.Server() };
+        var window = Open();
+        var page = window.StartPage;
+        WaitFor(() => page.Sessions.ItemCount == 2, window);
+
+        page.QuickDeskButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WaitFor(() => PromptDialog.Current is not null, window);
+        PromptDialog.Current!.Answer("Frau Müller");
+        WaitFor(() => page.InviteCard is not null, window);
+
+        Assert.Null(ChoiceDialog.Current);
+        Assert.Equal(1, recorder.DesignRequests);
+        Assert.False(Assert.Single(recorder.Invites).ContainsKey("designId"));
+        Assert.Contains(DeskQueueWords.DefaultDesign, page.InviteCard!.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? ""));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_server_that_signed_this_computer_out_says_so_when_the_designs_are_asked_and_makes_no_invitation()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        var recorder = new BrandRecorder { DesignsUnauthorized = true };
+        DeskServers.HandlerForTests = () => new BrandRecorder.Handler(recorder) { InnerHandler = new SampleData.Server() };
+        var window = Open();
+        var page = window.StartPage;
+        WaitFor(() => page.Sessions.ItemCount == 2, window);
+
+        page.QuickDeskButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WaitFor(() => PromptDialog.Current is not null, window);
+        PromptDialog.Current!.Answer("Frau Müller");
+        WaitFor(() => page.Message.Text?.Contains("nicht mehr angemeldet", StringComparison.Ordinal) == true, window);
+
+        Assert.Empty(recorder.Invites);
+        Assert.Null(page.InviteCard);
+        Assert.Null(ChoiceDialog.Current);
+        window.Close();
+    }
+
+    // The sample server that lists "brand", answers the designs and keeps what the invitations asked for.
     private sealed class BrandRecorder
     {
         public List<JsonObject> Invites { get; } = [];
+
+        public List<DeskDesignChoice> Designs { get; init; } = [];
+
+        public bool DesignsUnauthorized { get; init; }
+
+        public int DesignRequests { get; set; }
 
         public sealed class Handler(BrandRecorder recorder) : DelegatingHandler
         {
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
                 var path = request.RequestUri!.AbsolutePath;
+                if (path == DeskApi.DesignsPath)
+                {
+                    recorder.DesignRequests++;
+                    return recorder.DesignsUnauthorized || request.Headers.Authorization is null
+                        ? new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized)
+                        : new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = JsonContent.Create(recorder.Designs, options: DeskApi.Json) };
+                }
+
                 if (path == DeskApi.InvitesPath && request.Content is not null)
                 {
                     var body = await request.Content.ReadFromJsonAsync<JsonObject>(cancellationToken);

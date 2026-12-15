@@ -49,6 +49,34 @@ public static class DeskClient
         return answer ?? throw new BusinessException($"„{account.Name}“ hat keine Einladung geliefert.");
     }
 
+    /// <summary>
+    /// Step 16: the designs the signed-in person may give an invitation (<c>GET /app/api/desk/designs</c>, feature "brand"): ids checked (<see cref="DeskApi.IsDesignId"/>), names cleaned like a
+    /// design's name, at most <see cref="DeskApi.MaxDesignChoices"/>, the default first. Empty on a server without designs; a 401 signs this computer out (as every Desk call).
+    /// </summary>
+    public static async Task<IReadOnlyList<DeskDesignChoice>> DesignsAsync(Guid serverId, CancellationToken cancellationToken = default)
+    {
+        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var designs = await CallAsync(account, token, http => http.GetFromJsonAsync<List<DeskDesignChoice>>(account.ServerUrl + DeskApi.DesignsPath, DeskApi.Json, cancellationToken), cancellationToken);
+        var clean = new List<DeskDesignChoice>();
+        foreach (var design in designs ?? [])
+        {
+            if (design is null || !DeskApi.IsDesignId(design.Id) || clean.Any(known => known.Id == design.Id))
+            {
+                continue;
+            }
+
+            clean.Add(design with { Name = DeskBrandText.Clean(design.Name, DeskBrandLimits.InternalNameLength) ?? design.Id });
+            if (clean.Count == DeskApi.MaxDesignChoices)
+            {
+                break;
+            }
+        }
+
+        // one default at most: the first the server marks
+        var defaultId = clean.FirstOrDefault(design => design.IsDefault)?.Id;
+        return [.. clean.Select(design => design with { IsDefault = design.Id == defaultId }).OrderByDescending(design => design.IsDefault)];
+    }
+
     /// <summary>The server's reason for refusing an invitation, in words: its address cannot go into the name of a QuickDesk file.</summary>
     private static async Task<string> InviteRefusalAsync(DeskServerAccount account, HttpResponseMessage response, CancellationToken cancellationToken)
     {

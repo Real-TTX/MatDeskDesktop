@@ -318,6 +318,38 @@ public sealed partial class DeskTests
     }
 
     [Fact]
+    public async Task Step16TheDesignsForAnInvitationAreReadCleanedAndASignOutIsNoticed()
+    {
+        using var data = new TestData();
+        var fake = new FakeDeskServer();
+        var account = Add(fake);
+        await DeskServers.SignInAsync(account.Id, Browser(fake));
+
+        // none: an empty list
+        Assert.Empty(await DeskClient.DesignsAsync(account.Id));
+
+        // the default first, names cleaned, a bad id and a second entry of the same id left out
+        fake.Designs =
+        [
+            new("schule", "Schule", false),
+            new("haupt", "Hauptmarke‮", true),
+            new("../x", "Böse", false),
+            new("schule", "Doppelt", false),
+        ];
+        var designs = await DeskClient.DesignsAsync(account.Id);
+        Assert.Equal(new[] { ("haupt", "Hauptmarke", true), ("schule", "Schule", false) }, designs.Select(design => (design.Id, design.Name, design.IsDefault)));
+        Assert.Equal("Hauptmarke (Standard)", DeskQueueWords.DesignOption(designs[0]));
+        Assert.Equal("QuickDesk erscheint im Design „Schule“. Designs und Dauer-Links pflegen Sie im Browser.", DeskQueueWords.DesignLine(designs[1]));
+        Assert.Equal(DeskQueueWords.DefaultDesign, DeskQueueWords.DesignLine(null));
+
+        // signed out on the server: said in words, and the account is signed out here
+        fake.TokenValid = false;
+        var signedOut = await Assert.ThrowsAsync<BusinessException>(() => DeskClient.DesignsAsync(account.Id));
+        Assert.Contains("nicht mehr angemeldet", signedOut.Message, StringComparison.Ordinal);
+        Assert.False(DeskServers.Find(account.Id)!.IsSignedIn);
+    }
+
+    [Fact]
     public async Task ASignedOutDeviceIsNoticedAndTheNextUseAsksToSignInAgain()
     {
         using var data = new TestData();

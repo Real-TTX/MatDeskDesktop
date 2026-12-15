@@ -25,13 +25,7 @@ public sealed partial class DeskScreen
 
     /// <summary>Whether PyroWave runs here (tests: without a graphics card).</summary>
     internal static Func<string?> PyrowaveProblem { get; set; } = () =>
-        PyrowaveHasBuild ? Pyrowave.UnavailableReason : "auf einem Mac mit Intel-Prozessor gibt es PyroWave nicht";
-
-    // Whether native/pyrowave has a library for this system at all (Windows, Linux, macOS on Apple silicon) - the core's Pyrowave.HasBuild, written out here: the step-16 core
-    // (plan/desk-step16-branding, 3ef817d) branched off before PyroWave on macOS and lacks it; the result is the same with either core.
-    private static bool PyrowaveHasBuild =>
-        OperatingSystem.IsWindows() || OperatingSystem.IsLinux() ||
-        (OperatingSystem.IsMacOS() && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64);
+        Pyrowave.HasBuild ? Pyrowave.UnavailableReason : "auf einem Mac mit Intel-Prozessor gibt es PyroWave nicht";
 
     private readonly BgrxPicture _waved = new();
     private readonly object _lanGate = new();

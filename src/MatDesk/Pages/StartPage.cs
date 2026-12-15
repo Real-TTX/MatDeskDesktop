@@ -774,21 +774,53 @@ public sealed class StartPage : UserControl
 
     private async Task CreateInviteAsync()
     {
-        if (Server is not { IsSignedIn: true })
+        if (Server is not { IsSignedIn: true } account)
         {
             return;
         }
 
         var note = await PromptDialog.AskAsync(Ui.WindowOf(this), "QuickDesk erstellen",
             "Für wen? (Notiz, nur für dich – zum Beispiel „Frau Müller“)", "", "Erstellen");
-        if (note is not null)
+        if (note is null)
         {
-            await MakeInviteAsync(note);
+            return;
         }
+
+        // Step 16: on a server with designs the supporter chooses one when the organisation has more than one (its default preselected); one design or none: nothing is asked
+        // and nothing sent (the server takes the default).
+        DeskDesignChoice? design = null;
+        if (DeskServers.Carries(await DeskServers.InfoAsync(account), DeskApi.FeatureBrand))
+        {
+            IReadOnlyList<DeskDesignChoice> designs;
+            try
+            {
+                designs = await DeskClient.DesignsAsync(account.Id);
+            }
+            catch (BusinessException exception)
+            {
+                _message.Show(exception.Message, InfoSeverity.Error);
+                ShowServerState();
+                return;
+            }
+
+            if (designs.Count > 1)
+            {
+                var index = await ChoiceDialog.AskAsync(Ui.WindowOf(this), DeskQueueWords.ChooseDesignTitle, DeskQueueWords.ChooseDesignLabel,
+                    [.. designs.Select(DeskQueueWords.DesignOption)], Math.Max(0, designs.ToList().FindIndex(choice => choice.IsDefault)), "Erstellen");
+                if (index is not { } chosen)
+                {
+                    return;
+                }
+
+                design = designs[chosen];
+            }
+        }
+
+        await MakeInviteAsync(note, design);
     }
 
-    /// <summary>Asks the server for an invitation (the note is for the supporter) and shows its card.</summary>
-    internal async Task MakeInviteAsync(string note)
+    /// <summary>Asks the server for an invitation (the note is for the supporter; <paramref name="design"/> = the chosen design, null = the server's default) and shows its card.</summary>
+    internal async Task MakeInviteAsync(string note, DeskDesignChoice? design = null)
     {
         if (Server is not { IsSignedIn: true } account)
         {
@@ -798,11 +830,9 @@ public sealed class StartPage : UserControl
         _quickDesk.IsEnabled = false;
         try
         {
-            // Step 16: no design is sent - the Desk-API has no list of an organisation's designs for the app, so the server takes the organisation's default; where the server keeps
-            // designs (feature "brand") the card says so and links to the organisation's pages in the browser ("Firma verwalten …").
-            var invite = await DeskClient.CreateInviteAsync(account.Id, note);
+            var invite = await DeskClient.CreateInviteAsync(account.Id, note, designId: design?.Id);
             var brand = DeskServers.Carries(await DeskServers.InfoAsync(account), DeskApi.FeatureBrand);
-            _invite.Content = InviteCardOf(account, invite, note.Trim(), brand);
+            _invite.Content = InviteCardOf(account, invite, note.Trim(), brand, design);
             _message.Hide();
             await LoadSessionsAsync();
         }
@@ -844,7 +874,7 @@ public sealed class StartPage : UserControl
     internal string? DownloadedFile { get; private set; }
 
     /// <summary>The invitation under the tiles: its code, the link of the program for each system with "Herunterladen" and "Kopieren", and what happens next; "Schließen" puts it away.</summary>
-    private Control InviteCardOf(DeskServerAccount account, InviteResponse invite, string note, bool brand = false)
+    private Control InviteCardOf(DeskServerAccount account, InviteResponse invite, string note, bool brand = false, DeskDesignChoice? design = null)
     {
         var code = new SelectableTextBlock { Text = invite.Code, FontSize = 24, FontWeight = FontWeight.SemiBold, LetterSpacing = 4, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") }
             .Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
@@ -896,13 +926,13 @@ public sealed class StartPage : UserControl
         };
         if (brand)
         {
-            // step 16: the design is the organisation's default (the app sends none); firm, team, designs and permanent links are kept in the browser
+            // step 16: the design chosen (or the organisation's default); firm, team, designs and permanent links are kept in the browser
             var manage = Menus.Small("external", DeskQueueWords.ManageOrganisation, DeskLook.QuietButton);
             AutomationProperties.SetName(manage, DeskQueueWords.ManageOrganisation);
             ToolTip.SetTip(manage, DeskQueueWords.OrganisationAddress(account.ServerUrl));
             manage.Click += (_, _) => Ui.OpenExternal(DeskQueueWords.OrganisationAddress(account.ServerUrl));
-            var design = new TextBlock { Text = DeskQueueWords.DefaultDesign, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted");
-            content.Children.Add(new DockPanel { Margin = new Thickness(0, 8, 0, 0), Children = { Ui.Docked(new Border { Margin = new Thickness(10, 0, 0, 0), Child = manage }, Dock.Right), design } });
+            var designLine = new TextBlock { Text = DeskQueueWords.DesignLine(design), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted");
+            content.Children.Add(new DockPanel { Margin = new Thickness(0, 8, 0, 0), Children = { Ui.Docked(new Border { Margin = new Thickness(10, 0, 0, 0), Child = manage }, Dock.Right), designLine } });
         }
 
         var card = DeskLook.Card(content, new Thickness(18, 12, 14, 16));
