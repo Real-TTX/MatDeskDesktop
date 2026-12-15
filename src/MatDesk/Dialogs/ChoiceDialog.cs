@@ -53,6 +53,9 @@ public sealed class ChoiceDialog : MatWindow
     /// <summary>The options as shown (tests).</summary>
     internal IReadOnlyList<string> Options => (_choice.ItemsSource as IReadOnlyList<string>) ?? [];
 
+    /// <summary>The option chosen now (tests).</summary>
+    internal int Selected => _choice.SelectedIndex;
+
     /// <summary>Answers as the buttons would (tests); null: cancel.</summary>
     internal void Answer(int? index)
     {

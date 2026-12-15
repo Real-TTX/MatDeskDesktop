@@ -211,4 +211,34 @@ public sealed class QuickDeskNameTests
         Assert.Equal($"QuickDesk_{PlanCode}.exe", QuickDeskName.OwnFileName($@"C:\Users\Anna\Downloads\QuickDesk_{PlanCode}.exe", @"C:\Temp\.net\x\"));
         Assert.Null(QuickDeskName.OwnFileName(null, null));
     }
+
+    [Fact]
+    public void Step16_a_name_carries_a_permanent_link_in_l_instead_of_an_invitation()
+    {
+        // what the server writes for a permanent link (Mat.Desk.Server QuickDeskFiles.Code(..., link: true)): v stays 1, "l" instead of "i"
+        var name = Parse($"QuickDesk_{Code("{\"v\":1,\"u\":\"https://desk.example.com\",\"l\":\"k7q2m8px4r\"}")}.exe");
+        Assert.Equal("K7Q2M8PX4R", name.Link);
+        Assert.Null(name.Invite);
+        Assert.Equal("K7Q2M8PX4R", name.Code);
+
+        // written and read back: "l", never "i" beside it
+        var encoded = QuickDeskName.TryEncode(new Uri("https://desk.example.com"), "K7Q2", "Muster IT", link: "K7Q2M8PX4R")!;
+        var json = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(encoded[QuickDeskName.Prefix.Length..].Replace('-', '+').Replace('_', '/').PadRight((encoded.Length - QuickDeskName.Prefix.Length + 3) / 4 * 4, '=')));
+        Assert.Equal("{\"v\":1,\"u\":\"https://desk.example.com\",\"l\":\"K7Q2M8PX4R\",\"n\":\"Muster IT\"}", json);
+        Assert.True(QuickDeskName.TryParse(encoded + ".exe", out var read));
+        Assert.Equal(("K7Q2M8PX4R", (string?)null, "Muster IT"), (read!.Link, read.Invite, read.Name));
+
+        // a name with both is taken by its link; a link that is not ten characters is none (the invitation stays)
+        var both = Parse($"QuickDesk_{Code("{\"v\":1,\"u\":\"https://desk.example.com\",\"i\":\"K7Q2\",\"l\":\"K7Q2M8PX4R\"}")}.exe");
+        Assert.Equal(("K7Q2M8PX4R", (string?)null), (both.Link, both.Invite));
+        var shortLink = Parse($"QuickDesk_{Code("{\"v\":1,\"u\":\"https://desk.example.com\",\"i\":\"K7Q2\",\"l\":\"K7Q2M8\"}")}.exe");
+        Assert.Equal(((string?)null, "K7Q2"), (shortLink.Link, shortLink.Invite));
+
+        // a later version of the name is not read (v stays 1)
+        Assert.False(QuickDeskName.TryParse($"QuickDesk_{Code("{\"v\":2,\"u\":\"https://desk.example.com\",\"l\":\"K7Q2M8PX4R\"}")}.exe", out _));
+
+        // Create: the link wins, an invitation alone stays an invitation
+        Assert.Equal(("K7Q2M8PX4R", (string?)null), (QuickDeskName.Create(new Uri("https://desk.example.com"), "K7Q2", null, "k7q2-m8px-4r").Link, QuickDeskName.Create(new Uri("https://desk.example.com"), "K7Q2", null, "k7q2-m8px-4r").Invite));
+        Assert.Equal(((string?)null, "K7Q2", "K7Q2"), (QuickDeskName.Create(new Uri("https://desk.example.com"), "K7Q2", null).Link, QuickDeskName.Create(new Uri("https://desk.example.com"), "K7Q2", null).Invite, QuickDeskName.Create(new Uri("https://desk.example.com"), "K7Q2", null).Code));
+    }
 }

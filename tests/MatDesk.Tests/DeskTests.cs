@@ -220,11 +220,17 @@ public sealed partial class DeskTests
         // No note: none is sent.
         await DeskClient.CreateInviteAsync(account.Id, "   ");
         Assert.Null(fake.Invites[1]!.Note);
+
+        // Step 16: no design unless one is named (the app has no list of designs: the server takes the organisation's default); a named one goes as designId.
+        Assert.All(fake.Invites, request => Assert.Null(request!.DesignId));
+        await DeskClient.CreateInviteAsync(account.Id, "Frau Müller", designId: "schule");
+        Assert.Equal("schule", fake.Invites[2]!.DesignId);
     }
 
     [Theory]
     [InlineData("address_not_https", "https-Adresse")]
     [InlineData("address_too_long", "zu lang")]
+    [InlineData("unknown_design", "kennt dieses Design nicht")]
     [InlineData("something_else", "abgelehnt (400)")]
     public async Task AnInvitationTheServerRefusesIsToldInWords(string error, string expected)
     {
@@ -309,6 +315,38 @@ public sealed partial class DeskTests
         await Assert.ThrowsAsync<BusinessException>(() => DeskClient.DownloadQuickDeskAsync(account.Id, invite, "windows", folder));
 
         Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public async Task Step16TheDesignsForAnInvitationAreReadCleanedAndASignOutIsNoticed()
+    {
+        using var data = new TestData();
+        var fake = new FakeDeskServer();
+        var account = Add(fake);
+        await DeskServers.SignInAsync(account.Id, Browser(fake));
+
+        // none: an empty list
+        Assert.Empty(await DeskClient.DesignsAsync(account.Id));
+
+        // the default first, names cleaned, a bad id and a second entry of the same id left out
+        fake.Designs =
+        [
+            new("schule", "Schule", false),
+            new("haupt", "Hauptmarke‮", true),
+            new("../x", "Böse", false),
+            new("schule", "Doppelt", false),
+        ];
+        var designs = await DeskClient.DesignsAsync(account.Id);
+        Assert.Equal(new[] { ("haupt", "Hauptmarke", true), ("schule", "Schule", false) }, designs.Select(design => (design.Id, design.Name, design.IsDefault)));
+        Assert.Equal("Hauptmarke (Standard)", DeskQueueWords.DesignOption(designs[0]));
+        Assert.Equal("QuickDesk erscheint im Design „Schule“. Designs und Dauer-Links pflegen Sie im Browser.", DeskQueueWords.DesignLine(designs[1]));
+        Assert.Equal(DeskQueueWords.DefaultDesign, DeskQueueWords.DesignLine(null));
+
+        // signed out on the server: said in words, and the account is signed out here
+        fake.TokenValid = false;
+        var signedOut = await Assert.ThrowsAsync<BusinessException>(() => DeskClient.DesignsAsync(account.Id));
+        Assert.Contains("nicht mehr angemeldet", signedOut.Message, StringComparison.Ordinal);
+        Assert.False(DeskServers.Find(account.Id)!.IsSignedIn);
     }
 
     [Fact]

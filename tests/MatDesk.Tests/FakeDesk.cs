@@ -45,6 +45,9 @@ internal sealed class FakeDeskServer : HttpMessageHandler
 
     public List<InviteRequest?> Invites { get; } = [];
 
+    /// <summary>Step 16: the designs the person may give an invitation (GET /app/api/desk/designs).</summary>
+    public List<DeskDesignChoice> Designs { get; set; } = [];
+
     /// <summary>When set, an invitation is refused with 400 and this error (the server's address cannot go into a QuickDesk file).</summary>
     public string? InviteError { get; set; }
 
@@ -194,6 +197,8 @@ internal sealed class FakeDeskServer : HttpMessageHandler
 
         switch (path)
         {
+            case DeskApi.DesignsPath:
+                return Json(Designs);
             case DeskApi.SessionsPath:
                 return Json(Sessions);
             case DeskApi.InvitesPath:

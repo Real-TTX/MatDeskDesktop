@@ -80,6 +80,15 @@ public sealed class QuickDeskWindow : MatWindow
     private readonly Border _permanentCard;
     private readonly TextBlock _permanentTitle = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _permanentText = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Image _headLogo = new() { Source = Ui.Logo, Width = 30, Height = 30 };
+    private readonly TextBlock _headName = new() { Text = "QuickDesk", FontSize = MatTokens.Type.FsXl, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _welcome = new() { Text = "", TextWrapping = TextWrapping.Wrap, FontSize = MatTokens.Type.FsMd, Margin = new Thickness(0, 12, 0, 0), IsVisible = false };
+    private readonly TextBlock _brandNote = new() { Text = "", TextWrapping = TextWrapping.Wrap, FontSize = MatTokens.Type.FsSm };
+    private readonly WrapPanel _contacts = new() { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 8 };
+    private readonly Border _brandCard;
+    private readonly TextBlock _poweredBy = new() { Text = PoweredByText, FontSize = 11.5, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 0), IsVisible = false };
+    private QuickDeskBrandData? _brand;
+    private bool _addressChanged;
     private IQuickDeskHost? _host;
     private QuickDeskPhase _shown = QuickDeskPhase.NeedAddress;
     private bool _ended;
@@ -147,17 +156,25 @@ public sealed class QuickDeskWindow : MatWindow
             }
         };
 
-        // Head: the logo and the name; under it whom QuickDesk is connected to (the address - nobody can choose it freely - with what the server calls itself).
-        var header = new StackPanel
+        // Head: the logo and the name (a design's logo and shown name - step 16); under it whom QuickDesk is connected to (the address - nobody can choose it freely, no design changes it - with
+        // what the server calls itself).
+        var header = new DockPanel
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 10,
             Children =
             {
-                new Image { Source = Ui.Logo, Width = 30, Height = 30 },
-                new TextBlock { Text = "QuickDesk", FontSize = MatTokens.Type.FsXl, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
+                Ui.Docked(new Border { Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, Child = _headLogo }, Dock.Left),
+                _headName,
             },
         };
+        _headName.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        _welcome.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        _brandNote.Use(TextBlock.ForegroundProperty, "Mat.Text");
+        _poweredBy.Use(TextBlock.ForegroundProperty, "Mat.TextFaint");
+        AutomationProperties.SetName(_welcome, "Begrüßung");
+        AutomationProperties.SetName(_brandNote, "Hinweis Ihres Supports");
+        _brandCard = Card(new StackPanel { Spacing = 10, Children = { _brandNote, _contacts } }, padding: 16);
+        _brandCard.Margin = new Thickness(0, 12, 0, 0);
+        _brandCard.IsVisible = false;
         var shield = new MatIcon { Icon = "shield", Size = 18, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 10, 0) }.Use(MatIcon.ForegroundProperty, "Mat.TextMuted");
         var server = new DockPanel
         {
@@ -286,7 +303,7 @@ public sealed class QuickDeskWindow : MatWindow
             },
         }.Use(Border.BackgroundProperty, "Mat.Surface").Elevate(Lift.Raised);
         _invitedNote.Margin = new Thickness(0, 6, 0, 0);
-        _connectionPanel = new StackPanel { Margin = new Thickness(0, 16, 0, 0), Children = { codes, _permanentCard, _sharePanel, _hint } };
+        _connectionPanel = new StackPanel { Margin = new Thickness(0, 16, 0, 0), Children = { codes, _brandCard, _permanentCard, _sharePanel, _hint } };
 
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 18, 0, 0), Children = { _quit, _otherAddress } };
         // In a scroll viewer, as high as the content but never higher than the screen (an RDP window of 812 px cut "Beenden" off).
@@ -294,7 +311,7 @@ public sealed class QuickDeskWindow : MatWindow
         {
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-            Content = new StackPanel { Margin = new Thickness(24, 20, 24, 22), Children = { header, server, _addressPanel, _connectionPanel, footer } },
+            Content = new StackPanel { Margin = new Thickness(24, 20, 24, 22), Children = { header, _welcome, server, _addressPanel, _connectionPanel, footer, _poweredBy } },
         };
         Opened += (_, _) => MaxHeight = Math.Max(400, WorkArea().Height - 24);
 
@@ -365,7 +382,8 @@ public sealed class QuickDeskWindow : MatWindow
     /// <summary>The question to the person at the screen: opens <see cref="AccessDialog"/> and waits for its answer. Called from the host's thread.</summary>
     public Task<bool> AskAsync(DeskRequest request) => Dispatcher.UIThread.InvokeAsync(async () =>
     {
-        var dialog = new AccessDialog(request, _host?.State.ServerAddress ?? "");
+        // step 16: the design's addition stands under the fixed sentence of the question (never instead of it)
+        var dialog = new AccessDialog(request, _host?.State.ServerAddress ?? "", questionNote: _brand?.Brand.QuestionNote);
         Dialog = dialog;
         dialog.Show();
         var answer = await dialog.Answered;
@@ -540,6 +558,9 @@ public sealed class QuickDeskWindow : MatWindow
         PermanentQuestion?.Close();
         _typed = false;
         _onMaster = false;
+        // the design belongs to the code of the file name, not to an address the person types
+        _addressChanged = true;
+        ApplyBrand(null);
         Render(new QuickDeskState(QuickDeskPhase.NeedAddress, "", "", null, "", null, null, false));
         _address.Focus();
     }
@@ -772,6 +793,129 @@ public sealed class QuickDeskWindow : MatWindow
 
     /// <summary>The note under the ID: it stays this PC's (tests).</summary>
     public string FixedIdNote => _fixedNote.IsVisible ? _fixedNote.Text ?? "" : "";
+
+    /// <summary>Under "Beenden" while a design is shown - the fixed line no design can take away (plan, step 16: "Bereitgestellt mit MatDesk").</summary>
+    public const string PoweredByText = "Bereitgestellt mit MatDesk";
+
+    /// <summary>The design shown now (step 16); null = the look of MatDesk.</summary>
+    public QuickDeskBrandData? Brand => _brand;
+
+    /// <summary>The name in the head: "QuickDesk", or the design's shown name (tests).</summary>
+    public string HeadName => _headName.Text ?? "";
+
+    /// <summary>The head shows the design's logo, not QuickDesk's (tests).</summary>
+    public bool ShowsBrandLogo => !ReferenceEquals(_headLogo.Source, Ui.Logo);
+
+    public string WelcomeText => _welcome.IsVisible ? _welcome.Text ?? "" : "";
+
+    public string BrandNoteText => _brandCard.IsVisible && _brandNote.IsVisible ? _brandNote.Text ?? "" : "";
+
+    /// <summary>The contact buttons of the design ("Anrufen", "E-Mail", "Website"), each with the address it opens (tests).</summary>
+    public IReadOnlyList<Button> ContactButtons => _brandCard.IsVisible ? [.. _contacts.Children.OfType<Button>()] : [];
+
+    public string PoweredBy => _poweredBy.IsVisible ? _poweredBy.Text ?? "" : "";
+
+    /// <summary>
+    /// Step 16: shows a design - or, with null, MatDesk's look again. The accent (one per mode, <see cref="BrandLook"/>), the head (logo + shown name instead of QuickDesk's), the window's title
+    /// "&lt;Name&gt; – QuickDesk", the welcome, the customer note and the contact buttons; the question gets the design's addition under its fixed sentence. What stays as it is, whatever the design:
+    /// the server's address ("Sie sind verbunden mit …"), "Bereitgestellt mit MatDesk", the question's fixed sentence with "Ablehnen" as the default, the red bar, "ANONYME VERBINDUNG" and the
+    /// notices of files, clipboard and USB. Called on the UI thread, before the window is shown or whenever the design arrives.
+    /// </summary>
+    public void ApplyBrand(QuickDeskBrandData? data)
+    {
+        var brand = data?.Brand.Clean();
+        _brand = brand is null ? null : data! with { Brand = brand };
+        if (Application.Current is { } app)
+        {
+            BrandLook.Apply(app, brand?.Accent);
+        }
+
+        _headName.Text = brand?.Name ?? "QuickDesk";
+        _headLogo.Source = LogoOf(_brand?.Logo) ?? Ui.Logo;
+        _headLogo.Width = _headLogo.Height = ReferenceEquals(_headLogo.Source, Ui.Logo) ? 30 : 40;
+        AutomationProperties.SetName(_headLogo, brand is null ? "QuickDesk" : "Logo " + brand.Name);
+        Title = brand is null ? "QuickDesk" : $"{brand.Name} – QuickDesk";
+        _welcome.Text = brand?.Welcome ?? "";
+        _welcome.IsVisible = brand?.Welcome is not null;
+        _brandNote.Text = brand?.Note ?? "";
+        _brandNote.IsVisible = brand?.Note is not null;
+        _contacts.Children.Clear();
+        if (brand?.Contact is { } contact)
+        {
+            if (contact.Phone is { } phone)
+            {
+                _contacts.Children.Add(ContactButton("smartphone", "Anrufen", "tel:" + new string(phone.Where(character => char.IsAsciiDigit(character) || character == '+').ToArray()), phone));
+            }
+
+            if (contact.Email is { } email)
+            {
+                _contacts.Children.Add(ContactButton("mail", "E-Mail", "mailto:" + email, email));
+            }
+
+            if (contact.Web is { } web)
+            {
+                _contacts.Children.Add(ContactButton("globe", "Website", web, web));
+            }
+        }
+
+        _contacts.IsVisible = _contacts.Children.Count > 0;
+        _brandCard.IsVisible = _brandNote.IsVisible || _contacts.IsVisible;
+        _poweredBy.IsVisible = brand is not null;
+    }
+
+    /// <summary>
+    /// The design that is being loaded (<see cref="QuickDeskBrand.Begin"/>): applied at once when it is there, else when it arrives - unless the person went to another address meanwhile. A load that
+    /// failed is no design.
+    /// </summary>
+    public void UseBrand(Task<QuickDeskBrandData?> loading)
+    {
+        if (loading.IsCompleted)
+        {
+            if (loading.IsCompletedSuccessfully && loading.Result is { } now)
+            {
+                ApplyBrand(now);
+            }
+
+            return;
+        }
+
+        loading.ContinueWith(done => Dispatcher.UIThread.Post(() =>
+        {
+            if (!_ended && !_addressChanged && !_typed && !_onMaster && done.IsCompletedSuccessfully && done.Result is { } later)
+            {
+                ApplyBrand(later);
+            }
+        }), TaskScheduler.Default);
+    }
+
+    private static Button ContactButton(string icon, string text, string address, string shown)
+    {
+        var button = Ui.Button(icon, text, DeskLook.QuietButton);
+        ToolTip.SetTip(button, shown);
+        AutomationProperties.SetName(button, $"{text}: {shown}");
+        button.Tag = address;
+        button.Click += (_, _) => Ui.OpenExternal(address);
+        return button;
+    }
+
+    // The design's logo, checked again before it is decoded (size, PNG signature, dimensions); null when there is none or it cannot be read.
+    private static Avalonia.Media.Imaging.Bitmap? LogoOf(byte[]? png)
+    {
+        if (png is null || !QuickDeskBrand.IsAcceptableLogo(png))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var stream = new MemoryStream(png, writable: false);
+            return new Avalonia.Media.Imaging.Bitmap(stream);
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException or NotSupportedException)
+        {
+            return null;
+        }
+    }
 
 
     // "Dauerhafter Zugriff" (step 11 B): while the installer runs, after it, and when it failed - in words, with how to remove it again.

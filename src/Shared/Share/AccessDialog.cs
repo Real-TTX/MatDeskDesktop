@@ -21,8 +21,10 @@ public sealed class AccessDialog : MatWindow
     private readonly TaskCompletionSource<bool> _answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Button _allow = ShareUi.Button("check", "Zulassen", "MatButton.Primary");
     private readonly Button _decline = ShareUi.Button("x", "Ablehnen");
+    private readonly StackPanel _personLines;
 
-    public AccessDialog(DeskRequest request, string serverAddress, string product = "QuickDesk", string endWhere = "in der roten Leiste")
+    // questionNote (step 16, QuickDesk only): the design's addition to the question (DeskBrand.QuestionNote) - shown UNDER the fixed sentence, never instead of it; MatDesk's share passes none.
+    public AccessDialog(DeskRequest request, string serverAddress, string product = "QuickDesk", string endWhere = "in der roten Leiste", string? questionNote = null)
     {
         var controlRequest = request.Kind == DeskRequestKind.ControlRequest;
         Title = controlRequest ? $"{product} – Steuerung erlauben?" : $"{product} – Zugriff erlauben?";
@@ -53,6 +55,10 @@ public sealed class AccessDialog : MatWindow
 
         Question = Heading(request);
         Body = string.Concat(Sentence(request, endWhere).Select(piece => piece.Text));
+        QuestionNote = DeskBrandText.Clean(questionNote, DeskBrandLimits.QuestionNoteLength);
+        var note = new TextBlock { Text = QuestionNote ?? "", IsVisible = QuestionNote is not null, TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 6) };
+        note.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
+        Avalonia.Automation.AutomationProperties.SetName(note, "Hinweis Ihres Supports");
 
         if (controlRequest)
         {
@@ -77,7 +83,8 @@ public sealed class AccessDialog : MatWindow
         var head = new DockPanel { Children = { DockLeft(mark), heading } };
         var avatar = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top, Child = new MatIcon { Icon = "user", Size = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }.Use(MatIcon.ForegroundProperty, "Mat.TextMuted") }.Use(Border.BackgroundProperty, "Mat.Surface3");
         from.FontSize = 12.5;
-        var person = new Border { Padding = new Thickness(14, 12), Margin = new Thickness(0, 18, 0, 0), CornerRadius = new CornerRadius(12), Child = new DockPanel { Children = { DockLeft(avatar), new StackPanel { Spacing = 2, Children = { asking, text, from } } } } }.Use(Border.BackgroundProperty, "Mat.Surface2");
+        _personLines = new StackPanel { Spacing = 2, Children = { asking, text, note, from } };
+        var person = new Border { Padding = new Thickness(14, 12), Margin = new Thickness(0, 18, 0, 0), CornerRadius = new CornerRadius(12), Child = new DockPanel { Children = { DockLeft(avatar), _personLines } } }.Use(Border.BackgroundProperty, "Mat.Surface2");
         actions.Margin = new Thickness(0, 22, 0, 0);
         var content = new StackPanel { Margin = new Thickness(24, 24, 24, 22), Children = { head, person, actions } };
         if (request.Anonymous)
@@ -117,6 +124,12 @@ public sealed class AccessDialog : MatWindow
     public string Question { get; }
 
     public string Body { get; }
+
+    /// <summary>Step 16: the design's addition under the fixed sentence (QuickDesk with a design), cleaned; null for none.</summary>
+    public string? QuestionNote { get; }
+
+    /// <summary>The order of the texts in the box of the one who asks (tests: the design's note comes after the fixed sentence).</summary>
+    public IReadOnlyList<string> PersonLines => [.. _personLines.Children.OfType<TextBlock>().Where(block => block.IsVisible).Select(block => block.Inlines is { Count: > 0 } inlines ? string.Concat(inlines.OfType<Avalonia.Controls.Documents.Run>().Select(run => run.Text)) : block.Text ?? "")];
 
     /// <summary>"ANONYME VERBINDUNG" / "ANONYMOUS CONNECTION" on top of the question of an anonymous viewer (step 13); null for every other one.</summary>
     public string? Banner { get; }

@@ -78,7 +78,7 @@ public static class QuickDeskInfo
         !otherAddressOffered && problem == InviteRequiredText ? InviteRequiredAskSupportText : problem;
 
     /// <summary>The server's word for a problem, in the person's words; null when there is none to say.</summary>
-    public static string? ProblemText(string? problem, QuickDeskPhase phase)
+    public static string? ProblemText(string? problem, QuickDeskPhase phase, bool link = false)
     {
         if (string.IsNullOrEmpty(problem) || phase is QuickDeskPhase.Online or QuickDeskPhase.Asking or QuickDeskPhase.Watching)
         {
@@ -91,7 +91,10 @@ public static class QuickDeskInfo
             // the server takes QuickDesk only with an invitation (QuickDesk mode "invite") and this one has none - the master without an address in the file name, or a typed address: 403, no retry
             // (where the window offers no other address it says InviteRequiredAskSupportText instead, ProblemForWindow)
             InviteRequired => InviteRequiredText,
+            "invite_unknown" when link => "Dieser Link ist unbekannt oder abgeschaltet. Bitten Sie Ihren Support um einen neuen Link.",
             "invite_unknown" => "Die Einladung ist unbekannt oder abgelaufen. Bitten Sie Ihren Support um einen neuen Link.",
+            // step 16: the server's administrator blocked the organisation behind the invitation or the link
+            QuickErrors.OrganisationBlocked => "Der Betreiber dieses Servers hat diesen Zugang gesperrt. Lassen Sie niemanden auf Ihren PC, bevor Sie mit Ihrem Support gesprochen haben.",
             "unreachable" => "Der Server ist nicht erreichbar. QuickDesk versucht es weiter – prüfen Sie Ihre Internetverbindung.",
             "too_many_requests" => "Der Server ist gerade beschäftigt. QuickDesk versucht es gleich noch einmal.",
             "too_many_hosts" => "Der Server hat im Moment keinen Platz. QuickDesk versucht es gleich noch einmal.",
