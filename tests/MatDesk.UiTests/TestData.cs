@@ -33,6 +33,9 @@ internal sealed class TestData : IDisposable
         // No test fetches Cisco's decoder from the network: a session that wants H.264 finds the fetch failing and uses tiles (a test that wants more sets its own).
         H264Codec.ResetForTests();
         H264Codec.FetchForTests = (_, _) => throw new HttpRequestException("offline in tests");
+        // Step 15: a session never listens on the network in tests (the firewall would ask) and never needs a graphics card; DeskTests.Lan sets its own.
+        DeskScreen.OpenLanListener = () => null;
+        DeskScreen.PyrowaveProblem = () => "no PyroWave in tests";
     }
 
     // Sharing is static (one host per program): every test starts and ends with it off, with nobody asking and no agent, elevation or installed program of a test left behind.
