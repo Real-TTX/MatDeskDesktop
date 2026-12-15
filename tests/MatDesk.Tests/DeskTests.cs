@@ -220,11 +220,17 @@ public sealed partial class DeskTests
         // No note: none is sent.
         await DeskClient.CreateInviteAsync(account.Id, "   ");
         Assert.Null(fake.Invites[1]!.Note);
+
+        // Step 16: no design unless one is named (the app has no list of designs: the server takes the organisation's default); a named one goes as designId.
+        Assert.All(fake.Invites, request => Assert.Null(request!.DesignId));
+        await DeskClient.CreateInviteAsync(account.Id, "Frau Müller", designId: "schule");
+        Assert.Equal("schule", fake.Invites[2]!.DesignId);
     }
 
     [Theory]
     [InlineData("address_not_https", "https-Adresse")]
     [InlineData("address_too_long", "zu lang")]
+    [InlineData("unknown_design", "kennt dieses Design nicht")]
     [InlineData("something_else", "abgelehnt (400)")]
     public async Task AnInvitationTheServerRefusesIsToldInWords(string error, string expected)
     {

@@ -46,6 +46,26 @@ internal sealed class FakeDeskHostServer : IAsyncDisposable
     /// <summary>QuickDesk mode "invite" (as desk.matcloud.info): a registration without an invitation is refused with 403 invite_required, as Mat.Desk.Server does.</summary>
     public bool InviteOnly { get; set; }
 
+    /// <summary>Step 16: the server lists the feature "brand" (it keeps designs).</summary>
+    public bool ListsBrand { get; set; }
+
+    /// <summary>Step 16: the design every code gets (null: 404 for every code).</summary>
+    public DeskBrand? Brand { get; set; }
+
+    /// <summary>Step 16: instead of the design, this text is the answer (a broken one).</summary>
+    public string? BrandText { get; set; }
+
+    /// <summary>Step 16: how long the server takes to answer the design (a slow server).</summary>
+    public TimeSpan BrandDelay { get; set; }
+
+    /// <summary>Step 16: the bytes of the logo at the design's address (null: 404).</summary>
+    public byte[]? Logo { get; set; }
+
+    /// <summary>Step 16: the codes the design was asked for, and the logos asked for.</summary>
+    public List<string> BrandRequests { get; } = [];
+
+    public List<string> LogoRequests { get; } = [];
+
     public static async Task<FakeDeskHostServer> StartAsync()
     {
         var builder = WebApplication.CreateBuilder();
@@ -54,7 +74,28 @@ internal sealed class FakeDeskHostServer : IAsyncDisposable
         var app = builder.Build();
         FakeDeskHostServer? self = null;
         app.UseWebSockets();
-        app.MapGet(DeskApi.InfoPath, () => Results.Json(new DeskInfo(1, DeskApi.KindMatgate, self!.Name, "0.66.0", true, DeskApi.Features), DeskApi.Json));
+        app.MapGet(DeskApi.InfoPath, () => Results.Json(new DeskInfo(1, DeskApi.KindMatgate, self!.Name, "0.66.0", true, self.ListsBrand ? [.. DeskApi.Features, DeskApi.FeatureBrand] : DeskApi.Features), DeskApi.Json));
+        app.MapGet(DeskApi.BrandPath, async (HttpContext context) =>
+        {
+            var code = context.Request.Query["code"].ToString();
+            self!.BrandRequests.Add(code);
+            if (self.BrandDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(self.BrandDelay);
+            }
+
+            if (self.BrandText is { } text)
+            {
+                return Results.Text(text, "application/json");
+            }
+
+            return self.Brand is { } brand ? Results.Json(brand, DeskApi.Json) : Results.NotFound();
+        });
+        app.MapGet("/desk/quick/brand/{designId}/{version}", (string designId, string version) =>
+        {
+            self!.LogoRequests.Add($"{designId}/{version}");
+            return self.Logo is { } logo ? Results.Bytes(logo, "image/png") : Results.NotFound();
+        });
         app.MapPost(DeskApi.QuickPath, async (HttpContext context) =>
         {
             var request = await context.Request.ReadFromJsonAsync<QuickRequest>(DeskApi.Json);
@@ -65,7 +106,7 @@ internal sealed class FakeDeskHostServer : IAsyncDisposable
                 return Results.Json(new { error = QuickErrors.IdInUse }, statusCode: StatusCodes.Status409Conflict);
             }
 
-            if (self.InviteOnly && request!.Invite is null)
+            if (self.InviteOnly && request!.Invite is null && request.Link is null)
             {
                 return Results.Json(new { error = "invite_required" }, statusCode: StatusCodes.Status403Forbidden);
             }

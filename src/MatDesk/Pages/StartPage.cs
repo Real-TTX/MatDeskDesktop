@@ -744,7 +744,17 @@ public sealed class StartPage : UserControl
         connect.Click += async (_, _) => await ConnectAsync(entry.DeskId, entry.Name);
         // the right margin is the room of the "…" of the computers below: the buttons stand in one column
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 38, 0) };
-        if (entry.Busy)
+        if (DeskQueueWords.TakenBy(entry) is { } taken)
+        {
+            // step 16: another supporter of the organisation has it (connected, or asking for at most 30 s) - so that two do not call the same customer
+            var pill = new StatePill(taken, "user", Tone.Warning) { MaxWidth = 240 };
+            ToolTip.SetTip(pill, DeskQueueWords.TakenByTip(entry));
+            AutomationProperties.SetName(pill, taken);
+            right.Children.Add(pill);
+            details.Add(taken);
+            ToolTip.SetTip(line, string.Join("\n", details));
+        }
+        else if (entry.Busy)
         {
             right.Children.Add(new StatePill(entry.ActiveMode == DeskModes.View ? "Wird angesehen" : entry.ActiveMode == DeskModes.Control ? "Wird gesteuert" : "Besetzt", "users", Tone.Warning));
         }
@@ -788,8 +798,11 @@ public sealed class StartPage : UserControl
         _quickDesk.IsEnabled = false;
         try
         {
+            // Step 16: no design is sent - the Desk-API has no list of an organisation's designs for the app, so the server takes the organisation's default; where the server keeps
+            // designs (feature "brand") the card says so and links to the organisation's pages in the browser ("Firma verwalten …").
             var invite = await DeskClient.CreateInviteAsync(account.Id, note);
-            _invite.Content = InviteCardOf(account, invite, note.Trim());
+            var brand = DeskServers.Carries(await DeskServers.InfoAsync(account), DeskApi.FeatureBrand);
+            _invite.Content = InviteCardOf(account, invite, note.Trim(), brand);
             _message.Hide();
             await LoadSessionsAsync();
         }
@@ -831,7 +844,7 @@ public sealed class StartPage : UserControl
     internal string? DownloadedFile { get; private set; }
 
     /// <summary>The invitation under the tiles: its code, the link of the program for each system with "Herunterladen" and "Kopieren", and what happens next; "Schließen" puts it away.</summary>
-    private Control InviteCardOf(DeskServerAccount account, InviteResponse invite, string note)
+    private Control InviteCardOf(DeskServerAccount account, InviteResponse invite, string note, bool brand = false)
     {
         var code = new SelectableTextBlock { Text = invite.Code, FontSize = 24, FontWeight = FontWeight.SemiBold, LetterSpacing = 4, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") }
             .Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
@@ -881,6 +894,17 @@ public sealed class StartPage : UserControl
                 }.Themed("MatText.Muted"),
             },
         };
+        if (brand)
+        {
+            // step 16: the design is the organisation's default (the app sends none); firm, team, designs and permanent links are kept in the browser
+            var manage = Menus.Small("external", DeskQueueWords.ManageOrganisation, DeskLook.QuietButton);
+            AutomationProperties.SetName(manage, DeskQueueWords.ManageOrganisation);
+            ToolTip.SetTip(manage, DeskQueueWords.OrganisationAddress(account.ServerUrl));
+            manage.Click += (_, _) => Ui.OpenExternal(DeskQueueWords.OrganisationAddress(account.ServerUrl));
+            var design = new TextBlock { Text = DeskQueueWords.DefaultDesign, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }.Themed("MatText.Muted");
+            content.Children.Add(new DockPanel { Margin = new Thickness(0, 8, 0, 0), Children = { Ui.Docked(new Border { Margin = new Thickness(10, 0, 0, 0), Child = manage }, Dock.Right), design } });
+        }
+
         var card = DeskLook.Card(content, new Thickness(18, 12, 14, 16));
         card.Margin = new Thickness(0, 16, 0, 0);
         return card;

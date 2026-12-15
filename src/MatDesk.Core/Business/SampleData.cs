@@ -78,7 +78,8 @@ public static class SampleData
         [
             new DeskSessionEntry(MuellerDeskId, "MUELLER-PC", "windows", "quick", now.AddMinutes(-2), "K7Q2", false) { ViewMode = true },
             new DeskSessionEntry("731640258", "Kasse Hamburg", "windows", "device", now.AddHours(-5), null, false) { ViewMode = true },
-            new DeskSessionEntry("905312674", "MacBook Anna", "macos", "quick", now.AddMinutes(-18), null, true) { ActiveMode = DeskModes.View },
+            // step 16: a colleague of the organisation has it (the queue shows "übernommen von …")
+            new DeskSessionEntry("905312674", "MacBook Anna", "macos", "quick", now.AddMinutes(-18), null, true) { ActiveMode = DeskModes.View, TakenBy = "Jonas Weber" },
         ];
     }
 
