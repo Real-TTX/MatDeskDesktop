@@ -110,7 +110,16 @@ jobs:
       # and the stacks of every thread: scripts/test-hang-stacks.sh), the whole step after 75: the headless UI tests get slower the longer the run goes (a start page late in the run takes 10 times as long as alone) and a hosted Windows runner is about 15 times slower than a desktop - 30 to 50 minutes; the dump is a mini dump (a full one ran out of disk).
       - name: Test
         timeout-minutes: 75
-        run: dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions --logger "console;verbosity=normal" --blame-hang-timeout 20m --blame-hang-dump-type mini --results-directory TestResults
+        shell: bash
+        run: |
+          # the UI tests in chunks of 12, each in a test host of its own (scripts/test-ui-in-chunks.sh): one host for all of them got so slow
+          # late in the run that a single test took ten minutes and the blame collector took it for a hang (15.12.2026, twice)
+          status=0
+          for project in tests/MatDesk.Tests tests/QuickDesk.Tests; do
+            dotnet test $project -c Release --no-build --logger GitHubActions --logger "console;verbosity=normal" --blame-hang-timeout 20m --blame-hang-dump-type mini --results-directory TestResults || status=1
+          done
+          bash scripts/test-ui-in-chunks.sh tests/MatDesk.UiTests 12 TestResults --logger GitHubActions --logger "console;verbosity=normal" --blame-hang-timeout 20m --blame-hang-dump-type mini || status=1
+          exit $status
         env:
           MATDESK_SCREENSHOTS: ${{ github.workspace }}/screenshots
 
