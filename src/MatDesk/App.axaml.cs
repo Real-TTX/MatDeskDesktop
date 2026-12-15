@@ -43,7 +43,7 @@ public partial class App : Application
         AvaloniaXamlLoader.Load(this);
 
         // MatDesk speaks German, the texts of MatDesktop (title bar, menu, tray, setup) too.
-        MatText.Language = "de";
+        ApplyLanguage(LanguageForTests ?? SettingsService.Get().Language);
         // the icon of every window (MatWindow.DefaultIcon): the main window, the dialogs, the setup
         MatTheme.Install(this, new MatThemeOptions(Accent) { Icon = Ui.AppIcon });
         // MatDesk's own layer over it: cards with a shadow instead of lines, rows that answer the pointer, quiet buttons (src/Shared/Look)
@@ -213,6 +213,21 @@ public partial class App : Application
     });
 
     /// <summary>"Beenden": ends the application.</summary>
+    /// <summary>The language the tests run in, whatever the system and the settings say (set before the test app starts; else an English runner of CI starts the app in English).</summary>
+    internal static string? LanguageForTests { get; set; }
+
+    /// <summary>Sets the language of the process (null = the system); at the start, and in the tests and the snapshots.</summary>
+    public static string ApplyLanguage(string? setting) => MatLanguage.Apply(setting);
+
+    /// <summary>"Jetzt neu starten" of the setting Language: a new process waits for this one, which ends as Beenden does.</summary>
+    public void Restart()
+    {
+        if (MatRestart.Start())
+        {
+            ExitApplication();
+        }
+    }
+
     public void ExitApplication()
     {
         if (_isExiting)

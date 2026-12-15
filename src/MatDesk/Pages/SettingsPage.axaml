@@ -25,6 +25,7 @@
                   <ComboBoxItem Content="Dunkel" />
                 </ComboBox>
               </mat:MatSettingRow>
+              <mat:MatLanguageRow x:Name="LanguageRow" />
               <mat:MatSettingRow Title="Bei der Anmeldung starten" Description="MatDesk startet unsichtbar im Infobereich / in der Menüleiste." BorderThickness="0">
                 <ToggleSwitch x:Name="AutostartSwitch" OnContent="" OffContent="" AutomationProperties.Name="Bei der Anmeldung starten" />
               </mat:MatSettingRow>

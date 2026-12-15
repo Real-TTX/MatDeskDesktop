@@ -21,6 +21,11 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="MatDesk.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- the texts that reach a person, German first: T("Speichern", "Save") (MatDesign docs/LANGUAGES.md) -->
+    <Using Include="MatDesk.Core.Infrastructure.CoreLanguage" Static="true" />
     <InternalsVisibleTo Include="MatDesk" />
     <InternalsVisibleTo Include="MatDesk.UiTests" />
   </ItemGroup>

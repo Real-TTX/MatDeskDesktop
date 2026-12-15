@@ -52,6 +52,8 @@ public partial class SettingsPage : UserControl
                 AutostartService.Disable();
             }
         });
+        LanguageRow.LanguageChanged += (_, language) => Apply(() => SettingsService.Update(settings => settings with { Language = language }));
+        LanguageRow.RestartRequested += (_, _) => App.Instance.Restart();
         ThemeChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Theme = (ThemeChoice)Math.Max(0, ThemeChoice.SelectedIndex) }));
         OpenInChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { OpenSessionIn = (OpenSessionIn)Math.Max(0, OpenInChoice.SelectedIndex) }));
         ConfirmCloseSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { ConfirmCloseSession = ConfirmCloseSwitch.IsChecked == true }));
@@ -138,6 +140,7 @@ public partial class SettingsPage : UserControl
             AutostartSwitch.IsChecked = AutostartService.IsEnabled();
             AutostartSwitch.IsEnabled = AutostartService.IsSupported && !locked;
             ThemeChoice.SelectedIndex = (int)settings.Theme;
+            LanguageRow.Show(settings.Language);
             OpenInChoice.SelectedIndex = (int)settings.OpenSessionIn;
             ConfirmCloseSwitch.IsChecked = settings.ConfirmCloseSession;
             StatusSwitch.IsChecked = settings.ShowSessionStatus;
@@ -157,7 +160,7 @@ public partial class SettingsPage : UserControl
             AutoInstallSwitch.IsChecked = settings.InstallUpdatesAutomatically;
             foreach (var control in new Control[]
                      {
-                         ThemeChoice, OpenInChoice, ConfirmCloseSwitch, StatusSwitch, FullBarChoice, ResetButton, AskRememberSwitch,
+                         ThemeChoice, LanguageRow, OpenInChoice, ConfirmCloseSwitch, StatusSwitch, FullBarChoice, ResetButton, AskRememberSwitch,
                      })
             {
                 control.IsEnabled = !locked;
