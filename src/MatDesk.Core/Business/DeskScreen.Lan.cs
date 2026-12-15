@@ -25,7 +25,7 @@ public sealed partial class DeskScreen
 
     /// <summary>Whether PyroWave runs here (tests: without a graphics card).</summary>
     internal static Func<string?> PyrowaveProblem { get; set; } = () =>
-        OperatingSystem.IsWindows() || OperatingSystem.IsLinux() ? Pyrowave.UnavailableReason : "auf diesem System gibt es PyroWave noch nicht";
+        Pyrowave.HasBuild ? Pyrowave.UnavailableReason : "auf einem Mac mit Intel-Prozessor gibt es PyroWave nicht";
 
     private readonly BgrxPicture _waved = new();
     private readonly object _lanGate = new();

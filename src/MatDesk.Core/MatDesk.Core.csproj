@@ -14,6 +14,9 @@
     <RootNamespace>MatDesk.Core</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SupportedOSPlatformVersion Condition="'$(OS)' == 'Windows_NT'">10.0.17763.0</SupportedOSPlatformVersion>
+    <!-- Passes the app's runtime identifier (-r) on to Mat.Remote.Screen, which picks PyroWave's library by it: an osx-x64 build
+         on an Apple-silicon runner must not get the arm64 library (Matgate native/pyrowave/README.md). -->
+    <IsRidAgnostic>false</IsRidAgnostic>
   </PropertyGroup>
 
   <ItemGroup>
