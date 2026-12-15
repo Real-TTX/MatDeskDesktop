@@ -17,13 +17,14 @@ public static class DeskConnectionChoices
 
     public static readonly IReadOnlyList<string> Qualities = ["auto", "high", "balanced", "low"];
 
-    public static readonly IReadOnlyList<string> Pictures = [DeskApi.PictureH264, DeskApi.PictureTiles];
+    /// <summary>Step 15: "pyrowave" = H.264 over the server, PyroWave once the direct connection in the local network stands (Windows; elsewhere the session stays on H.264).</summary>
+    public static readonly IReadOnlyList<string> Pictures = [DeskApi.PictureH264, DeskApi.PictureTiles, DeskApi.PicturePyrowave];
 
     public static readonly IReadOnlyList<string> Modes = [DeskModes.Control, DeskModes.View];
 
     /// <summary>
     /// What counts below every profile: the app's settings of this computer (Einstellungen › Sitzungen) - Steuern, the main screen, the PC's own resolution, automatic quality,
-    /// H.264 when it is switched on, the exchange switches as set, full screen when sessions open in it, no USB device.
+    /// H.264 when it is switched on (PyroWave in the local network when that is too, step 15), the exchange switches as set, full screen when sessions open in it, no USB device.
     /// </summary>
     public static DeskConnectionSettings AppDefaults(AppSettings settings) => new()
     {
@@ -31,7 +32,7 @@ public static class DeskConnectionChoices
         Monitor = 0,
         Resolution = "native",
         Quality = "auto",
-        Picture = settings.SessionH264 ? DeskApi.PictureH264 : DeskApi.PictureTiles,
+        Picture = !settings.SessionH264 ? DeskApi.PictureTiles : settings.SessionPyrowave ? DeskApi.PicturePyrowave : DeskApi.PictureH264,
         Clipboard = settings.SessionClipboard,
         Sound = settings.SessionSound,
         Files = settings.SessionFiles,

@@ -253,12 +253,23 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     public string PictureFormat => _picture;
 
     /// <summary>The picture format for the status bar: "H.264" or "Kacheln".</summary>
-    public string PictureName => _picture == DeskApi.PictureH264 ? "H.264" : "Kacheln";
+    public string PictureName => _picture switch
+    {
+        DeskApi.PictureH264 => "H.264",
+        DeskApi.PicturePyrowave => "PyroWave",
+        _ => "Kacheln",
+    };
 
     /// <summary>The format in words, with the decoder or what kept H.264 away ("Kacheln (verlustfrei)", "H.264 (OpenH264 2.7.0 von Cisco)").</summary>
-    public string PictureText => _picture == DeskApi.PictureH264
-        ? $"H.264 (OpenH264 {_decoder?.Version ?? OpenH264Binary.Version} von Cisco)"
-        : "Kacheln (verlustfrei)" + (_pictureNote is null ? "" : $" – {_pictureNote}");
+    public string PictureText => _picture switch
+    {
+        DeskApi.PicturePyrowave => $"PyroWave {Pyrowave.LibraryVersion}, direkt im LAN" + (DirectPeer is { } peer ? $" mit {peer}" : ""),
+        DeskApi.PictureH264 => $"H.264 (OpenH264 {_decoder?.Version ?? OpenH264Binary.Version} von Cisco)" + LanSuffix,
+        _ => "Kacheln (verlustfrei)" + (_pictureNote is null ? "" : $" – {_pictureNote}") + LanSuffix,
+    };
+
+    // Step 15: why the session is not on PyroWave although it was asked for.
+    private string LanSuffix => WantsLan && _lanNote is { } note ? $" – PyroWave: {note}" : "";
 
     /// <summary>Where the session is on its way to the picture.</summary>
     public DeskPhase Phase { get; private set; } = DeskPhase.Connecting;
@@ -681,6 +692,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
             socket.Dispose();
         }
 
+        EndLan();
         Interlocked.Exchange(ref _decoder, null)?.Dispose();
         if (_usb is { } usb)
         {
@@ -744,6 +756,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 
     ended:
         EndUsb();
+        EndLan();
         _transfer?.Done.TrySetException(new BusinessException($"Die Sitzung ist beendet – die Dateien sind nicht angekommen."));
         _ready.TrySetException(new ScreenException(reason ?? $"„{_target.ServerName}“ hat die Sitzung beendet."));
         _ended.TrySetResult(reason);
@@ -787,6 +800,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
                 _ready.TrySetResult();
                 _callbacks.UsbChanged?.Invoke();
                 Ready(data);
+                StartLan();
                 break;
             case "screen.monitor":
                 lock (_frameGate)
@@ -841,6 +855,12 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
                 break;
             case "screen.status":
                 _host.Status(Text(data, "state") ?? "", Text(data, "message"));
+                break;
+            case DeskLanOps.Offer:
+                LanOffer(data);
+                break;
+            case DeskLanOps.State:
+                LanState(data);
                 break;
             case DeskSessionOps.Features:
                 ApplyFeatures(data);
@@ -1143,8 +1163,15 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     // The other computer says which picture it makes. Asked for H.264 and told tiles: it has no encoder - the decoder is not needed.
     private void ApplyPicture(string? made)
     {
-        if (made is not (DeskApi.PictureTiles or DeskApi.PictureH264) || made == _picture)
+        if (made is not (DeskApi.PictureTiles or DeskApi.PictureH264 or DeskApi.PicturePyrowave) || made == _picture)
         {
+            return;
+        }
+
+        // Step 15: PyroWave on the direct connection, and back from it - the H.264 decoder stays for the way back.
+        if (made == DeskApi.PicturePyrowave || _picture == DeskApi.PicturePyrowave)
+        {
+            _picture = made == DeskApi.PictureH264 && _decoder is null ? DeskApi.PictureTiles : made;
             return;
         }
 
@@ -1175,7 +1202,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
                 case H264Result.Picture:
                     _decodeFailures = 0;
                     _picture = DeskApi.PictureH264;
-                    var (width, height) = Place();
+                    var (width, height) = Place(_decoded);
                     if (width > 0)
                     {
                         _host.Dirty(0, 0, width, height);
@@ -1193,13 +1220,13 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 
     // The decoded picture into the frame the session draws and steers: the size of the other computer's screen (the mouse moves in it); a video
     // the host made smaller (it halves a screen wider than 2560) is stretched to it.
-    private (int Width, int Height) Place()
+    private (int Width, int Height) Place(BgrxPicture decoded)
     {
         lock (_frameGate)
         {
             if (_pixels is null)
             {
-                Allocate(_decoded.Width, _decoded.Height);
+                Allocate(decoded.Width, decoded.Height);
             }
 
             if (_pixels is null)
@@ -1207,13 +1234,13 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
                 return (0, 0);
             }
 
-            if (_decoded.Width == _width && _decoded.Height == _height)
+            if (decoded.Width == _width && decoded.Height == _height)
             {
-                Buffer.BlockCopy(_decoded.Pixels, 0, _pixels, 0, _pixels.Length);
+                Buffer.BlockCopy(decoded.Pixels, 0, _pixels, 0, _pixels.Length);
             }
             else
             {
-                Stretch(_decoded, _pixels, _width, _height);
+                Stretch(decoded, _pixels, _width, _height);
             }
 
             return (_width, _height);
@@ -1273,6 +1300,11 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 
     private async Task SendAsync(string op, JsonObject data, ReadOnlyMemory<byte> payload = default)
     {
+        if (SendDirect(op, data, payload))
+        {
+            return;
+        }
+
         if (_socket is not { State: WebSocketState.Open } socket)
         {
             return;

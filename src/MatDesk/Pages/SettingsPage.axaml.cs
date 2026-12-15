@@ -64,6 +64,7 @@ public partial class SettingsPage : UserControl
             SettingsService.Update(settings => settings with { SessionH264 = H264Switch.IsChecked == true });
             H264StateText.Text = H264Codec.StateText;
         });
+        PyrowaveSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SessionPyrowave = PyrowaveSwitch.IsChecked == true }));
         FilesSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SessionFiles = FilesSwitch.IsChecked == true }));
         AskRememberSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { AskToRemember = AskRememberSwitch.IsChecked == true }));
         SyncServersSwitch.IsCheckedChanged += (_, _) => Apply(() => CloudSyncService.SetParts(SyncServersSwitch.IsChecked == true, SyncFavoritesSwitch.IsChecked == true));
@@ -147,6 +148,8 @@ public partial class SettingsPage : UserControl
             H264Switch.IsChecked = settings.SessionH264;
             H264Switch.IsEnabled = H264Codec.IsSupported && !locked;
             H264StateText.Text = H264Codec.StateText;
+            PyrowaveSwitch.IsChecked = settings.SessionPyrowave;
+            PyrowaveSwitch.IsEnabled = !locked;
             FullBarChoice.SelectedIndex = settings.FullScreenBar == "always" ? 1 : 0;
             SyncServersSwitch.IsChecked = settings.Cloud.SyncServers;
             SyncFavoritesSwitch.IsChecked = settings.Cloud.SyncFavorites;
