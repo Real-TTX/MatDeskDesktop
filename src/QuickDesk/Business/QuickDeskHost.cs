@@ -55,6 +55,7 @@ public sealed class QuickDeskHost : IQuickDeskHost
     private (string Mode, DeskRequestKind Kind, bool Anonymous)? _asked;
     private readonly string _machineName;
     private readonly string _version;
+    private readonly QuickLinkHandler? _linkHandler;
 
     /// <param name="target">the server, the invitation and the support's name, from the file name or typed</param>
     /// <param name="ask">asks the person at the screen; true = Zulassen</param>
@@ -70,7 +71,9 @@ public sealed class QuickDeskHost : IQuickDeskHost
         var hostOptions = new DeskHostOptions
         {
             Server = target.Server,
-            Invite = target.Invite,
+            // step 16: a permanent link goes as the invitation and QuickLinkHandler moves it into QuickRequest.Link (DeskHost knows only Invite)
+            Invite = target.Code,
+            HttpHandler = target.Link is { } link ? _linkHandler = new QuickLinkHandler(link) : null,
             Name = machineName ?? Environment.MachineName,
             Version = version ?? QuickDeskInfo.Version,
             Confirm = ConfirmAsync,
@@ -147,8 +150,8 @@ public sealed class QuickDeskHost : IQuickDeskHost
                 _host.DeskId,
                 _host.Password,
                 viewer,
-                QuickDeskInfo.ProblemText(_host.Problem, phase),
-                _target.Invite is not null)
+                QuickDeskInfo.ProblemText(_host.Problem, phase, link: _target.Link is not null),
+                _target.Code is not null)
             {
                 Share = Share,
                 ViewerMode = phase == QuickDeskPhase.Watching ? _host.ViewerMode ?? DeskModes.Control : null,
@@ -196,6 +199,7 @@ public sealed class QuickDeskHost : IQuickDeskHost
             try
             {
                 await _host.RunAsync(_stop.Token);
+                _linkHandler?.Dispose();
             }
             finally
             {

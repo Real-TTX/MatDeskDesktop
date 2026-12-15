@@ -78,6 +78,41 @@ internal static class Ui
         return block;
     }
 
+    /// <summary>Tests: what would be opened instead of opening it.</summary>
+    public static Action<string>? OpenExternalForTests { get; set; }
+
+    /// <summary>
+    /// Opens an address with the program the system uses for it (the browser, the phone or mail program) - step 16: the contact buttons of a design (tel:, mailto:, https:). The same way
+    /// as MatDesk's <c>Ui.OpenExternal</c>; only addresses of these three schemes are opened.
+    /// </summary>
+    public static void OpenExternal(string address)
+    {
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("tel" or "mailto" or "https"))
+        {
+            return;
+        }
+
+        if (OpenExternalForTests is { } open)
+        {
+            open(address);
+            return;
+        }
+
+        try
+        {
+            var startInfo = OperatingSystem.IsMacOS()
+                ? new System.Diagnostics.ProcessStartInfo("open") { ArgumentList = { address }, UseShellExecute = false }
+                : OperatingSystem.IsLinux()
+                    ? new System.Diagnostics.ProcessStartInfo("xdg-open") { ArgumentList = { address }, UseShellExecute = false }
+                    : new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true };
+            System.Diagnostics.Process.Start(startInfo)?.Dispose();
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            System.Diagnostics.Debug.WriteLine($"QuickDesk: could not open {address}: {exception.Message}");
+        }
+    }
+
     public static async Task CopyTextAsync(Control control, string text)
     {
         if (TopLevel.GetTopLevel(control)?.Clipboard is { } clipboard)

@@ -9,7 +9,7 @@ internal static class Program
 {
     /// <summary>
     /// QuickDesk: the server comes from the program's own file name (QuickDesk_&lt;code&gt;.exe, QuickDesk_&lt;code&gt;.app). Without a code it is the master server (desk.matcloud.info); "Andere Adresse" lets the person type another.
-    /// For tries: <c>--server https://desk.example.com [--invite K7Q2] [--name "Support"]</c> says the same as a file name would (the same rules: https, http only for this
+    /// For tries: <c>--server https://desk.example.com [--invite K7Q2 | --link K7Q2M8PX4R] [--name "Support"]</c> says the same as a file name would (the same rules: https, http only for this
     /// computer). <c>--self-test &lt;report&gt;</c> checks the published program (CI).
     /// </summary>
     [STAThread]
@@ -27,7 +27,10 @@ internal static class Program
             _ = Task.Run(() => ExtractFolder.RemoveStale(unpacked, TimeSpan.FromHours(1)));
         }
 
-        var result = BuildAvaloniaApp(target: ReadTarget(args)).StartWithClassicDesktopLifetime([], ShutdownMode.OnMainWindowClose);
+        // Step 16: the design of the invitation or link in the name - at most 3 s before the window (else it comes later); kept designs that are stale go first.
+        var target = ReadTarget(args);
+        var brand = QuickDeskBrand.Begin(target, QuickDeskBrand.StartWait);
+        var result = BuildAvaloniaApp(target: target, brand: brand).StartWithClassicDesktopLifetime([], ShutdownMode.OnMainWindowClose);
         if (unpacked is not null)
         {
             ExtractFolder.RemoveAfterExit(unpacked);
@@ -47,14 +50,14 @@ internal static class Program
 
         if (Option("--server") is { } server && Uri.TryCreate(server, UriKind.Absolute, out var uri) && QuickDeskName.IsAllowedServer(uri))
         {
-            return QuickDeskName.Create(uri, Option("--invite"), Option("--name"));
+            return QuickDeskName.Create(uri, Option("--invite"), Option("--name"), Option("--link"));
         }
 
         return QuickDeskInfo.FromOwnName();
     }
 
-    public static AppBuilder BuildAvaloniaApp(QuickDeskName? target = null, string? selfTestReport = null) =>
-        AppBuilder.Configure(() => new App(target, selfTestReport))
+    public static AppBuilder BuildAvaloniaApp(QuickDeskName? target = null, string? selfTestReport = null, Task<QuickDeskBrandData?>? brand = null) =>
+        AppBuilder.Configure(() => new App(target, selfTestReport, brand))
             .UsePlatformDetect()
             // macOS: DisableDefaultApplicationMenuItems leaves out Avalonia's English items of the menu of the program, MatAppMenu gives it its own in German
             // (ausblenden, beenden …); not UseMatAppMenu(): Avalonia keeps only the last options of a type

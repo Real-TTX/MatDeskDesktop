@@ -23,9 +23,10 @@ public static class DeskClient
 
     /// <summary>
     /// A new invitation: a short code, and where the QuickDesk program comes from for each system. The note is for the supporter
-    /// ("Frau Müller"), it shows in the list of waiting hosts.
+    /// ("Frau Müller"), it shows in the list of waiting hosts. <paramref name="designId"/> (step 16, feature "brand"): the design QuickDesk shows; null = the one the server picks (the
+    /// organisation's default) - the app has no list of designs (the Desk-API offers none), so it sends none.
     /// </summary>
-    public static async Task<InviteResponse> CreateInviteAsync(Guid serverId, string? note, CancellationToken cancellationToken = default)
+    public static async Task<InviteResponse> CreateInviteAsync(Guid serverId, string? note, CancellationToken cancellationToken = default, string? designId = null)
     {
         var (account, token) = DeskServers.RequireSignedIn(serverId);
         note = note?.Trim();
@@ -36,7 +37,7 @@ public static class DeskClient
 
         var answer = await CallAsync(account, token, async http =>
         {
-            using var response = await http.PostAsJsonAsync(account.ServerUrl + DeskApi.InvitesPath, new InviteRequest(note is { Length: > 0 } ? note : null), DeskApi.Json, cancellationToken);
+            using var response = await http.PostAsJsonAsync(account.ServerUrl + DeskApi.InvitesPath, new InviteRequest(note is { Length: > 0 } ? note : null, designId is { Length: > 0 } ? designId : null), DeskApi.Json, cancellationToken);
             if (response.StatusCode == HttpStatusCode.BadRequest)
             {
                 throw new BusinessException(await InviteRefusalAsync(account, response, cancellationToken));
@@ -46,6 +47,34 @@ public static class DeskClient
             return await response.Content.ReadFromJsonAsync<InviteResponse>(DeskApi.Json, cancellationToken);
         }, cancellationToken);
         return answer ?? throw new BusinessException($"„{account.Name}“ hat keine Einladung geliefert.");
+    }
+
+    /// <summary>
+    /// Step 16: the designs the signed-in person may give an invitation (<c>GET /app/api/desk/designs</c>, feature "brand"): ids checked (<see cref="DeskApi.IsDesignId"/>), names cleaned like a
+    /// design's name, at most <see cref="DeskApi.MaxDesignChoices"/>, the default first. Empty on a server without designs; a 401 signs this computer out (as every Desk call).
+    /// </summary>
+    public static async Task<IReadOnlyList<DeskDesignChoice>> DesignsAsync(Guid serverId, CancellationToken cancellationToken = default)
+    {
+        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var designs = await CallAsync(account, token, http => http.GetFromJsonAsync<List<DeskDesignChoice>>(account.ServerUrl + DeskApi.DesignsPath, DeskApi.Json, cancellationToken), cancellationToken);
+        var clean = new List<DeskDesignChoice>();
+        foreach (var design in designs ?? [])
+        {
+            if (design is null || !DeskApi.IsDesignId(design.Id) || clean.Any(known => known.Id == design.Id))
+            {
+                continue;
+            }
+
+            clean.Add(design with { Name = DeskBrandText.Clean(design.Name, DeskBrandLimits.InternalNameLength) ?? design.Id });
+            if (clean.Count == DeskApi.MaxDesignChoices)
+            {
+                break;
+            }
+        }
+
+        // one default at most: the first the server marks
+        var defaultId = clean.FirstOrDefault(design => design.IsDefault)?.Id;
+        return [.. clean.Select(design => design with { IsDefault = design.Id == defaultId }).OrderByDescending(design => design.IsDefault)];
     }
 
     /// <summary>The server's reason for refusing an invitation, in words: its address cannot go into the name of a QuickDesk file.</summary>
@@ -65,6 +94,7 @@ public static class DeskClient
         {
             "address_not_https" => $"„{account.Name}“ kann kein QuickDesk-Programm herausgeben: Es braucht die https-Adresse des Servers (beim Server die öffentliche Adresse, MAT_PUBLIC_URL, einstellen).",
             "address_too_long" => $"Die Adresse von „{account.Name}“ ist zu lang für den Namen einer QuickDesk-Datei (beim Server eine kürzere öffentliche Adresse, MAT_PUBLIC_URL, einstellen).",
+            "unknown_design" => $"„{account.Name}“ kennt dieses Design nicht (mehr). Erstellen Sie die Einladung ohne Design oder wählen Sie es im Browser neu.",
             _ => $"„{account.Name}“ hat die Anfrage abgelehnt (400).",
         };
     }

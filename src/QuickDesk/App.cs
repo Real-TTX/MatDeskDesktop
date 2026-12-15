@@ -8,7 +8,7 @@ using MatDesk.Core.Business;
 
 namespace QuickDesk;
 
-/// <summary>QuickDesk: the look of MatDesktop in MatDesk's accent, one window, and the end of the program with it.</summary>
+/// <summary>QuickDesk: the look of MatDesktop in MatDesk's accent (or a design's, step 16), one window, and the end of the program with it.</summary>
 public sealed class App : Application
 {
     /// <summary>MatDesk's accent (the same as the app that makes the invitations).</summary>
@@ -16,16 +16,18 @@ public sealed class App : Application
 
     private readonly QuickDeskName? _target;
     private readonly string? _selfTestReport;
+    private readonly Task<QuickDeskBrandData?>? _brand;
 
     public App()
         : this(null, null)
     {
     }
 
-    internal App(QuickDeskName? target, string? selfTestReport)
+    internal App(QuickDeskName? target, string? selfTestReport, Task<QuickDeskBrandData?>? brand = null)
     {
         _target = target;
         _selfTestReport = selfTestReport;
+        _brand = brand;
     }
 
     public override void Initialize()
@@ -62,6 +64,12 @@ public sealed class App : Application
 
         // without a server in the file name (and without --server) QuickDesk connects to the master at once
         var window = new QuickDeskWindow(_target, MakeHost, master: new Uri(QuickDeskName.MasterUrl));
+        // step 16: the design of the invitation or link - waited for at most 3 s before this (Program.Main); applied before the window shows when it is there, else when it arrives
+        if (_brand is not null)
+        {
+            window.UseBrand(_brand);
+        }
+
         desktop.MainWindow = window;
         window.Show();
     }

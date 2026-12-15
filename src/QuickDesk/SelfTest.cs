@@ -52,7 +52,7 @@ internal static class SelfTest
             var own = QuickDeskName.OwnFileName(Environment.ProcessPath, AppContext.BaseDirectory);
             var read = QuickDeskInfo.FromOwnName();
             Ensure(!(own?.StartsWith(QuickDeskName.Prefix, StringComparison.OrdinalIgnoreCase) == true && read is null), $"the name {own} carries a code that is not read");
-            report.AppendLine(read is null ? "own name: none" : $"own name: {read.Server} {read.Invite}");
+            report.AppendLine(read is null ? "own name: none" : $"own name: {read.Server} {read.Code}");
 
             // without a name the window connects to the master (the own NAME is still none)
             var master = QuickDeskName.Create(new Uri(QuickDeskName.MasterUrl), null, null);
@@ -93,6 +93,22 @@ internal static class SelfTest
             {
                 host.Stop();
             }
+        });
+
+        // Step 16: the design's JSON as the server sends it, read and cleaned in the trimmed program; the window takes it and goes back to the normal look.
+        await Check("design (JSON, step 16)", () =>
+        {
+            var json = """{"designId":"design-a","version":2,"name":"Muster IT","accent":{"light":"#0E7C86","dark":"#4FD1C5"},"welcome":"Willkommen","contact":{"phone":"+49 30 1234","web":"https://muster.example"},"logo":"/desk/quick/brand/design-a/2.png"}""";
+            var brand = System.Text.Json.JsonSerializer.Deserialize<Mat.Remote.Contracts.Desk.DeskBrand>(json, Mat.Remote.Contracts.Desk.DeskApi.Json)?.Clean();
+            Ensure(brand is { Name: "Muster IT", Accent.Light: "#0E7C86", Contact.Phone: "+49 30 1234", Logo: "/desk/quick/brand/design-a/2.png" }, "the design was not read");
+            Ensure(QuickDeskName.TryParse(QuickDeskName.TryEncode(new Uri("https://desk.example.com"), null, null, link: "K7Q2M8PX4R"), out var linked) && linked!.Link == "K7Q2M8PX4R", "the link in the name was not read");
+            var window = new QuickDeskWindow(target, (_, _) => new SelfTestHost());
+            window.ApplyBrand(new QuickDeskBrandData(brand!, null));
+            Ensure(window.Title == "Muster IT – QuickDesk" && window.HeadName == "Muster IT", "the window does not show the design");
+            window.ApplyBrand(null);
+            Ensure(window.Title == "QuickDesk", "the design stays");
+            window.Close();
+            return Task.FromResult("");
         });
 
         await Check("windows", () =>
