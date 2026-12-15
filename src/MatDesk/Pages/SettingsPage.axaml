@@ -68,6 +68,9 @@
                   <controls:IconLabel Icon="external" Text="Lizenz" />
                 </Button>
               </StackPanel>
+              <mat:MatSettingRow Title="PyroWave im lokalen Netz" Description="Für PCs im selben lokalen Netz: das Bild kommt mit PyroWave, dem Codec von Valve für Steam Remote Play, über eine direkte, verschlüsselte Verbindung statt über den Server – kaum Verzögerung, aber 100 bis 400 Mbit/s (Netzwerkkabel empfohlen). Braucht auf beiden PCs eine Grafikkarte mit Vulkan (Windows). Die Sitzung beginnt mit H.264 und wechselt, sobald die Verbindung steht; geht das nicht, bleibt es bei H.264. Pro Computer unter „Bildformat“ einstellbar. Beim ersten Mal fragt Windows, ob MatDesk im privaten Netz erreichbar sein darf – dort „Zulassen“.">
+                <ToggleSwitch x:Name="PyrowaveSwitch" OnContent="" OffContent="" AutomationProperties.Name="PyroWave im lokalen Netz" />
+              </mat:MatSettingRow>
               <mat:MatSettingRow Title="Nach einer Sitzung fragen, ob der Computer gemerkt werden soll" Description="Nach einer Sitzung mit einer ID, die noch nicht in „Meine Computer“ steht, fragt die Startseite „Diesen Computer merken?“. Aus: es wird nicht mehr gefragt (merken geht weiter mit „Merken“).">
                 <ToggleSwitch x:Name="AskRememberSwitch" OnContent="" OffContent="" AutomationProperties.Name="Nach einer Sitzung fragen, ob der Computer gemerkt werden soll" />
               </mat:MatSettingRow>

@@ -66,6 +66,12 @@ public sealed record AppSettings
     /// </summary>
     public bool SessionH264 { get; init; } = true;
 
+    /// <summary>
+    /// Step 15: PyroWave (Valve's low-latency LAN codec) over a direct connection in the local network, where the other PC can (default off: it takes 100-400 Mbit/s and
+    /// a graphics card with Vulkan on both sides). The session starts with H.264 over the server as ever and switches once the direct connection stands.
+    /// </summary>
+    public bool SessionPyrowave { get; init; }
+
     // ---- Servers ----
 
     /// <summary>The desk servers this computer knows (Matgate, MatDesk); the token of each is in the vault, not in here.</summary>
