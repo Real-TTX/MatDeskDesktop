@@ -17,11 +17,11 @@ namespace QuickDesk.Windows;
 /// </summary>
 public sealed class PermanentDialog : MatWindow
 {
-    public const string Heading = "Dauerhaften Zugriff erlauben?";
+    public static string Heading => T("Dauerhaften Zugriff erlauben?", "Allow permanent access?");
 
     private readonly TaskCompletionSource<bool> _answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly Button _allow = ShareUi.Button("check", "Erlauben", "MatButton.Primary");
-    private readonly Button _decline = ShareUi.Button("x", "Ablehnen");
+    private readonly Button _allow = ShareUi.Button("check", T("Erlauben", "Allow"), "MatButton.Primary");
+    private readonly Button _decline = ShareUi.Button("x", T("Ablehnen", "Decline"));
 
     public PermanentDialog(DeskPermanentRequest request, string serverAddress)
     {
@@ -35,16 +35,16 @@ public sealed class PermanentDialog : MatWindow
         this.Use(BackgroundProperty, "Mat.Surface");
 
         // The names come from the server and were cleaned by the host (no control or formatting characters, 60 characters); the address is the one thing that is certain and comes first.
-        Supporter = DeskPermanentHost.Clean(request.Supporter, "Jemand");
+        Supporter = DeskPermanentHost.Clean(request.Supporter, T("Jemand", "Someone"));
         Server = DeskPermanentHost.Clean(request.Server, "?");
         var heading = new TextBlock { Text = Heading, FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
         var asking = new SelectableTextBlock { Text = Supporter, FontSize = 22, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0) };
         asking.Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
-        var from = ShareUi.Colored($"über {serverAddress}" + (Server.Equals(serverAddress, StringComparison.OrdinalIgnoreCase) || Server == "?" ? "" : $" (nennt sich „{Server}“)"), "Mat.TextMuted");
+        var from = ShareUi.Colored(F("über {0}", "via {0}", serverAddress) + (Server.Equals(serverAddress, StringComparison.OrdinalIgnoreCase) || Server == "?" ? "" : F(" (nennt sich „{0}“)", " (calls itself “{0}”)", Server)), "Mat.TextMuted");
         var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 20) };
         text.Use(TextBlock.ForegroundProperty, "Mat.Text");
         // What is on this PC already (a device of somebody else the installer would replace): from the status of the installed agent, cleaned like the other names.
-        Replaces = request.Replaces is null ? null : DeskPermanentHost.Clean(request.Replaces, "eine bestehende Fernwartung");
+        Replaces = request.Replaces is null ? null : DeskPermanentHost.Clean(request.Replaces, T("eine bestehende Fernwartung", "an existing remote support access"));
         var pieces = Sentence(Supporter, Server, Replaces);
         foreach (var (part, bold) in pieces)
         {
@@ -86,14 +86,15 @@ public sealed class PermanentDialog : MatWindow
     /// <summary>The sentence after the name, in pieces (what matters is bold): what it means, and how it is removed again.</summary>
     public static IReadOnlyList<(string Text, bool Bold)> Sentence(string supporter, string server, string? replaces = null) =>
     [
-        ("möchte, dass dieser PC ", false),
-        ("künftig ohne Nachfrage", true),
-        (" erreichbar ist – ", false),
-        ("auch wenn QuickDesk nicht läuft", true),
-        (". Dafür wird ein Programm (der Matgate Agent) als Dienst installiert. Sie sehen jederzeit, wenn jemand zusieht (roter Rahmen). ", false),
-        .. replaces is null ? Array.Empty<(string, bool)>() : [("Dies ersetzt die bestehende Fernwartung durch " + replaces + ". ", true)],
-        ("Entfernen:", true),
-        ($" Windows: Einstellungen › Apps › „Matgate Agent – Fernwartung durch {supporter} ({server})“ deinstallieren; macOS: „Fernwartung entfernen (Matgate Agent)“ im Ordner Programme. Erlauben Sie das nur, wenn Sie diese Person kennen und sie Sie darum gebeten hat.", false),
+        (T("möchte, dass dieser PC ", "would like this PC to be "), false),
+        (T("künftig ohne Nachfrage", "reachable without asking from now on"), true),
+        (T(" erreichbar ist – ", " – "), false),
+        (T("auch wenn QuickDesk nicht läuft", "even when QuickDesk is not running"), true),
+        (T(". Dafür wird ein Programm (der Matgate Agent) als Dienst installiert. Sie sehen jederzeit, wenn jemand zusieht (roter Rahmen). ", ". For this, a program (the Matgate Agent) is installed as a service. You always see when someone is watching (red frame). "), false),
+        .. replaces is null ? Array.Empty<(string, bool)>() : [(F("Dies ersetzt die bestehende Fernwartung durch {0}. ", "This replaces the existing remote support by {0}. ", replaces), true)],
+        (T("Entfernen:", "To remove:"), true),
+        // the names in quotes are the agent's own (Matgate, German): the entry in the list of apps and the file in the Programs folder
+        (F(" Windows: Einstellungen › Apps › „Matgate Agent – Fernwartung durch {0} ({1})“ deinstallieren; macOS: „Fernwartung entfernen (Matgate Agent)“ im Ordner Programme. Erlauben Sie das nur, wenn Sie diese Person kennen und sie Sie darum gebeten hat.", " Windows: Settings › Apps › uninstall “Matgate Agent – Fernwartung durch {0} ({1})”; macOS: “Fernwartung entfernen (Matgate Agent)” in the Applications folder. Only allow this if you know this person and they asked you to.", supporter, server), false),
     ];
 
     public Button AllowButton => _allow;

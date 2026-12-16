@@ -35,12 +35,12 @@ public sealed class MyComputersPanel : UserControl
 
     private bool _narrowRows;
 
-    private readonly TextBox _search = new() { Watermark = "Suchen: Name, ID, Notiz, Gruppe …", MinWidth = 120, MaxWidth = 300 };
-    private readonly ComboBox _sort = new() { MinWidth = 200, ItemsSource = new[] { "Nach Name", "Zuletzt verbunden" }, SelectedIndex = 0 };
+    private readonly TextBox _search = new() { Watermark = T("Suchen: Name, ID, Notiz, Gruppe …", "Search: name, ID, note, group …"), MinWidth = 120, MaxWidth = 300 };
+    private readonly ComboBox _sort = new() { MinWidth = 200, ItemsSource = new[] { T("Nach Name", "By name"), T("Zuletzt verbunden", "Last connected") }, SelectedIndex = 0 };
     private readonly ToggleSwitch _onlineFirst = new() { OnContent = "", OffContent = "" };
-    private readonly Button _order = Menus.IconButton("sort", "Sortierung", "Sortierung und „Online zuerst“");
-    private readonly Button _newGroup = Menus.IconButton("folder", "Neue Gruppe", "Neue Gruppe anlegen (zum Beispiel „Büro“ oder „Kunden“) – sie steht auf allen deinen Computern.");
-    private readonly Button _refresh = Menus.IconButton("refresh", "Aktualisieren", "Die Server noch einmal fragen");
+    private readonly Button _order = Menus.IconButton("sort", T("Sortierung", "Sort order"), T("Sortierung und „Online zuerst“", "Sort order and “Online first”"));
+    private readonly Button _newGroup = Menus.IconButton("folder", T("Neue Gruppe", "New group"), T("Neue Gruppe anlegen (zum Beispiel „Büro“ oder „Kunden“) – sie steht auf allen deinen Computern.", "Create a new group (for example “Office” or “Customers”) – it shows on all your computers."));
+    private readonly Button _refresh = Menus.IconButton("refresh", T("Aktualisieren", "Refresh"), T("Die Server noch einmal fragen", "Ask the servers again"));
     private readonly Grid _head = new();
     private readonly StackPanel _tools;
     private readonly StackPanel _title;
@@ -49,7 +49,7 @@ public sealed class MyComputersPanel : UserControl
     private readonly Border _empty = new() { Padding = new Thickness(12, 12), IsVisible = false };
     private readonly TextBlock _emptyTitle = new();
     private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _setUpServer = Menus.Small("server", "Server einrichten", DeskLook.SoftButton);
+    private readonly Button _setUpServer = Menus.Small("server", T("Server einrichten", "Set up server"), DeskLook.SoftButton);
     private readonly InfoBar _problems = new() { Margin = new Thickness(0, 0, 0, 8) };
     private IReadOnlyDictionary<Guid, string> _serverProblems = new Dictionary<Guid, string>();
     private (Guid ServerId, string Text)? _waitingProblem;
@@ -69,10 +69,10 @@ public sealed class MyComputersPanel : UserControl
         _hint.Themed("MatText.Muted");
         _count.Themed("MatText.Muted");
         _search.Themed("MatSearchBox");
-        AutomationProperties.SetName(_search, "Computer suchen");
-        AutomationProperties.SetName(_sort, "Sortierung");
-        AutomationProperties.SetName(_onlineFirst, "Online zuerst");
-        AutomationProperties.SetName(_sections, "Meine Computer");
+        AutomationProperties.SetName(_search, T("Computer suchen", "Search computers"));
+        AutomationProperties.SetName(_sort, T("Sortierung", "Sort order"));
+        AutomationProperties.SetName(_onlineFirst, T("Online zuerst", "Online first"));
+        AutomationProperties.SetName(_sections, T("Meine Computer", "My computers"));
         _search.TextChanged += (_, _) => Render();
         _sort.SelectionChanged += (_, _) =>
         {
@@ -100,9 +100,9 @@ public sealed class MyComputersPanel : UserControl
 
         var orderPanel = Menus.Panel(230);
         orderPanel.Spacing = 8;
-        orderPanel.Children.Add(Ui.Colored("Sortierung", "Mat.TextMuted", 12));
+        orderPanel.Children.Add(Ui.Colored(T("Sortierung", "Sort order"), "Mat.TextMuted", 12));
         orderPanel.Children.Add(_sort);
-        orderPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _onlineFirst, new TextBlock { Text = "Online zuerst", VerticalAlignment = VerticalAlignment.Center } } });
+        orderPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _onlineFirst, new TextBlock { Text = T("Online zuerst", "Online first"), VerticalAlignment = VerticalAlignment.Center } } });
         _order.Flyout = Menus.Flyout(orderPanel);
 
         _tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { _order, _newGroup, _refresh } };
@@ -111,7 +111,7 @@ public sealed class MyComputersPanel : UserControl
             Orientation = Orientation.Horizontal,
             Spacing = 10,
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { new TextBlock { Text = "Meine Computer", FontWeight = FontWeight.SemiBold, FontSize = DeskLook.Type.Card, VerticalAlignment = VerticalAlignment.Center }.Use(TextBlock.ForegroundProperty, "Mat.Text"), _count },
+            Children = { new TextBlock { Text = T("Meine Computer", "My computers"), FontWeight = FontWeight.SemiBold, FontSize = DeskLook.Type.Card, VerticalAlignment = VerticalAlignment.Center }.Use(TextBlock.ForegroundProperty, "Mat.Text"), _count },
         };
         ArrangeHead(double.MaxValue);
         SizeChanged += (_, e) =>
@@ -247,13 +247,13 @@ public sealed class MyComputersPanel : UserControl
     {
         _waitingList = list;
         list.Margin = new Thickness(0);
-        _waitingToggle = GroupToggle("Wartet jetzt", 0, false, "waiting-toggle");
+        _waitingToggle = GroupToggle(T("Wartet jetzt", "Waiting now"), 0, false, "waiting-toggle");
         _waitingToggle.Click += (_, _) =>
         {
             _waitingFolded = !_waitingFolded;
             ShowWaitingGroup();
         };
-        ToolTip.SetTip(_waitingToggle, "PCs, die gerade mit einem QuickDesk deiner Einladungen auf dich warten (über den Server bei „Anderen PC fernsteuern“)");
+        ToolTip.SetTip(_waitingToggle, T("PCs, die gerade mit einem QuickDesk deiner Einladungen auf dich warten (über den Server bei „Anderen PC fernsteuern“)", "PCs waiting for you right now with a QuickDesk of your invitations (through the server under “Control another PC”)"));
         _waiting.Children.Add(GroupHead(_waitingToggle, null, Tone.Accent));
         _waiting.Children.Add(list);
         ShowWaitingGroup();
@@ -289,13 +289,13 @@ public sealed class MyComputersPanel : UserControl
             return;
         }
 
-        var lead = _serverProblems.Count > 0 ? "Nicht alle Server haben geantwortet – deren Computer zeigen den Stand, den diese App kennt (online/offline unbekannt). " : "";
+        var lead = _serverProblems.Count > 0 ? T("Nicht alle Server haben geantwortet – deren Computer zeigen den Stand, den diese App kennt (online/offline unbekannt). ", "Not all servers answered – their computers show what this app knows (online/offline unknown). ") : "";
         _problems.Show(lead + string.Join(" ", lines), InfoSeverity.Warning);
     }
 
     // "„Büro“: <what went wrong>" - unless the words name the server already.
     private static string Named(Guid serverId, string text) =>
-        DeskServers.Find(serverId) is { } account && !text.Contains($"„{account.Name}“", StringComparison.Ordinal) ? $"„{account.Name}“: {text}" : text;
+        DeskServers.Find(serverId) is { } account && !text.Contains($"„{account.Name}“", StringComparison.Ordinal) && !text.Contains($"“{account.Name}”", StringComparison.Ordinal) ? F("„{0}“: {1}", "“{0}”: {1}", account.Name, text) : text;
 
     // The list stays where it is (the keyboard may be on one of its rows): only the head and what is shown change.
     private void ShowWaitingGroup()
@@ -306,8 +306,8 @@ public sealed class MyComputersPanel : UserControl
             return;
         }
 
-        _waitingToggle.Content = ToggleContent("Wartet jetzt", _waitingCount, _waitingFolded);
-        AutomationProperties.SetName(_waitingToggle, $"Gruppe Wartet jetzt {(_waitingFolded ? "aufklappen" : "zuklappen")}");
+        _waitingToggle.Content = ToggleContent(T("Wartet jetzt", "Waiting now"), _waitingCount, _waitingFolded);
+        AutomationProperties.SetName(_waitingToggle, _waitingFolded ? T("Gruppe Wartet jetzt aufklappen", "Expand group Waiting now") : T("Gruppe Wartet jetzt zuklappen", "Collapse group Waiting now"));
         _waitingList.IsVisible = !_waitingFolded;
     }
 
@@ -384,7 +384,7 @@ public sealed class MyComputersPanel : UserControl
         }
 
         var shown = ShownSections.Sum(section => section.Computers.Count);
-        _count.Text = _computers.Count == 0 ? "" : query.Trim().Length > 0 ? $"{shown} von {_computers.Count}" : _computers.Count == 1 ? "1 Computer" : $"{_computers.Count} Computer";
+        _count.Text = _computers.Count == 0 ? "" : query.Trim().Length > 0 ? F("{0} von {1}", "{0} of {1}", shown, _computers.Count) : _computers.Count == 1 ? T("1 Computer", "1 computer") : F("{0} Computer", "{0} computers", _computers.Count);
         ShowEmpty();
     }
 
@@ -398,12 +398,12 @@ public sealed class MyComputersPanel : UserControl
         var signedIn = settings.Servers.Any(server => server.IsSignedIn);
         _setUpServer.IsVisible = !anyServer && !AccessPolicy.AreServersDisabled;
         (_emptyTitle.Text, _hint.Text) = !anyServer
-            ? ("Noch kein Server eingerichtet", "Diese App verbindet immer über einen Server (MatGate oder einen MatDesk-Server).")
+            ? (T("Noch kein Server eingerichtet", "No server set up yet"), T("Diese App verbindet immer über einen Server (MatGate oder einen MatDesk-Server).", "This app always connects through a server (MatGate or a MatDesk server)."))
             : shown > 0 ? ("", "")
-            : query.Length > 0 ? ("Nichts gefunden.", "Gesucht wird in Name, ID, Notiz und Gruppe.")
+            : query.Length > 0 ? (T("Nichts gefunden.", "Nothing found."), T("Gesucht wird in Name, ID, Notiz und Gruppe.", "The search looks at name, ID, note and group."))
             : !signedIn
-                ? ("Nicht angemeldet", "Melde dich bei deinem Server an („Anmelden“ bei „Anderen PC fernsteuern“) – dann stehen hier die PCs, die du dort eingerichtet hast, und die, die du dir merkst.")
-                : ("Noch kein Computer", "Richte „Unbeaufsichtigter Zugriff“ ein („Zugriff auf diesen PC“ › „Optionen“), biete in einer QuickDesk-Sitzung „Dauerhaften Zugriff“ an oder merke dir einen Computer mit „Merken“.");
+                ? (T("Nicht angemeldet", "Not signed in"), T("Melde dich bei deinem Server an („Anmelden“ bei „Anderen PC fernsteuern“) – dann stehen hier die PCs, die du dort eingerichtet hast, und die, die du dir merkst.", "Sign in to your server (“Sign in” under “Control another PC”) – then the PCs you set up there and the ones you remember show here."))
+                : (T("Noch kein Computer", "No computer yet"), T("Richte „Unbeaufsichtigter Zugriff“ ein („Zugriff auf diesen PC“ › „Optionen“), biete in einer QuickDesk-Sitzung „Dauerhaften Zugriff“ an oder merke dir einen Computer mit „Merken“.", "Set up “Unattended access” (“Access to this PC” › “Options”), offer “Permanent access” in a QuickDesk session or remember a computer with “Remember”."));
         _empty.IsVisible = _hint.Text.Length > 0;
     }
 
@@ -423,7 +423,7 @@ public sealed class MyComputersPanel : UserControl
         };
         toggle.Themed("MatButton.Ghost");
         toggle.Use(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, "Mat.Text");
-        AutomationProperties.SetName(toggle, $"Gruppe {name} {(collapsed ? "aufklappen" : "zuklappen")}");
+        AutomationProperties.SetName(toggle, collapsed ? F("Gruppe {0} aufklappen", "Expand group {0}", name) : F("Gruppe {0} zuklappen", "Collapse group {0}", name));
         return toggle;
     }
 
@@ -462,7 +462,7 @@ public sealed class MyComputersPanel : UserControl
         }
 
         var group = section.Group;
-        var name = group?.Shown ?? "Ohne Gruppe";
+        var name = group?.Shown ?? T("Ohne Gruppe", "No group");
         var toggle = GroupToggle(name, section.Computers.Count, section.Collapsed, group is null ? "group-none" : "group-toggle");
         toggle.Click += (_, _) =>
         {
@@ -475,21 +475,21 @@ public sealed class MyComputersPanel : UserControl
         Button? menu = null;
         if (group is not null && section.View is { } view)
         {
-            menu = Menus.IconButton("more-horizontal", $"Gruppe {name}: Aktionen", "Umbenennen, verschieben, Profil, löschen");
+            menu = Menus.IconButton("more-horizontal", F("Gruppe {0}: Aktionen", "Group {0}: actions", name), T("Umbenennen, verschieben, Profil, löschen", "Rename, move, profile, delete"));
             menu.Height = menu.Width = 32;
             menu.Tag = "group-menu";
             var panel = Menus.Panel();
             var flyout = Menus.Flyout(panel);
-            panel.Children.Add(Menus.Entry(flyout, "edit", "Umbenennen …", async () => await RenameGroupAsync(view)));
-            panel.Children.Add(Menus.Entry(flyout, "arrow-up", "Nach oben", async () => await MoveGroupAsync(view, -1)));
-            panel.Children.Add(Menus.Entry(flyout, "arrow-down", "Nach unten", async () => await MoveGroupAsync(view, 1)));
+            panel.Children.Add(Menus.Entry(flyout, "edit", T("Umbenennen …", "Rename …"), async () => await RenameGroupAsync(view)));
+            panel.Children.Add(Menus.Entry(flyout, "arrow-up", T("Nach oben", "Move up"), async () => await MoveGroupAsync(view, -1)));
+            panel.Children.Add(Menus.Entry(flyout, "arrow-down", T("Nach unten", "Move down"), async () => await MoveGroupAsync(view, 1)));
             if (view.Parts.Count > 0)
             {
                 // step 14 A: a group of a server's list can have a profile for its computers
                 panel.Children.Add(Menus.Entry(flyout, "layers", DeskSettingsWords.Say("groupProfile"), async () => await GroupProfileAsync(view)));
             }
 
-            panel.Children.Add(Menus.Entry(flyout, "trash", "Gruppe löschen", async () => await DeleteGroupAsync(view)));
+            panel.Children.Add(Menus.Entry(flyout, "trash", T("Gruppe löschen", "Delete group"), async () => await DeleteGroupAsync(view)));
             menu.Flyout = flyout;
         }
 
@@ -523,13 +523,13 @@ public sealed class MyComputersPanel : UserControl
 
         var mode = EffectiveMode(computer);
         var viewing = mode == DeskModes.View;
-        var connect = RowAction(viewing ? "eye" : "play", viewing ? "Ansehen" : "Verbinden", _narrowRows);
+        var connect = RowAction(viewing ? "eye" : "play", viewing ? T("Ansehen", "View") : T("Verbinden", "Connect"), _narrowRows);
         connect.IsEnabled = !computer.Busy;
         connect.Tag = "connect";
-        AutomationProperties.SetName(connect, viewing ? $"{computer.Name} ansehen" : $"Mit {computer.Name} verbinden");
+        AutomationProperties.SetName(connect, viewing ? F("{0} ansehen", "View {0}", computer.Name) : F("Mit {0} verbinden", "Connect to {0}", computer.Name));
         connect.Click += (_, _) => Connect(computer, null);
 
-        var menu = Menus.IconButton("more-horizontal", $"{computer.Name}: weitere Aktionen", "Steuern, Nur ansehen, Umbenennen, Gruppe, Notiz …", 18);
+        var menu = Menus.IconButton("more-horizontal", F("{0}: weitere Aktionen", "{0}: more actions", computer.Name), T("Steuern, Nur ansehen, Umbenennen, Gruppe, Notiz …", "Control, View only, Rename, Group, Note …"), 18);
         menu.Width = menu.Height = 32;
         menu.Tag = "menu";
         var flyout = Menus.Flyout(Menus.Panel());
@@ -540,7 +540,7 @@ public sealed class MyComputersPanel : UserControl
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
         if (computer.Busy)
         {
-            right.Children.Add(new StatePill(computer.ActiveMode == DeskModes.View ? "Wird angesehen" : computer.ActiveMode == DeskModes.Control ? "Wird gesteuert" : "Besetzt", "users", Tone.Warning));
+            right.Children.Add(new StatePill(computer.ActiveMode == DeskModes.View ? T("Wird angesehen", "Being viewed") : computer.ActiveMode == DeskModes.Control ? T("Wird gesteuert", "Being controlled") : T("Besetzt", "Busy"), "users", Tone.Warning));
         }
 
         right.Children.Add(StateOf(computer, _narrowRows));
@@ -597,12 +597,12 @@ public sealed class MyComputersPanel : UserControl
 
     private static string KindText(MyComputer computer) => computer.Source switch
     {
-        ComputerSource.OwnDevice when computer.Origin == DeviceOrigins.QuickDesk => computer.Supporter is { Length: > 0 } who ? $"Gerät (von {who} über QuickDesk eingerichtet)" : "Gerät (über QuickDesk eingerichtet)",
-        ComputerSource.OwnDevice when computer.Origin == DeviceOrigins.ThixDesk => "Gerät (mit der App MatDesk eingerichtet)",
-        ComputerSource.OwnDevice => "Gerät",
-        ComputerSource.SharedDevice => "Gerät (über den Server erreichbar)",
+        ComputerSource.OwnDevice when computer.Origin == DeviceOrigins.QuickDesk => computer.Supporter is { Length: > 0 } who ? F("Gerät (von {0} über QuickDesk eingerichtet)", "Device (set up by {0} through QuickDesk)", who) : T("Gerät (über QuickDesk eingerichtet)", "Device (set up through QuickDesk)"),
+        ComputerSource.OwnDevice when computer.Origin == DeviceOrigins.ThixDesk => T("Gerät (mit der App MatDesk eingerichtet)", "Device (set up with the MatDesk app)"),
+        ComputerSource.OwnDevice => T("Gerät", "Device"),
+        ComputerSource.SharedDevice => T("Gerät (über den Server erreichbar)", "Device (reachable through the server)"),
         ComputerSource.QuickHost => "QuickDesk",
-        _ => "gemerkt",
+        _ => T("gemerkt", "remembered"),
     };
 
     // The dot and the word: green "online", grey "offline", hollow "unbekannt"; the tip says when it was last seen.
@@ -612,7 +612,7 @@ public sealed class MyComputersPanel : UserControl
         {
             true => ("online", "Mat.Success", "Mat.SuccessText", "Mat.SuccessBg"),
             false => ("offline", "Mat.TextFaint", "Mat.TextMuted", "Mat.Surface2"),
-            _ => ("unbekannt", "Mat.BorderStrong", "Mat.TextMuted", "Mat.Surface2"),
+            _ => (T("unbekannt", "unknown"), "Mat.BorderStrong", "Mat.TextMuted", "Mat.Surface2"),
         };
         var dot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center }.Use(Shape.FillProperty, fill);
         var words = new TextBlock { Text = word, FontSize = 11.5, FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center }.Use(TextBlock.ForegroundProperty, text);
@@ -635,17 +635,17 @@ public sealed class MyComputersPanel : UserControl
         var parts = new List<string>();
         if (computer.Online != true && computer.LastSeen is { } seen)
         {
-            parts.Add($"zuletzt gesehen {Formats.Ago(seen)}");
+            parts.Add(F("zuletzt gesehen {0}", "last seen {0}", Formats.Ago(seen)));
         }
 
         if (computer.LastConnected is { } connected)
         {
-            parts.Add($"zuletzt verbunden {Formats.Ago(connected)}");
+            parts.Add(F("zuletzt verbunden {0}", "last connected {0}", Formats.Ago(connected)));
         }
 
         if (computer.Mode is { } mode)
         {
-            parts.Add($"Standard: {(mode == DeskModes.View ? "Nur ansehen" : "Steuern")}");
+            parts.Add(mode == DeskModes.View ? T("Standard: Nur ansehen", "Default: View only") : T("Standard: Steuern", "Default: Control"));
         }
 
         return parts;
@@ -658,8 +658,8 @@ public sealed class MyComputersPanel : UserControl
         var panel = flyout.Content as StackPanel ?? Menus.Panel();
         flyout.Content = panel;
         panel.Children.Clear();
-        panel.Children.Add(Menus.Entry(flyout, "play", "Steuern", () => Connect(computer, DeskModes.Control)));
-        var view = Menus.Entry(flyout, "eye", "Nur ansehen", () => Connect(computer, DeskModes.View));
+        panel.Children.Add(Menus.Entry(flyout, "play", T("Steuern", "Control"), () => Connect(computer, DeskModes.Control)));
+        var view = Menus.Entry(flyout, "eye", T("Nur ansehen", "View only"), () => Connect(computer, DeskModes.View));
         view.IsEnabled = computer.ViewMode;
         if (!computer.ViewMode)
         {
@@ -667,9 +667,9 @@ public sealed class MyComputersPanel : UserControl
         }
 
         panel.Children.Add(view);
-        panel.Children.Add(Menus.Entry(flyout, "edit", "Umbenennen …", async () => await RenameAsync(computer)));
-        panel.Children.Add(Menus.Entry(flyout, "folder", "In Gruppe …", async () => await MoveToGroupAsync(computer)));
-        panel.Children.Add(Menus.Entry(flyout, "file-text", "Notiz …", async () => await NoteAsync(computer)));
+        panel.Children.Add(Menus.Entry(flyout, "edit", T("Umbenennen …", "Rename …"), async () => await RenameAsync(computer)));
+        panel.Children.Add(Menus.Entry(flyout, "folder", T("In Gruppe …", "To group …"), async () => await MoveToGroupAsync(computer)));
+        panel.Children.Add(Menus.Entry(flyout, "file-text", T("Notiz …", "Note …"), async () => await NoteAsync(computer)));
         if (computer.FromServerList)
         {
             // step 14 A: the server keeps settings per computer - profile, mode, monitor, quality … in one dialog
@@ -677,15 +677,15 @@ public sealed class MyComputersPanel : UserControl
         }
         else
         {
-            panel.Children.Add(Menus.Entry(flyout, "sliders", "Standardmodus …", async () => await DefaultModeAsync(computer)));
+            panel.Children.Add(Menus.Entry(flyout, "sliders", T("Standardmodus …", "Default mode …"), async () => await DefaultModeAsync(computer)));
         }
 
         panel.Children.Add(computer.IsRemembered
-            ? Menus.Entry(flyout, "x", "Vergessen", async () => await ForgetAsync(computer))
-            : Menus.Entry(flyout, "star", "Merken", async () => await RememberAsync(computer)));
+            ? Menus.Entry(flyout, "x", T("Vergessen", "Forget"), async () => await ForgetAsync(computer))
+            : Menus.Entry(flyout, "star", T("Merken", "Remember"), async () => await RememberAsync(computer)));
         if (computer.CanRemoveDevice)
         {
-            panel.Children.Add(Menus.Entry(flyout, "trash", "Gerät entfernen …", async () => await RemoveDeviceAsync(computer)));
+            panel.Children.Add(Menus.Entry(flyout, "trash", T("Gerät entfernen …", "Remove device …"), async () => await RemoveDeviceAsync(computer)));
         }
 
         if (RunningQuickDesk(computer) is not null)
@@ -733,7 +733,7 @@ public sealed class MyComputersPanel : UserControl
 
     public async Task RenameAsync(MyComputer computer)
     {
-        var name = await PromptDialog.AskAsync(Owner, "Computer umbenennen", $"Name für {computer.FormattedId}", computer.Name, "Umbenennen");
+        var name = await PromptDialog.AskAsync(Owner, T("Computer umbenennen", "Rename computer"), F("Name für {0}", "Name for {0}", computer.FormattedId), computer.Name, T("Umbenennen", "Rename"));
         if (name is not null)
         {
             await RunAsync(() => MyComputers.RenameAsync(computer, name));
@@ -742,7 +742,7 @@ public sealed class MyComputersPanel : UserControl
 
     public async Task RememberAsync(MyComputer computer)
     {
-        var name = await PromptDialog.AskAsync(Owner, "Als Favorit merken", $"Name für {computer.FormattedId} (zum Beispiel „Büro Frau Müller“)", computer.Name, "Merken");
+        var name = await PromptDialog.AskAsync(Owner, T("Als Favorit merken", "Remember as favorite"), F("Name für {0} (zum Beispiel „Büro Frau Müller“)", "Name for {0} (for example “Ms. Miller’s office”)", computer.FormattedId), computer.Name, T("Merken", "Remember"));
         if (name is null)
         {
             return;
@@ -753,26 +753,26 @@ public sealed class MyComputersPanel : UserControl
             await MyComputers.RememberAsync(computer, name);
             RememberPrompt.Withdraw(computer.ServerId, computer.DeskId);
             Tell(computer.FromServerList
-                ? $"Gemerkt – der Computer steht jetzt bei „{computer.ServerName}“ in deiner Liste (auch im Browser)."
-                : "Gemerkt – der Computer steht jetzt auf allen Computern, die mit derselben MatCloud verbunden sind.", InfoSeverity.Success);
+                ? F("Gemerkt – der Computer steht jetzt bei „{0}“ in deiner Liste (auch im Browser).", "Remembered – the computer is now in your list on “{0}” (in the browser too).", computer.ServerName)
+                : T("Gemerkt – der Computer steht jetzt auf allen Computern, die mit derselben MatCloud verbunden sind.", "Remembered – the computer now shows on all computers connected to the same MatCloud."), InfoSeverity.Success);
         });
     }
 
     public Task ForgetAsync(MyComputer computer) => RunAsync(async () =>
     {
         await MyComputers.ForgetAsync(computer);
-        Tell($"{computer.Name} ist vergessen." + (computer.CanRemoveDevice ? " Das Gerät steht weiter in der Liste, solange es beim Server eingerichtet ist." : ""), InfoSeverity.Info);
+        Tell(F("{0} ist vergessen.", "{0} is forgotten.", computer.Name) + (computer.CanRemoveDevice ? T(" Das Gerät steht weiter in der Liste, solange es beim Server eingerichtet ist.", " The device stays in the list as long as it is set up on the server.") : ""), InfoSeverity.Info);
     });
 
     /// <summary>"In Gruppe …": a choice of "Ohne Gruppe", the groups and "Neue Gruppe …".</summary>
     public async Task MoveToGroupAsync(MyComputer computer)
     {
         var views = MyComputers.GroupViews(SettingsService.Get());
-        var options = new List<string> { "Ohne Gruppe" };
+        var options = new List<string> { T("Ohne Gruppe", "No group") };
         options.AddRange(views.Select(view => view.Name));
-        options.Add("Neue Gruppe …");
+        options.Add(T("Neue Gruppe …", "New group …"));
         var current = views.ToList().FindIndex(view => view.Holds(computer)) + 1;
-        var index = await ChoiceDialog.AskAsync(Owner, "In Gruppe", $"Gruppe für {computer.Name}", options, Math.Max(0, current), "Verschieben");
+        var index = await ChoiceDialog.AskAsync(Owner, T("In Gruppe", "To group"), F("Gruppe für {0}", "Group for {0}", computer.Name), options, Math.Max(0, current), T("Verschieben", "Move"));
         if (index is not { } chosen)
         {
             return;
@@ -780,7 +780,7 @@ public sealed class MyComputersPanel : UserControl
 
         if (chosen == options.Count - 1)
         {
-            var name = await PromptDialog.AskAsync(Owner, "Neue Gruppe", "Name der Gruppe", "", "Anlegen");
+            var name = await PromptDialog.AskAsync(Owner, T("Neue Gruppe", "New group"), T("Name der Gruppe", "Name of the group"), "", T("Anlegen", "Create"));
             if (name is null)
             {
                 return;
@@ -795,7 +795,7 @@ public sealed class MyComputersPanel : UserControl
 
     public async Task NoteAsync(MyComputer computer)
     {
-        var note = await PromptDialog.AskAsync(Owner, "Notiz", $"Notiz zu {computer.Name} (höchstens {DeskComputers.MaxNoteLength} Zeichen; leer = keine)", computer.Note ?? "", "Speichern");
+        var note = await PromptDialog.AskAsync(Owner, T("Notiz", "Note"), F("Notiz zu {0} (höchstens {1} Zeichen; leer = keine)", "Note on {0} (at most {1} characters; empty = none)", computer.Name, DeskComputers.MaxNoteLength), computer.Note ?? "", T("Speichern", "Save"));
         if (note is not null)
         {
             await RunAsync(() => MyComputers.SetNoteAsync(computer, note));
@@ -805,8 +805,8 @@ public sealed class MyComputersPanel : UserControl
     /// <summary>"Standardmodus …": what "Verbinden" does for this entry - the page's choice, always Steuern, or always Nur ansehen.</summary>
     public async Task DefaultModeAsync(MyComputer computer)
     {
-        string[] options = ["Wie die Wahl der Seite (Steuern | Nur ansehen)", "Immer steuern", "Immer nur ansehen"];
-        var index = await ChoiceDialog.AskAsync(Owner, "Standardmodus", $"Was „Verbinden“ bei {computer.Name} tut", options, computer.Mode == DeskModes.Control ? 1 : computer.Mode == DeskModes.View ? 2 : 0, "Speichern");
+        string[] options = [T("Wie die Wahl der Seite (Steuern | Nur ansehen)", "Like the choice on the page (Control | View only)"), T("Immer steuern", "Always control"), T("Immer nur ansehen", "Always view only")];
+        var index = await ChoiceDialog.AskAsync(Owner, T("Standardmodus", "Default mode"), F("Was „Verbinden“ bei {0} tut", "What “Connect” does for {0}", computer.Name), options, computer.Mode == DeskModes.Control ? 1 : computer.Mode == DeskModes.View ? 2 : 0, T("Speichern", "Save"));
         if (index is { } chosen)
         {
             await RunAsync(() => MyComputers.SetModeAsync(computer, chosen == 1 ? DeskModes.Control : chosen == 2 ? DeskModes.View : null));
@@ -824,9 +824,9 @@ public sealed class MyComputersPanel : UserControl
 
     public async Task RemoveDeviceAsync(MyComputer computer)
     {
-        var yes = await ConfirmDialog.AskAsync(Owner, "Gerät entfernen",
-            $"„{computer.Name}“ ({computer.FormattedId}) wird beim Server „{computer.ServerName}“ entfernt. Ist der Agent auf dem PC verbunden, deinstalliert er sich dabei selbst; sonst bleibt er ohne Zugang zurück und lässt sich dort in der Programmliste entfernen. Danach ist der PC nicht mehr ohne Nachfrage erreichbar.",
-            "Entfernen", isDestructive: true);
+        var yes = await ConfirmDialog.AskAsync(Owner, T("Gerät entfernen", "Remove device"),
+            F("„{0}“ ({1}) wird beim Server „{2}“ entfernt. Ist der Agent auf dem PC verbunden, deinstalliert er sich dabei selbst; sonst bleibt er ohne Zugang zurück und lässt sich dort in der Programmliste entfernen. Danach ist der PC nicht mehr ohne Nachfrage erreichbar.", "“{0}” ({1}) is removed from the server “{2}”. If the agent on the PC is connected, it uninstalls itself; otherwise it stays behind without access and can be removed there in the list of programs. After that the PC can no longer be reached without asking.", computer.Name, computer.FormattedId, computer.ServerName),
+            T("Entfernen", "Remove"), isDestructive: true);
         if (!yes)
         {
             return;
@@ -835,7 +835,7 @@ public sealed class MyComputersPanel : UserControl
         try
         {
             await MyComputers.RemoveDeviceAsync(computer);
-            Tell($"{computer.Name} ist entfernt.", InfoSeverity.Success);
+            Tell(F("{0} ist entfernt.", "{0} is removed.", computer.Name), InfoSeverity.Success);
             await LoadAsync();
         }
         catch (BusinessException exception)
@@ -853,7 +853,7 @@ public sealed class MyComputersPanel : UserControl
     {
         if (RunningQuickDesk(computer) is not { } view)
         {
-            Tell("Dauerhaften Zugriff lässt sich nur in einer laufenden QuickDesk-Sitzung anbieten (und nur, wenn der Server das kann).", InfoSeverity.Warning);
+            Tell(T("Dauerhaften Zugriff lässt sich nur in einer laufenden QuickDesk-Sitzung anbieten (und nur, wenn der Server das kann).", "Permanent access can only be offered in a running QuickDesk session (and only if the server supports it)."), InfoSeverity.Warning);
             return;
         }
 
@@ -868,7 +868,7 @@ public sealed class MyComputersPanel : UserControl
 
     public async Task NewGroupAsync()
     {
-        var name = await PromptDialog.AskAsync(Owner, "Neue Gruppe", "Name der Gruppe (zum Beispiel „Büro“)", "", "Anlegen");
+        var name = await PromptDialog.AskAsync(Owner, T("Neue Gruppe", "New group"), T("Name der Gruppe (zum Beispiel „Büro“)", "Name of the group (for example “Office”)"), "", T("Anlegen", "Create"));
         if (name is not null)
         {
             Run(() => DeskComputers.AddGroup(name));
@@ -877,7 +877,7 @@ public sealed class MyComputersPanel : UserControl
 
     public async Task RenameGroupAsync(ComputerGroupView view)
     {
-        var name = await PromptDialog.AskAsync(Owner, "Gruppe umbenennen", "Name der Gruppe", view.Name, "Umbenennen");
+        var name = await PromptDialog.AskAsync(Owner, T("Gruppe umbenennen", "Rename group"), T("Name der Gruppe", "Name of the group"), view.Name, T("Umbenennen", "Rename"));
         if (name is not null)
         {
             await RunAsync(() => MyComputers.RenameGroupAsync(view, name));
@@ -888,7 +888,7 @@ public sealed class MyComputersPanel : UserControl
 
     public async Task DeleteGroupAsync(ComputerGroupView view)
     {
-        var yes = await ConfirmDialog.AskAsync(Owner, "Gruppe löschen", $"Die Gruppe „{view.Name}“ wird gelöscht. Die Computer darin bleiben erhalten und stehen danach unter „Ohne Gruppe“.", "Löschen", isDestructive: true);
+        var yes = await ConfirmDialog.AskAsync(Owner, T("Gruppe löschen", "Delete group"), F("Die Gruppe „{0}“ wird gelöscht. Die Computer darin bleiben erhalten und stehen danach unter „Ohne Gruppe“.", "The group “{0}” is deleted. The computers in it are kept and then show under “No group”.", view.Name), T("Löschen", "Delete"), isDestructive: true);
         if (yes)
         {
             await RunAsync(() => MyComputers.DeleteGroupAsync(view));
@@ -902,7 +902,7 @@ public sealed class MyComputersPanel : UserControl
         if (view.Parts.Count > 1)
         {
             var servers = view.Parts.Select(item => DeskServers.Find(item.ServerId)?.Name ?? "?").ToList();
-            if (await ChoiceDialog.AskAsync(Owner, DeskSettingsWords.Say("groupProfile").TrimEnd(' ', '…'), DeskSettingsWords.Say("whichServer"), servers, 0, "Weiter") is not { } which)
+            if (await ChoiceDialog.AskAsync(Owner, DeskSettingsWords.Say("groupProfile").TrimEnd(' ', '…'), DeskSettingsWords.Say("whichServer"), servers, 0, T("Weiter", "Next")) is not { } which)
             {
                 return;
             }

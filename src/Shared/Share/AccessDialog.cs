@@ -19,15 +19,16 @@ namespace MatDesk.Share;
 public sealed class AccessDialog : MatWindow
 {
     private readonly TaskCompletionSource<bool> _answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly Button _allow = ShareUi.Button("check", "Zulassen", "MatButton.Primary");
-    private readonly Button _decline = ShareUi.Button("x", "Ablehnen");
+    private readonly Button _allow = ShareUi.Button("check", T("Zulassen", "Allow"), "MatButton.Primary");
+    private readonly Button _decline = ShareUi.Button("x", T("Ablehnen", "Decline"));
     private readonly StackPanel _personLines;
 
     // questionNote (step 16, QuickDesk only): the design's addition to the question (DeskBrand.QuestionNote) - shown UNDER the fixed sentence, never instead of it; MatDesk's share passes none.
-    public AccessDialog(DeskRequest request, string serverAddress, string product = "QuickDesk", string endWhere = "in der roten Leiste", string? questionNote = null)
+    public AccessDialog(DeskRequest request, string serverAddress, string product = "QuickDesk", string? endWhere = null, string? questionNote = null)
     {
+        endWhere ??= EndWhere;
         var controlRequest = request.Kind == DeskRequestKind.ControlRequest;
-        Title = controlRequest ? $"{product} – Steuerung erlauben?" : $"{product} – Zugriff erlauben?";
+        Title = controlRequest ? F("{0} – Steuerung erlauben?", "{0} – Allow control?", product) : F("{0} – Zugriff erlauben?", "{0} – Allow access?", product);
         Width = 480;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
@@ -38,14 +39,14 @@ public sealed class AccessDialog : MatWindow
 
         // Names that others chose (the viewer's, the server's own) are shown cleaned; the address is the one thing that is certain and comes first. An anonymous viewer (step 13) is ALWAYS
         // "Anonym" / "Anonymous" - never the name the server passed on, whatever it says.
-        var who = request.Anonymous ? AnonymousWords.Name : QuickDeskName.CleanDisplayName(request.Viewer) ?? "Jemand";
+        var who = request.Anonymous ? AnonymousWords.Name : QuickDeskName.CleanDisplayName(request.Viewer) ?? T("Jemand", "Someone");
         var claimed = QuickDeskName.CleanDisplayName(request.Server);
         Who = who;
         var heading = new TextBlock { Text = Heading(request), FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         heading.Use(TextBlock.ForegroundProperty, "Mat.Text");
         var asking = new SelectableTextBlock { Text = who, FontSize = 20, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
         asking.Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
-        var from = ShareUi.Colored($"über {serverAddress}" + (claimed is not null && !claimed.Equals(serverAddress, StringComparison.OrdinalIgnoreCase) ? $" (nennt sich „{claimed}“)" : "") + (request.Invited ? " – mit der Einladung dieses Programms" : ""), "Mat.TextMuted", wrap: true);
+        var from = ShareUi.Colored(F("über {0}", "via {0}", serverAddress) + (claimed is not null && !claimed.Equals(serverAddress, StringComparison.OrdinalIgnoreCase) ? F(" (nennt sich „{0}“)", " (calls itself “{0}”)", claimed) : "") + (request.Invited ? T(" – mit der Einladung dieses Programms", " – with this program’s invitation") : ""), "Mat.TextMuted", wrap: true);
         var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 6), LineHeight = 20 };
         text.Use(TextBlock.ForegroundProperty, "Mat.Text");
         foreach (var (part, bold) in Sentence(request, endWhere))
@@ -58,12 +59,12 @@ public sealed class AccessDialog : MatWindow
         QuestionNote = DeskBrandText.Clean(questionNote, DeskBrandLimits.QuestionNoteLength);
         var note = new TextBlock { Text = QuestionNote ?? "", IsVisible = QuestionNote is not null, TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 6) };
         note.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
-        Avalonia.Automation.AutomationProperties.SetName(note, "Hinweis Ihres Supports");
+        Avalonia.Automation.AutomationProperties.SetName(note, T("Hinweis Ihres Supports", "Note from your support"));
 
         if (controlRequest)
         {
-            _allow.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new MatIcon { Icon = "check", Size = 16 }, new TextBlock { Text = "Steuern zulassen", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center } } };
-            Avalonia.Automation.AutomationProperties.SetName(_allow, "Steuern zulassen");
+            _allow.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new MatIcon { Icon = "check", Size = 16 }, new TextBlock { Text = T("Steuern zulassen", "Allow control"), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center } } };
+            Avalonia.Automation.AutomationProperties.SetName(_allow, T("Steuern zulassen", "Allow control"));
         }
 
         _allow.Click += (_, _) => Answer(true);
@@ -139,16 +140,19 @@ public sealed class AccessDialog : MatWindow
 
     /// <summary>"Darf jemand Ihren Bildschirm ansehen?", "Darf jemand Ihren PC steuern?", "Darf der Betrachter jetzt steuern?" - for a request, a question the person can answer at a glance.</summary>
     public static string Heading(DeskRequest request) => request.Kind == DeskRequestKind.ControlRequest
-        ? "Darf er jetzt steuern?"
-        : request.Mode == DeskModes.View ? "Darf jemand Ihren Bildschirm ansehen?" : "Darf jemand Ihren PC steuern?";
+        ? T("Darf er jetzt steuern?", "Allow them to control now?")
+        : request.Mode == DeskModes.View ? T("Darf jemand Ihren Bildschirm ansehen?", "Allow someone to view your screen?") : T("Darf jemand Ihren PC steuern?", "Allow someone to control your PC?");
+
+    /// <summary>Where the buttons "Beenden" and "Nur noch ansehen lassen" are, as the sentence names it: "in der roten Leiste" / "in the red bar".</summary>
+    public static string EndWhere => T("in der roten Leiste", "in the red bar");
 
     /// <summary>
     /// The sentence after the name, in pieces (the word that matters is bold): "möchte Ihren Bildschirm ansehen" - he sees, nothing more -, "möchte Ihren PC steuern" - mouse and keys -, or, while he watches,
     /// "möchte jetzt steuern".
     /// </summary>
-    public static IReadOnlyList<(string Text, bool Bold)> Sentence(DeskRequest request, string endWhere = "in der roten Leiste")
+    public static IReadOnlyList<(string Text, bool Bold)> Sentence(DeskRequest request, string? endWhere = null)
     {
-        var sentence = SentenceOf(request, endWhere);
+        var sentence = SentenceOf(request, endWhere ?? EndWhere);
         // Step 13: an anonymous viewer has no account, and the connection ends after at most 15 minutes - in the words of the system's language (AnonymousWords).
         return request.Anonymous ? [.. sentence, (" " + AnonymousWords.LimitNote, true)] : sentence;
     }
@@ -159,9 +163,9 @@ public sealed class AccessDialog : MatWindow
         {
             return
             [
-                ("möchte jetzt ", false),
-                ("steuern", true),
-                (" – Maus und Tastatur benutzen, nicht nur zusehen. Er sieht Ihren Bildschirm schon. Ohne Ihre Antwort wird abgelehnt; „Nur noch ansehen lassen“ " + endWhere + " nimmt die Steuerung jederzeit wieder zurück.", false),
+                (T("möchte jetzt ", "wants to "), false),
+                (T("steuern", "control"), true),
+                (T(" – Maus und Tastatur benutzen, nicht nur zusehen. Er sieht Ihren Bildschirm schon. Ohne Ihre Antwort wird abgelehnt; „Nur noch ansehen lassen“ ", " now – use the mouse and keyboard, not just watch. They already see your screen. Without your answer it is declined; “Switch to view only” ") + endWhere + T(" nimmt die Steuerung jederzeit wieder zurück.", " takes control back at any time."), false),
             ];
         }
 
@@ -169,17 +173,17 @@ public sealed class AccessDialog : MatWindow
         {
             return
             [
-                ("möchte Ihren Bildschirm ", false),
-                ("ansehen", true),
-                (". Maus und Tastatur kann er dabei nicht benutzen; er kann später fragen, ob er steuern darf. Erlauben Sie das nur, wenn Sie diese Person kennen und sie Sie darum gebeten hat. Sie können die Sitzung jederzeit mit „Beenden“ " + endWhere + " beenden.", false),
+                (T("möchte Ihren Bildschirm ", "wants to "), false),
+                (T("ansehen", "view"), true),
+                (T(". Maus und Tastatur kann er dabei nicht benutzen; er kann später fragen, ob er steuern darf. Erlauben Sie das nur, wenn Sie diese Person kennen und sie Sie darum gebeten hat. Sie können die Sitzung jederzeit mit „Beenden“ ", " your screen. They can’t use the mouse and keyboard; they can ask later whether they may control. Only allow this if you know this person and they asked you to. You can end the session at any time with “End” ") + endWhere + T(" beenden.", "."), false),
             ];
         }
 
         return
         [
-            ("möchte Ihren PC ", false),
-            ("steuern", true),
-            (" – Ihren Bildschirm sehen und Maus und Tastatur benutzen. Erlauben Sie das nur, wenn Sie diese Person kennen und sie Sie darum gebeten hat. Sie können die Sitzung jederzeit mit „Beenden“ " + endWhere + " beenden.", false),
+            (T("möchte Ihren PC ", "wants to "), false),
+            (T("steuern", "control"), true),
+            (T(" – Ihren Bildschirm sehen und Maus und Tastatur benutzen. Erlauben Sie das nur, wenn Sie diese Person kennen und sie Sie darum gebeten hat. Sie können die Sitzung jederzeit mit „Beenden“ ", " your PC – see your screen and use the mouse and keyboard. Only allow this if you know this person and they asked you to. You can end the session at any time with “End” ") + endWhere + T(" beenden.", "."), false),
         ];
     }
 

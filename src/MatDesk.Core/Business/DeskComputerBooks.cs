@@ -204,7 +204,7 @@ public static class DeskComputerBooks
         CheckName(computer.Name);
         if (computer.Note is { Length: > DeskComputerLimits.MaxNote })
         {
-            throw new BusinessException($"Die Notiz ist zu lang (höchstens {DeskComputerLimits.MaxNote} Zeichen).", nameof(DeskSavedComputer.Note));
+            throw new BusinessException(F("Die Notiz ist zu lang (höchstens {0} Zeichen).", "The note is too long (at most {0} characters).", DeskComputerLimits.MaxNote), nameof(DeskSavedComputer.Note));
         }
 
         CheckSettings(computer.Settings);
@@ -305,7 +305,7 @@ public static class DeskComputerBooks
         var list = Of(accountId);
         if (list?.Profiles.Any(item => item.Id != profile.Id && string.Equals(item.Name.Trim(), profile.Name.Trim(), StringComparison.CurrentCultureIgnoreCase)) == true)
         {
-            throw new BusinessException("Ein Profil mit diesem Namen gibt es schon.", nameof(DeskProfile.Name));
+            throw new BusinessException(T("Ein Profil mit diesem Namen gibt es schon.", "A profile with this name already exists."), nameof(DeskProfile.Name));
         }
 
         var saved = await WriteAsync(accountId, () => DeskComputerClient.PutProfileAsync(accountId, profile with { Name = profile.Name.Trim() }, cancellationToken));
@@ -337,7 +337,7 @@ public static class DeskComputerBooks
         var profiles = Of(accountId)?.Profiles ?? [];
         if (id is { } chosen)
         {
-            var profile = profiles.FirstOrDefault(item => item.Id == chosen) ?? throw new BusinessException("Dieses Profil gibt es nicht (mehr).");
+            var profile = profiles.FirstOrDefault(item => item.Id == chosen) ?? throw new BusinessException(T("Dieses Profil gibt es nicht (mehr).", "This profile doesn’t exist (any more)."));
             if (!profile.IsDefault)
             {
                 await SaveProfileAsync(accountId, profile with { IsDefault = true }, cancellationToken);
@@ -419,12 +419,12 @@ public static class DeskComputerBooks
         var trimmed = name?.Trim() ?? "";
         if (trimmed.Length == 0)
         {
-            throw new BusinessException("Bitte einen Namen angeben.", "Name");
+            throw new BusinessException(T("Bitte einen Namen angeben.", "Please enter a name."), "Name");
         }
 
         if (trimmed.Length > DeskComputerLimits.MaxName)
         {
-            throw new BusinessException($"Der Name ist zu lang (höchstens {DeskComputerLimits.MaxName} Zeichen).", "Name");
+            throw new BusinessException(F("Der Name ist zu lang (höchstens {0} Zeichen).", "The name is too long (at most {0} characters).", DeskComputerLimits.MaxName), "Name");
         }
     }
 
@@ -432,7 +432,7 @@ public static class DeskComputerBooks
     {
         if (settings?.Problem() is { } problem)
         {
-            throw new BusinessException($"Diese Einstellung gibt es nicht ({problem}).", "Settings");
+            throw new BusinessException(F("Diese Einstellung gibt es nicht ({0}).", "This setting doesn’t exist ({0}).", problem), "Settings");
         }
     }
 

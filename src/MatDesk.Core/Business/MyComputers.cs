@@ -452,7 +452,7 @@ public static class MyComputers
 
     /// <summary>How a computer's last sighting reads: "jetzt" while online, else "zuletzt gesehen <when>", empty when unknown.</summary>
     public static string SeenText(MyComputer computer, Func<DateTimeOffset, string> when) =>
-        computer.Online == true ? "online" : computer.LastSeen is { } seen ? $"offline, zuletzt gesehen {when(seen)}" : computer.Online == false ? "offline" : "Status unbekannt";
+        computer.Online == true ? "online" : computer.LastSeen is { } seen ? F("offline, zuletzt gesehen {0}", "offline, last seen {0}", when(seen)) : computer.Online == false ? "offline" : T("Status unbekannt", "Status unknown");
 
     // ---- what is done with an entry ----
 
@@ -483,7 +483,7 @@ public static class MyComputers
     {
         if (string.IsNullOrWhiteSpace(name))
         {
-            throw new BusinessException("Bitte einen Namen angeben.", nameof(DeskFavorite.Name));
+            throw new BusinessException(T("Bitte einen Namen angeben.", "Please enter a name."), nameof(DeskFavorite.Name));
         }
 
         DeskFavorites.Save(computer.ServerId, computer.DeskId, name);
@@ -504,12 +504,12 @@ public static class MyComputers
     {
         if (!computer.CanRemoveDevice)
         {
-            throw new BusinessException("Dieses Gerät gehört nicht zu deinem Konto – es lässt sich von hier aus nicht entfernen.");
+            throw new BusinessException(T("Dieses Gerät gehört nicht zu deinem Konto – es lässt sich von hier aus nicht entfernen.", "This device doesn’t belong to your account – it can’t be removed from here."));
         }
 
         if (UnattendedAccess.Current is { } own && own.ServerId == computer.ServerId && own.DeskId == computer.DeskId)
         {
-            throw new BusinessException("Das ist der unbeaufsichtigte Zugriff dieses PCs – er wird unter „Zugriff auf diesen PC“ › „Optionen“ ausgeschaltet.");
+            throw new BusinessException(T("Das ist der unbeaufsichtigte Zugriff dieses PCs – er wird unter „Zugriff auf diesen PC“ › „Optionen“ ausgeschaltet.", "This is this PC’s unattended access – it is turned off under “Access to this PC” › “Options”."));
         }
 
         await DeskClient.RemoveDeviceAsync(computer.ServerId, computer.DeskId, cancellationToken);
@@ -589,7 +589,7 @@ public static class MyComputers
 
         if (string.IsNullOrWhiteSpace(name))
         {
-            throw new BusinessException("Bitte einen Namen angeben.", nameof(DeskFavorite.Name));
+            throw new BusinessException(T("Bitte einen Namen angeben.", "Please enter a name."), nameof(DeskFavorite.Name));
         }
 
         await ChangeOnServerAsync(computer, saved => saved with { Name = name.Trim() }, name);
@@ -671,7 +671,7 @@ public static class MyComputers
     {
         if (!computer.FromServerList)
         {
-            throw new BusinessException($"„{computer.ServerName}“ speichert keine Einstellungen je Computer (der Server ist dafür zu alt).");
+            throw new BusinessException(F("„{0}“ speichert keine Einstellungen je Computer (der Server ist dafür zu alt).", "“{0}” doesn’t store settings per computer (the server is too old for that).", computer.ServerName));
         }
 
         await ChangeOnServerAsync(computer, saved => saved with { ProfileId = profileId, Settings = Tidy(settings) });
@@ -685,7 +685,7 @@ public static class MyComputers
     {
         if (!DeskComputerBooks.KeepsList(serverId))
         {
-            throw new BusinessException($"„{DeskServers.Find(serverId)?.Name}“ speichert keine Einstellungen je Computer (der Server ist dafür zu alt).");
+            throw new BusinessException(F("„{0}“ speichert keine Einstellungen je Computer (der Server ist dafür zu alt).", "“{0}” doesn’t store settings per computer (the server is too old for that).", DeskServers.Find(serverId)?.Name));
         }
 
         await ChangeOnServerAsync(Listed(serverId, deskId) with { Name = name }, saved => saved with { Settings = Tidy(now.Over(saved.Settings) with { Extra = saved.Settings?.Extra }) }, name);
@@ -707,7 +707,7 @@ public static class MyComputers
     {
         if (!DeskComputerBooks.KeepsList(serverId))
         {
-            throw new BusinessException($"„{DeskServers.Find(serverId)?.Name}“ speichert keine Einstellungen je Computer (der Server ist dafür zu alt).");
+            throw new BusinessException(F("„{0}“ speichert keine Einstellungen je Computer (der Server ist dafür zu alt).", "“{0}” doesn’t store settings per computer (the server is too old for that).", DeskServers.Find(serverId)?.Name));
         }
 
         var effective = DeskComputerBooks.EffectiveFor(serverId, deskId)?.Usb;
@@ -720,7 +720,7 @@ public static class MyComputers
     /// <summary>The group of one server gets a profile (null: none - its computers fall back to the default).</summary>
     public static async Task SetGroupProfileAsync(ServerGroupPart part, Guid? profileId)
     {
-        var group = DeskComputerBooks.Of(part.ServerId)?.Groups.FirstOrDefault(item => item.Id == part.GroupId) ?? throw new BusinessException("Diese Gruppe gibt es nicht (mehr).");
+        var group = DeskComputerBooks.Of(part.ServerId)?.Groups.FirstOrDefault(item => item.Id == part.GroupId) ?? throw new BusinessException(T("Diese Gruppe gibt es nicht (mehr).", "This group doesn’t exist (any more)."));
         await DeskComputerBooks.SaveGroupAsync(part.ServerId, group with { ProfileId = profileId });
     }
 
@@ -730,7 +730,7 @@ public static class MyComputers
         var trimmed = name.Trim();
         if (GroupViews(SettingsService.Get()).Any(other => other.Key != view.Key && string.Equals(other.Name.Trim(), trimmed, StringComparison.CurrentCultureIgnoreCase)))
         {
-            throw new BusinessException("Eine Gruppe mit diesem Namen gibt es schon.", nameof(DeskGroup.Name));
+            throw new BusinessException(T("Eine Gruppe mit diesem Namen gibt es schon.", "A group with this name already exists."), nameof(DeskGroup.Name));
         }
 
         if (view.LocalId is { } local)

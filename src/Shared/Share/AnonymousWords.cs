@@ -51,10 +51,13 @@ public static class AnonymousWords
     public static string Headline(DateTimeOffset? until) => until is { } end ? $"{Banner} · {Left(end)}" : Banner;
 
     /// <summary>The name to show for a viewer: <see cref="Name"/> for an anonymous one (whatever the server said), else the viewer's name, else <paramref name="nobody"/>.</summary>
-    public static string Who(string? viewer, bool anonymous, string nobody = "Jemand") =>
-        anonymous ? Name : string.IsNullOrWhiteSpace(viewer) ? nobody : viewer;
+    public static string Who(string? viewer, bool anonymous, string? nobody = null) =>
+        anonymous ? Name : string.IsNullOrWhiteSpace(viewer) ? nobody ?? Nobody : viewer;
+
+    /// <summary>"Jemand" / "Someone": a viewer whose name is not known.</summary>
+    public static string Nobody => IsGerman ? "Jemand" : "Someone";
 
     /// <summary>The name with the time that is left, where a running session is named in a short line: "Anonym (noch 12:41)"; just the name when the session is not anonymous.</summary>
-    public static string WhoWithTime(string? viewer, bool anonymous, DateTimeOffset? until, string nobody = "Jemand") =>
+    public static string WhoWithTime(string? viewer, bool anonymous, DateTimeOffset? until, string? nobody = null) =>
         anonymous && until is { } end ? $"{Name} ({Left(end)})" : Who(viewer, anonymous, nobody);
 }

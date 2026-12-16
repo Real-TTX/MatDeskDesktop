@@ -64,12 +64,12 @@ public sealed partial class SessionView
             MaxWidth = 460,
             Children =
             {
-                new TextBlock { Text = UsbWords.German ? "USB-Geräte dieses PCs am anderen PC" : "USB devices of this PC at the other PC", FontWeight = FontWeight.SemiBold }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
+                new TextBlock { Text = T("USB-Geräte dieses PCs am anderen PC", "USB devices of this PC at the other PC"), FontWeight = FontWeight.SemiBold }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
                 new TextBlock
                 {
-                    Text = UsbWords.German
-                        ? "Die Person am anderen PC wird für jedes Gerät gefragt. Tastaturen, Mäuse, Hubs, Kameras und Ton werden nicht weitergeleitet."
-                        : "The person at the other PC is asked for each device. Keyboards, mice, hubs, cameras and audio are not passed on.",
+                    Text = T(
+                        "Die Person am anderen PC wird für jedes Gerät gefragt. Tastaturen, Mäuse, Hubs, Kameras und Ton werden nicht weitergeleitet.",
+                        "The person at the other PC is asked for each device. Keyboards, mice, hubs, cameras and audio are not passed on."),
                     TextWrapping = TextWrapping.Wrap,
                     FontSize = 12,
                 }.Themed("MatText.Muted"),
@@ -81,8 +81,8 @@ public sealed partial class SessionView
         var flyout = new Flyout { Content = new ScrollViewer { MaxHeight = 420, Content = panel }, Placement = PlacementMode.BottomEdgeAlignedRight };
         flyout.Opened += (_, _) => _ = LoadUsbAsync();
         _usb.Flyout = flyout;
-        AutomationProperties.SetName(_usb, UsbWords.German ? "USB-Geräte weiterleiten" : "Forward USB devices");
-        ToolTip.SetTip(_usb, UsbWords.German ? "USB-Geräte dieses PCs am anderen PC anschließen" : "Attach USB devices of this PC to the other PC");
+        AutomationProperties.SetName(_usb, T("USB-Geräte weiterleiten", "Forward USB devices"));
+        ToolTip.SetTip(_usb, T("USB-Geräte dieses PCs am anderen PC anschließen", "Attach USB devices of this PC to the other PC"));
         return _usb;
     }
 
@@ -93,7 +93,7 @@ public sealed partial class SessionView
         _usb.IsVisible = OperatingSystem.IsWindows() || DeskScreen.UsbOnAnySystemForTests;
         _usb.IsVisible &= _isConnected && _backend is not null && _share.IsVisible;
         _usb.IsEnabled = availability.Available || UsbOffered.Any(device => device.IsActive);
-        ToolTip.SetTip(_usb, availability.Available ? (UsbWords.German ? "USB-Geräte dieses PCs am anderen PC anschließen" : "Attach USB devices of this PC to the other PC") : availability.Why ?? UsbWords.HostHasNoUsb);
+        ToolTip.SetTip(_usb, availability.Available ? T("USB-Geräte dieses PCs am anderen PC anschließen", "Attach USB devices of this PC to the other PC") : availability.Why ?? UsbWords.HostHasNoUsb);
         _usbWhy.Text = availability.Available ? "" : availability.Why ?? "";
         _usbWhy.IsVisible = !availability.Available && !string.IsNullOrEmpty(availability.Why);
         if (_backend?.UsbQuestionOpen == true)
@@ -119,7 +119,7 @@ public sealed partial class SessionView
     // The full-screen bar's button: an icon, the bar's list as its flyout.
     private Button BuildFullUsb()
     {
-        _fullUsb = BarButton("plug", UsbWords.German ? "USB-Geräte weiterleiten" : "Forward USB devices", () => (_usb.Flyout as FlyoutBase)?.ShowAt(_fullUsb), compact: true);
+        _fullUsb = BarButton("plug", T("USB-Geräte weiterleiten", "Forward USB devices"), () => (_usb.Flyout as FlyoutBase)?.ShowAt(_fullUsb), compact: true);
         _fullUsb.IsVisible = false;
         return _fullUsb;
     }

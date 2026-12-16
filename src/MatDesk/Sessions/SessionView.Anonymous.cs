@@ -42,7 +42,7 @@ public sealed partial class SessionView
     internal void SnapshotAnonymous(DateTimeOffset until)
     {
         _isConnected = true;
-        ShowState("Verbunden", "check", Tone.Success, null);
+        ShowState(T("Verbunden", "Connected"), "check", Tone.Success, null);
         ApplyMode(new DeskModeChange(DeskModes.Control, DeskModeReasons.Start));
         StartLimit();
         ApplyLimit(until);

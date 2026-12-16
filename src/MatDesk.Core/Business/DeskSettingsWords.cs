@@ -4,13 +4,19 @@ using Mat.Remote.Contracts.Desk;
 namespace MatDesk.Core.Business;
 
 /// <summary>
-/// The words of step 14 A (the settings of a computer, the profiles, the session bar's quality and "Für diesen Computer merken"), in German and English. The app shows German
-/// (<see cref="Language"/> is "de", as MatDesktop's <c>MatText.Language</c>); a test holds both tables to the same keys.
+/// The words of step 14 A (the settings of a computer, the profiles, the session bar's quality and "Für diesen Computer merken"), in German and English. The app shows the
+/// language of the program (<see cref="Language"/> follows <c>CoreLanguage</c> unless a test sets it); a test holds both tables to the same keys.
 /// </summary>
 public static class DeskSettingsWords
 {
-    /// <summary>"de" or "en"; the app pins "de" like the rest of its words.</summary>
-    public static string Language { get; set; } = "de";
+    private static string? _language;
+
+    /// <summary>"de" or "en"; unless set (tests), the language the program chose at its start.</summary>
+    public static string Language
+    {
+        get => _language ?? (IsGerman ? "de" : "en");
+        set => _language = value;
+    }
 
     internal static readonly IReadOnlyDictionary<string, string> German = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -98,7 +104,7 @@ public static class DeskSettingsWords
     {
         ["settingsFor"] = "Settings for {0}",
         ["settingsForMenu"] = "Settings …",
-        ["settingsHint"] = "Everything here is a wish of this app: the other computer still decides (exchange, view only, USB). A row \"as profile\" takes the value below.",
+        ["settingsHint"] = "Everything here is a preference of this app: the other PC still decides (exchange, view only, USB). A row \"as profile\" takes the value below.",
         ["profile"] = "Profile",
         ["mode"] = "Mode",
         ["monitor"] = "Monitor",
@@ -151,8 +157,8 @@ public static class DeskSettingsWords
         ["cancel"] = "Cancel",
         ["saved"] = "Settings for {0} saved.",
         ["profiles"] = "Profiles",
-        ["profilesHint"] = "A profile is a named set of settings (for example \"Watch only, little bandwidth\") that a computer or a group gets. The default profile counts for every computer without one of its own. The profiles are kept by the server (per account) - the browser uses the same ones.",
-        ["profilesNoServer"] = "None of your signed-in servers keeps computers and profiles (that needs MatDesk or Matgate from step 14 on). Until then the settings under \"Sessions\" count.",
+        ["profilesHint"] = "A profile is a named set of settings (for example \"Watch only, little bandwidth\") that a computer or a group gets. The default profile applies to every computer without one of its own. The profiles are kept on the server (per account) – the browser uses the same ones.",
+        ["profilesNoServer"] = "None of your signed-in servers keeps computers and profiles (that needs MatDesk or Matgate from step 14 on). Until then the settings under \"Sessions\" apply.",
         ["profilesServer"] = "Server",
         ["newProfile"] = "New profile",
         ["profileName"] = "Name of the profile",
@@ -162,7 +168,7 @@ public static class DeskSettingsWords
         ["rename"] = "Rename …",
         ["delete"] = "Delete",
         ["deleteProfile"] = "Delete profile",
-        ["deleteProfileText"] = "The profile \"{0}\" is deleted. Computers and groups that have it take the default profile then.",
+        ["deleteProfileText"] = "The profile \"{0}\" will be deleted. Computers and groups that use it then take the default profile.",
         ["editProfile"] = "Edit",
         ["groupProfile"] = "Profile of the group …",
         ["groupProfileText"] = "Profile for the computers of the group \"{0}\" that have none of their own",
@@ -170,7 +176,7 @@ public static class DeskSettingsWords
         ["sessionSettings"] = "Connection",
         ["sessionSettingsTip"] = "Picture quality, \"Remember for this computer\" and the settings for this computer",
         ["rememberForComputer"] = "Remember for this computer",
-        ["rememberForComputerTip"] = "Save monitor, quality and exchange of this session as the standard for this computer (on the server, for the browser too)",
+        ["rememberForComputerTip"] = "Save monitor, quality and exchange of this session as the default for this computer (on the server, for the browser too)",
         ["remembered"] = "Settings remembered for this computer.",
         ["rememberFailed"] = "The settings could not be remembered: {0}",
         ["noServerList"] = "This server keeps no settings per computer.",

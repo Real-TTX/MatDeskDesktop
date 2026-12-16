@@ -62,16 +62,16 @@ public static class QuickDeskInfo
     }
 
     /// <summary>What to say under the ID when the fixed ID of this computer is held by another connection and this start took a random one (<see cref="QuickDeskState.FixedIdBusy"/>).</summary>
-    public const string FixedIdBusyText = "Die feste ID dieses Computers ist gerade belegt (anderes Programm, anderer Benutzer oder der installierte Agent) – diese ID gilt nur für diesen Start.";
+    public static string FixedIdBusyText => T("Die feste ID dieses Computers ist gerade belegt (anderes Programm, anderer Benutzer oder der installierte Agent) – diese ID gilt nur für diesen Start.", "This computer’s fixed ID is in use right now (another program, another user or the installed agent) – this ID only applies to this start.");
 
     /// <summary>The server's word when it takes QuickDesk only with an invitation (<c>403 invite_required</c> of <c>POST /api/desk/quick</c>; Mat.Desk.Server / Matgate).</summary>
     public const string InviteRequired = "invite_required";
 
     /// <summary>What the window says then where "Andere Adresse" is offered (the master, a typed address): in plain words, with the way out.</summary>
-    public const string InviteRequiredText = "Dieser Server lässt QuickDesk nur mit Einladung zu. Bitten Sie Ihren Support um einen Einladungslink oder geben Sie eine andere Adresse ein.";
+    public static string InviteRequiredText => T("Dieser Server lässt QuickDesk nur mit Einladung zu. Bitten Sie Ihren Support um einen Einladungslink oder geben Sie eine andere Adresse ein.", "This server only accepts QuickDesk with an invitation. Ask your support for an invitation link or enter another address.");
 
     /// <summary>The same where no other address can be chosen (a server from the file name or <c>--server</c>): no way out that is not there.</summary>
-    public const string InviteRequiredAskSupportText = "Dieser Server lässt QuickDesk nur mit Einladung zu. Bitten Sie Ihren Support um einen Einladungslink.";
+    public static string InviteRequiredAskSupportText => T("Dieser Server lässt QuickDesk nur mit Einladung zu. Bitten Sie Ihren Support um einen Einladungslink.", "This server only accepts QuickDesk with an invitation. Ask your support for an invitation link.");
 
     /// <summary>The problem as the window shows it: the invite-only refusal names "eine andere Adresse" only when the window offers "Andere Adresse".</summary>
     public static string? ProblemForWindow(string? problem, bool otherAddressOffered) =>
@@ -87,19 +87,19 @@ public static class QuickDeskInfo
 
         return problem switch
         {
-            "quickdesk_off" => "Dieser Server nimmt keine QuickDesk-Programme an. Bitten Sie Ihren Support um eine andere Möglichkeit.",
+            "quickdesk_off" => T("Dieser Server nimmt keine QuickDesk-Programme an. Bitten Sie Ihren Support um eine andere Möglichkeit.", "This server does not accept QuickDesk programs. Ask your support for another way."),
             // the server takes QuickDesk only with an invitation (QuickDesk mode "invite") and this one has none - the master without an address in the file name, or a typed address: 403, no retry
             // (where the window offers no other address it says InviteRequiredAskSupportText instead, ProblemForWindow)
             InviteRequired => InviteRequiredText,
-            "invite_unknown" when link => "Dieser Link ist unbekannt oder abgeschaltet. Bitten Sie Ihren Support um einen neuen Link.",
-            "invite_unknown" => "Die Einladung ist unbekannt oder abgelaufen. Bitten Sie Ihren Support um einen neuen Link.",
+            "invite_unknown" when link => T("Dieser Link ist unbekannt oder abgeschaltet. Bitten Sie Ihren Support um einen neuen Link.", "This link is unknown or has been switched off. Ask your support for a new link."),
+            "invite_unknown" => T("Die Einladung ist unbekannt oder abgelaufen. Bitten Sie Ihren Support um einen neuen Link.", "The invitation is unknown or has expired. Ask your support for a new link."),
             // step 16: the server's administrator blocked the organisation behind the invitation or the link
-            QuickErrors.OrganisationBlocked => "Der Betreiber dieses Servers hat diesen Zugang gesperrt. Lassen Sie niemanden auf Ihren PC, bevor Sie mit Ihrem Support gesprochen haben.",
-            "unreachable" => "Der Server ist nicht erreichbar. QuickDesk versucht es weiter – prüfen Sie Ihre Internetverbindung.",
-            "too_many_requests" => "Der Server ist gerade beschäftigt. QuickDesk versucht es gleich noch einmal.",
-            "too_many_hosts" => "Der Server hat im Moment keinen Platz. QuickDesk versucht es gleich noch einmal.",
-            QuickErrors.BadPcKey => "Der Server hat den Schlüssel dieses Computers nicht angenommen. QuickDesk versucht es weiter.",
-            _ => "Der Server hat QuickDesk abgewiesen (" + problem + ").",
+            QuickErrors.OrganisationBlocked => T("Der Betreiber dieses Servers hat diesen Zugang gesperrt. Lassen Sie niemanden auf Ihren PC, bevor Sie mit Ihrem Support gesprochen haben.", "The operator of this server has blocked this access. Don’t let anyone onto your PC before you have talked to your support."),
+            "unreachable" => T("Der Server ist nicht erreichbar. QuickDesk versucht es weiter – prüfen Sie Ihre Internetverbindung.", "The server can’t be reached. QuickDesk keeps trying – check your internet connection."),
+            "too_many_requests" => T("Der Server ist gerade beschäftigt. QuickDesk versucht es gleich noch einmal.", "The server is busy right now. QuickDesk will try again shortly."),
+            "too_many_hosts" => T("Der Server hat im Moment keinen Platz. QuickDesk versucht es gleich noch einmal.", "The server has no room at the moment. QuickDesk will try again shortly."),
+            QuickErrors.BadPcKey => T("Der Server hat den Schlüssel dieses Computers nicht angenommen. QuickDesk versucht es weiter.", "The server did not accept this computer’s key. QuickDesk keeps trying."),
+            _ => F("Der Server hat QuickDesk abgewiesen ({0}).", "The server refused QuickDesk ({0}).", problem),
         };
     }
 }

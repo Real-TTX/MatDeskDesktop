@@ -25,7 +25,7 @@ public sealed partial class DeskScreen
 
     /// <summary>Whether PyroWave runs here (tests: without a graphics card).</summary>
     internal static Func<string?> PyrowaveProblem { get; set; } = () =>
-        Pyrowave.HasBuild ? Pyrowave.UnavailableReason : "auf einem Mac mit Intel-Prozessor gibt es PyroWave nicht";
+        Pyrowave.HasBuild ? Pyrowave.UnavailableReason : T("auf einem Mac mit Intel-Prozessor gibt es PyroWave nicht", "PyroWave is not available on a Mac with an Intel processor");
 
     private readonly BgrxPicture _waved = new();
     private readonly object _lanGate = new();
@@ -307,25 +307,25 @@ public sealed partial class DeskScreen
 /// <summary>The words of the direct connection (step 15).</summary>
 public static class DeskLanWords
 {
-    public const string Connecting = "Direktverbindung im LAN wird aufgebaut …";
+    public static string Connecting => T("Direktverbindung im LAN wird aufgebaut …", "Setting up the direct connection in the local network …");
 
-    public const string ServerWithout = "der Server kennt die Direktverbindung im LAN nicht";
+    public static string ServerWithout => T("der Server kennt die Direktverbindung im LAN nicht", "the server does not know the direct connection in the local network");
 
-    public const string HostWithout = "das Programm am anderen PC kennt die Direktverbindung im LAN nicht";
+    public static string HostWithout => T("das Programm am anderen PC kennt die Direktverbindung im LAN nicht", "the program on the other PC does not know the direct connection in the local network");
 
-    public static string NotHere(string problem) => $"PyroWave läuft auf diesem PC nicht ({problem})";
+    public static string NotHere(string problem) => F("PyroWave läuft auf diesem PC nicht ({0})", "PyroWave does not run on this PC ({0})", problem);
 
     public static string Reason(string? reason) => reason switch
     {
-        DeskLanReasons.Codec => "PyroWave läuft am anderen PC nicht (keine passende Grafikkarte)",
-        DeskLanReasons.Platform => "das System des anderen PCs kann PyroWave noch nicht",
-        DeskLanReasons.NoAddress => "kein gemeinsames lokales Netz gefunden",
-        DeskLanReasons.Unreachable => "die PCs erreichen sich im lokalen Netz nicht (anderes Netz oder eine Firewall)",
-        DeskLanReasons.Anonymous => "nicht in anonymen Sitzungen",
-        DeskLanReasons.Off => "am anderen PC ausgeschaltet",
-        DeskLanReasons.Viewer => "beendet",
-        DeskLanReasons.Busy => "am anderen PC läuft schon eine Direktverbindung",
-        DeskLanReasons.Lost => "die Direktverbindung ist abgerissen",
-        _ => "die Direktverbindung kam nicht zustande",
+        DeskLanReasons.Codec => T("PyroWave läuft am anderen PC nicht (keine passende Grafikkarte)", "PyroWave does not run on the other PC (no suitable graphics card)"),
+        DeskLanReasons.Platform => T("das System des anderen PCs kann PyroWave noch nicht", "the other PC’s system cannot do PyroWave yet"),
+        DeskLanReasons.NoAddress => T("kein gemeinsames lokales Netz gefunden", "no shared local network found"),
+        DeskLanReasons.Unreachable => T("die PCs erreichen sich im lokalen Netz nicht (anderes Netz oder eine Firewall)", "the PCs cannot reach each other in the local network (another network or a firewall)"),
+        DeskLanReasons.Anonymous => T("nicht in anonymen Sitzungen", "not in anonymous sessions"),
+        DeskLanReasons.Off => T("am anderen PC ausgeschaltet", "switched off on the other PC"),
+        DeskLanReasons.Viewer => T("beendet", "ended"),
+        DeskLanReasons.Busy => T("am anderen PC läuft schon eine Direktverbindung", "a direct connection is already running on the other PC"),
+        DeskLanReasons.Lost => T("die Direktverbindung ist abgerissen", "the direct connection was lost"),
+        _ => T("die Direktverbindung kam nicht zustande", "the direct connection could not be made"),
     };
 }

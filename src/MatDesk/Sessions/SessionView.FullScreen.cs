@@ -88,8 +88,8 @@ public sealed partial class SessionView
 
         _pin.Themed("MatButton.Ghost");
         _pin.Content = new IconLabel { Icon = "pin" };
-        AutomationProperties.SetName(_pin, "Leiste immer zeigen");
-        ToolTip.SetTip(_pin, "Leiste immer zeigen (sonst kommt sie am oberen Rand)");
+        AutomationProperties.SetName(_pin, T("Leiste immer zeigen", "Always show the bar"));
+        ToolTip.SetTip(_pin, T("Leiste immer zeigen (sonst kommt sie am oberen Rand)", "Always show the bar (otherwise it appears at the top edge)"));
         _pin.IsCheckedChanged += (_, _) =>
         {
             var always = _pin.IsChecked == true;
@@ -114,24 +114,24 @@ public sealed partial class SessionView
         title.Use(TextBlock.ForegroundProperty, "Mat.Text");
         title.Text = DirectionText;
         StateChanged += (_, _) => title.Text = DirectionText;
-        var route = new IconLabel { Icon = "route", Text = $"Über {_target.ServerName}" };
+        var route = new IconLabel { Icon = "route", Text = F("Über {0}", "Via {0}", _target.ServerName) };
         route.Use(TemplatedControl.ForegroundProperty, "Mat.TextMuted");
         ToolTip.SetTip(route, RouteText());
         var dot = new Avalonia.Controls.Shapes.Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center };
         dot.Use(Avalonia.Controls.Shapes.Shape.FillProperty, "Mat.Success");
         StateChanged += (_, _) => dot.Use(Avalonia.Controls.Shapes.Shape.FillProperty, _isConnected ? "Mat.Success" : "Mat.TextFaint");
 
-        var secureAttention = BarButton("keyboard", "Strg+Alt+Entf", () =>
+        var secureAttention = BarButton("keyboard", T("Strg+Alt+Entf", "Ctrl+Alt+Del"), () =>
         {
             _backend?.SecureAttention();
             _surface.Focus();
         }, compact: true);
         _fullSecureAttention = secureAttention;
         Button? shareButton = null;
-        shareButton = BarButton("sliders", "Austausch: Zwischenablage, Ton, Dateien", () => (_share.Flyout as FlyoutBase)?.ShowAt(shareButton!), compact: true);
-        var minimize = BarButton("minus", "Minimieren", () => MinimizeRequested?.Invoke(this, EventArgs.Empty), compact: true);
-        var leave = BarButton("zoom-out", "Vollbild beenden", ToggleFullScreen);
-        var disconnect = BarButton("power", "Trennen", () => Stop("Getrennt."));
+        shareButton = BarButton("sliders", T("Austausch: Zwischenablage, Ton, Dateien", "Exchange: clipboard, sound, files"), () => (_share.Flyout as FlyoutBase)?.ShowAt(shareButton!), compact: true);
+        var minimize = BarButton("minus", T("Minimieren", "Minimize"), () => MinimizeRequested?.Invoke(this, EventArgs.Empty), compact: true);
+        var leave = BarButton("zoom-out", T("Vollbild beenden", "Exit full screen"), ToggleFullScreen);
+        var disconnect = BarButton("power", T("Trennen", "Disconnect"), () => Stop(T("Getrennt.", "Disconnected.")));
         disconnect.Themed(Look.DeskLook.DangerButton);
         disconnect.Classes.Add(Look.DeskLook.OwnLook);
 
@@ -151,7 +151,7 @@ public sealed partial class SessionView
         Look.DeskLook.QuietTools(_fullBar);
         _fullBar.Use(Border.BackgroundProperty, "Mat.Surface");
         _fullBar.IsVisible = false;
-        AutomationProperties.SetName(_fullBar, "Leiste der Sitzung");
+        AutomationProperties.SetName(_fullBar, T("Leiste der Sitzung", "Session bar"));
 
         // What happens on the bar stays there: no pointer goes on to the remote desktop.
         _fullBar.PointerPressed += (_, e) => e.Handled = true;
@@ -182,8 +182,8 @@ public sealed partial class SessionView
         _handle.VerticalAlignment = VerticalAlignment.Top;
         _handle.Cursor = new Cursor(StandardCursorType.Hand);
         _handle.IsVisible = false;
-        ToolTip.SetTip(_handle, "Leiste einblenden");
-        AutomationProperties.SetName(_handle, "Leiste einblenden");
+        ToolTip.SetTip(_handle, T("Leiste einblenden", "Show the bar"));
+        AutomationProperties.SetName(_handle, T("Leiste einblenden", "Show the bar"));
         _handle.PointerEntered += (_, _) => ShowFullBar(null);
         _handle.PointerPressed += (_, e) =>
         {

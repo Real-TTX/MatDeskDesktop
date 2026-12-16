@@ -28,10 +28,10 @@ public enum Direction
 public static class DirectionCard
 {
     /// <summary>The heading of a direction: what the user does there.</summary>
-    public static string Heading(Direction direction) => direction == Direction.Incoming ? "Zugriff auf diesen PC" : "Anderen PC fernsteuern";
+    public static string Heading(Direction direction) => direction == Direction.Incoming ? T("Zugriff auf diesen PC", "Access to this PC") : T("Anderen PC fernsteuern", "Control another PC");
 
     /// <summary>The way of a direction: where it starts and where it ends.</summary>
-    public static (string From, string To) Ends(Direction direction) => direction == Direction.Incoming ? ("Anderer PC", "Dieser PC") : ("Dieser PC", "Anderer PC");
+    public static (string From, string To) Ends(Direction direction) => direction == Direction.Incoming ? (T("Anderer PC", "Other PC"), T("Dieser PC", "This PC")) : (T("Dieser PC", "This PC"), T("Anderer PC", "Other PC"));
 
     /// <summary>
     /// The tile: a head in ONE line (the mark, the heading, <paramref name="beside"/> right after the heading - it gets the room that is left and its words end in "…" where that is too little - and
@@ -46,7 +46,7 @@ public static class DirectionCard
         arrow.CornerRadius = new CornerRadius(9);
         arrow.VerticalAlignment = VerticalAlignment.Center;
         arrow.Margin = new Thickness(0, 0, 10, 0);
-        AutomationProperties.SetName(arrow, $"{from} nach {to}");
+        AutomationProperties.SetName(arrow, F("{0} nach {1}", "{0} to {1}", from, to));
         ToolTip.SetTip(arrow, $"{from} → {to}");
         title = new TextBlock { Text = Heading(direction), FontSize = DeskLook.Type.Card, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), TextTrimming = TextTrimming.CharacterEllipsis };
         title.Use(TextBlock.ForegroundProperty, "Mat.Text");

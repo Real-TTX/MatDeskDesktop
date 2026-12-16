@@ -31,7 +31,7 @@ public sealed partial class SessionView
         _offerPermanent.IsVisible = false;
         _permanentMessage.IsVisible = false;
         _offerPermanent.Click += (_, _) => OfferPermanentNow();
-        ToolTip.SetTip(_offerPermanent, "Fragt die Person am PC, ob dieser PC künftig ohne Nachfrage erreichbar sein darf – auch wenn QuickDesk nicht läuft. Ohne ihr Ja passiert nichts; sie entscheidet in einem eigenen Fenster.");
+        ToolTip.SetTip(_offerPermanent, T("Fragt die Person am PC, ob dieser PC künftig ohne Nachfrage erreichbar sein darf – auch wenn QuickDesk nicht läuft. Ohne ihr Ja passiert nichts; sie entscheidet in einem eigenen Fenster.", "Asks the person at the PC whether this PC may be reached without asking from now on – even when QuickDesk is not running. Nothing happens without their yes; they decide in a window of their own."));
         AutomationProperties.SetName(_offerPermanent, DeskPermanentWords.Offer);
         return _offerPermanent;
     }

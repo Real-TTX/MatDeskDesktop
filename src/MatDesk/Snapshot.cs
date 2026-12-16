@@ -335,7 +335,7 @@ internal static class Snapshot
 #pragma warning disable CS0618 // Avalonia marks the constructor of Screen as one for platforms: the picture is one.
             var screen = new Avalonia.Platform.Screen(1.0, new PixelRect(0, 0, 1920, 1080), new PixelRect(0, 0, 1920, 1080), true);
 #pragma warning restore CS0618
-            var overlay = new Share.SessionOverlay(() => [screen], () => { }, product: AppInfo.DisplayName, endDescription: "Sitzung beenden", revoke: () => { });
+            var overlay = new Share.SessionOverlay(() => [screen], () => { }, product: AppInfo.DisplayName, endDescription: T("Sitzung beenden", "End session"), revoke: () => { });
             overlay.Show(DeskApi.AnonymousViewer, DeskModes.Control, anonymous: true, until: until);
             Settle(overlay.Bar!);
             Save(overlay.Bar!, folder, $"share-bar-anonymous-{theme}.png", report);

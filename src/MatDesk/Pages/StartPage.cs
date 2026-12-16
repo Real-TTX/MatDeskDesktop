@@ -35,22 +35,22 @@ public sealed class StartPage : UserControl
     public const double TwoColumnsFrom = 780;
 
     private readonly ComboBox _server = new() { MinWidth = 150, MaxWidth = 210, MinHeight = 30, Height = 30, FontSize = MatTokens.Type.FsSm, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _noServer = new() { Text = "kein Server", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
+    private readonly TextBlock _noServer = new() { Text = T("kein Server", "no server"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
     private readonly Border _serverState = new() { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), VerticalAlignment = VerticalAlignment.Center };
     private readonly MatIcon _serverStateIcon = new() { Size = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _serverSignIn = Menus.IconButton("login", "Anmelden", iconSize: 14);
-    private readonly TextBox _id = new() { Watermark = "Desk-ID des anderen PCs", MaxLength = 24, MinWidth = 160, FontSize = 17, MinHeight = 38, VerticalContentAlignment = VerticalAlignment.Center, FontFeatures = new FontFeatureCollection { FontFeature.Parse("tnum") } };
-    private readonly Button _connect = Ui.Button("play", "Verbinden", "MatButton.Primary");
-    private readonly Button _remember = Menus.Small("star", "Merken");
+    private readonly Button _serverSignIn = Menus.IconButton("login", T("Anmelden", "Sign in"), iconSize: 14);
+    private readonly TextBox _id = new() { Watermark = T("Desk-ID des anderen PCs", "Desk ID of the other PC"), MaxLength = 24, MinWidth = 160, FontSize = 17, MinHeight = 38, VerticalContentAlignment = VerticalAlignment.Center, FontFeatures = new FontFeatureCollection { FontFeature.Parse("tnum") } };
+    private readonly Button _connect = Ui.Button("play", T("Verbinden", "Connect"), "MatButton.Primary");
+    private readonly Button _remember = Menus.Small("star", T("Merken", "Remember"));
     private readonly Button _quickDesk = Menus.Small("plus", "QuickDesk");
     private readonly InfoBar _message = new() { Margin = new Thickness(0, 12, 0, 0) };
     private readonly MyComputersPanel _computers = new();
     private readonly Border _rememberBar = new() { IsVisible = false, Padding = new Thickness(16, 10), CornerRadius = new CornerRadius(DeskLook.CardRadius), Margin = new Thickness(0, 16, 0, 0) };
     private readonly TextBlock _rememberText = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly TextBox _rememberName = new() { MinWidth = 180, MaxLength = 80, Watermark = "Name" };
-    private readonly Button _rememberYes = Menus.Small("star", "Merken", "MatButton.Primary");
-    private readonly Button _rememberLater = Menus.Small("clock", "Nicht jetzt");
-    private readonly Button _rememberNever = Menus.Small("x", "Nie fragen");
+    private readonly TextBox _rememberName = new() { MinWidth = 180, MaxLength = 80, Watermark = T("Name", "Name") };
+    private readonly Button _rememberYes = Menus.Small("star", T("Merken", "Remember"), "MatButton.Primary");
+    private readonly Button _rememberLater = Menus.Small("clock", T("Nicht jetzt", "Not now"));
+    private readonly Button _rememberNever = Menus.Small("x", T("Nie fragen", "Never ask"));
     private readonly ListBox _sessions = new();
     private readonly ContentControl _invite = new();
     private readonly DispatcherTimer _timer = new() { Interval = SessionsEvery };
@@ -73,7 +73,7 @@ public sealed class StartPage : UserControl
 
         _server.DisplayMemberBinding = new Avalonia.Data.Binding(nameof(DeskServerAccount.Name));
         AutomationProperties.SetName(_server, "Server");
-        ToolTip.SetTip(_server, "Über welchen Server verbunden wird");
+        ToolTip.SetTip(_server, T("Über welchen Server verbunden wird", "Which server to connect through"));
         _noServer.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
         _serverState.Child = _serverStateIcon;
         _server.SelectionChanged += (_, _) =>
@@ -83,7 +83,7 @@ public sealed class StartPage : UserControl
             _ = ShowModeAvailabilityAsync();
             _ = LoadSessionsAsync();
         };
-        AutomationProperties.SetName(_serverSignIn, "Anmelden");
+        AutomationProperties.SetName(_serverSignIn, T("Anmelden", "Sign in"));
         _serverSignIn.Click += async (_, _) =>
         {
             if (Server is { } account)
@@ -96,9 +96,9 @@ public sealed class StartPage : UserControl
         {
             LoadSessionsRows();
             _computers.Render();
-            _connect.Content = new IconLabel { Icon = _mode.Mode == DeskModes.View ? "eye" : "play", Text = _mode.Mode == DeskModes.View ? "Ansehen" : "Verbinden" };
+            _connect.Content = new IconLabel { Icon = _mode.Mode == DeskModes.View ? "eye" : "play", Text = _mode.Mode == DeskModes.View ? T("Ansehen", "View") : T("Verbinden", "Connect") };
         };
-        AutomationProperties.SetName(_id, "Desk-ID");
+        AutomationProperties.SetName(_id, T("Desk-ID", "Desk ID"));
         _idField.Content = _id;
         _id.KeyDown += (_, e) =>
         {
@@ -111,8 +111,8 @@ public sealed class StartPage : UserControl
         _connect.IsDefault = true;
         _connect.Click += (_, _) => _ = ConnectToIdAsync();
         _remember.Click += async (_, _) => await RememberAsync();
-        ToolTip.SetTip(_remember, "Diesen Computer als Favorit merken – er steht dann auch auf deinen anderen Computern in der Liste.");
-        AutomationProperties.SetName(_quickDesk, "QuickDesk erstellen");
+        ToolTip.SetTip(_remember, T("Diesen Computer als Favorit merken – er steht dann auch auf deinen anderen Computern in der Liste.", "Remember this computer as a favorite – it then also shows in the list on your other computers."));
+        AutomationProperties.SetName(_quickDesk, T("QuickDesk erstellen", "Create QuickDesk"));
         ToolTip.SetShowOnDisabled(_quickDesk, true);
         _computers.PageMode = () => _mode.Mode;
         _computers.ConnectRequested += (computer, mode) => _ = ConnectComputerAsync(computer, mode);
@@ -286,7 +286,7 @@ public sealed class StartPage : UserControl
 
         _server.MinWidth = narrow ? 110 : 150;
         _server.MaxWidth = narrow ? 124 : 210;
-        _id.Watermark = narrow ? "Desk-ID" : "Desk-ID des anderen PCs";
+        _id.Watermark = narrow ? T("Desk-ID", "Desk ID") : T("Desk-ID des anderen PCs", "Desk ID of the other PC");
         ShowServerState();
         DirectionCard.SetNarrow(_controlTitle, narrow);
     }
@@ -314,7 +314,7 @@ public sealed class StartPage : UserControl
             },
         });
         _sessions.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<DeskSessionEntry>((item, _) => item is null ? new Panel() : Row(item), supportsRecycling: false);
-        AutomationProperties.SetName(_sessions, "Wartet jetzt");
+        AutomationProperties.SetName(_sessions, T("Wartet jetzt", "Waiting now"));
         _sessions.DoubleTapped += async (_, _) =>
         {
             if (_sessions.SelectedItem is DeskSessionEntry entry)
@@ -347,12 +347,12 @@ public sealed class StartPage : UserControl
     {
         _rememberBar.Use(Border.BackgroundProperty, "Mat.AccentSoft");
         _rememberText.Use(TextBlock.ForegroundProperty, "Mat.Text");
-        AutomationProperties.SetName(_rememberName, "Name des Computers");
-        AutomationProperties.SetName(_rememberBar, "Diesen Computer merken?");
+        AutomationProperties.SetName(_rememberName, T("Name des Computers", "Name of the computer"));
+        AutomationProperties.SetName(_rememberBar, T("Diesen Computer merken?", "Remember this computer?"));
         _rememberYes.Click += async (_, _) => await RememberAnswerAsync(accept: true);
         _rememberLater.Click += async (_, _) => await RememberAnswerAsync(accept: false);
         _rememberNever.Click += (_, _) => RememberNever();
-        ToolTip.SetTip(_rememberNever, "Nach einer Sitzung nicht mehr fragen (wieder einschalten: Einstellungen › Sitzungen).");
+        ToolTip.SetTip(_rememberNever, T("Nach einer Sitzung nicht mehr fragen (wieder einschalten: Einstellungen › Sitzungen).", "Don’t ask after a session any more (turn it back on: Settings › Sessions)."));
         _rememberName.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -376,8 +376,8 @@ public sealed class StartPage : UserControl
             return;
         }
 
-        _rememberText.Text = $"Diesen Computer merken? {DeskApi.FormatId(question.DeskId)} über „{question.ServerName}“";
-        ToolTip.SetTip(_rememberBar, "Dann steht er in „Meine Computer“, auch auf deinen anderen Computern.");
+        _rememberText.Text = F("Diesen Computer merken? {0} über „{1}“", "Remember this computer? {0} through “{1}”", DeskApi.FormatId(question.DeskId), question.ServerName);
+        ToolTip.SetTip(_rememberBar, T("Dann steht er in „Meine Computer“, auch auf deinen anderen Computern.", "Then it shows in “My computers”, also on your other computers."));
         _rememberName.Text = question.SuggestedName;
         _rememberBar.IsVisible = true;
     }
@@ -389,7 +389,7 @@ public sealed class StartPage : UserControl
             if (accept)
             {
                 await RememberPrompt.AcceptAsync(_rememberName.Text);
-                _message.Show("Gemerkt. Der Computer steht jetzt in „Meine Computer“.", InfoSeverity.Success);
+                _message.Show(T("Gemerkt. Der Computer steht jetzt in „Meine Computer“.", "Remembered. The computer is now in “My computers”."), InfoSeverity.Success);
             }
             else
             {
@@ -436,10 +436,10 @@ public sealed class StartPage : UserControl
         if (!any)
         {
             // "Meine Computer" says where to set one up (one line with "Server einrichten")
-            _mode.SetViewAvailable(false, "Erst einen Server einrichten.");
+            _mode.SetViewAvailable(false, T("Erst einen Server einrichten.", "Set up a server first."));
             _sessions.ItemsSource = null;
             _computers.SetWaiting(0);
-            ToolTip.SetTip(_quickDesk, "Erst einen Server einrichten.");
+            ToolTip.SetTip(_quickDesk, T("Erst einen Server einrichten.", "Set up a server first."));
         }
 
         _ = LoadSessionsAsync();
@@ -465,28 +465,28 @@ public sealed class StartPage : UserControl
 
         if (account.IsSignedIn)
         {
-            ShowSignedIn("Angemeldet", "check", Tone.Success);
-            ToolTip.SetTip(_serverState, account.DisplayName.Length > 0 ? $"Angemeldet als {account.DisplayName}" : $"Angemeldet als {account.UserName}");
+            ShowSignedIn(T("Angemeldet", "Signed in"), "check", Tone.Success);
+            ToolTip.SetTip(_serverState, F("Angemeldet als {0}", "Signed in as {0}", account.DisplayName.Length > 0 ? account.DisplayName : account.UserName));
             _serverSignIn.IsVisible = false;
             // a narrow tile leaves out the mark of the normal case (the tip of the server choice says it), so that the heading keeps its room
             _serverState.IsVisible = !_controlNarrow;
-            ToolTip.SetTip(_server, $"Über welchen Server verbunden wird – {ToolTip.GetTip(_serverState)}");
+            ToolTip.SetTip(_server, F("Über welchen Server verbunden wird – {0}", "Which server to connect through – {0}", ToolTip.GetTip(_serverState)));
         }
         else
         {
             // the mark is the button "Anmelden" (where the servers may be changed); else it only says so
-            ShowSignedIn("Nicht angemeldet", "alert", Tone.Warning);
-            ToolTip.SetTip(_serverState, $"Dieser Computer ist bei „{account.Name}“ nicht angemeldet.");
-            ToolTip.SetTip(_serverSignIn, $"Nicht angemeldet bei „{account.Name}“ – anmelden");
+            ShowSignedIn(T("Nicht angemeldet", "Not signed in"), "alert", Tone.Warning);
+            ToolTip.SetTip(_serverState, F("Dieser Computer ist bei „{0}“ nicht angemeldet.", "This computer is not signed in to “{0}”.", account.Name));
+            ToolTip.SetTip(_serverSignIn, F("Nicht angemeldet bei „{0}“ – anmelden", "Not signed in to “{0}” – sign in", account.Name));
             _serverSignIn.IsVisible = !AccessPolicy.AreServersDisabled;
             _serverState.IsVisible = !_serverSignIn.IsVisible;
-            ToolTip.SetTip(_server, $"Über welchen Server verbunden wird – nicht angemeldet");
+            ToolTip.SetTip(_server, T("Über welchen Server verbunden wird – nicht angemeldet", "Which server to connect through – not signed in"));
         }
 
         _quickDesk.IsEnabled = account.IsSignedIn && account.QuickDeskMode != DeskApi.QuickOff;
         ToolTip.SetTip(_quickDesk, account.IsSignedIn
-            ? account.QuickDeskMode == DeskApi.QuickOff ? "Dieser Server erlaubt keine QuickDesk-Programme." : "QuickDesk erstellen: ein Programm ohne Installation für den, dem du helfen willst – sein PC erscheint dann unter „Wartet jetzt“."
-            : "Zuerst beim Server anmelden.");
+            ? account.QuickDeskMode == DeskApi.QuickOff ? T("Dieser Server erlaubt keine QuickDesk-Programme.", "This server does not allow QuickDesk programs.") : T("QuickDesk erstellen: ein Programm ohne Installation für den, dem du helfen willst – sein PC erscheint dann unter „Wartet jetzt“.", "Create QuickDesk: a program without installation for the person you want to help – their PC then shows under “Waiting now”.")
+            : T("Zuerst beim Server anmelden.", "Sign in to the server first."));
     }
 
     /// <summary>Reads the waiting sessions of the chosen server (no more than one read at a time; the last one wins).</summary>
@@ -566,7 +566,7 @@ public sealed class StartPage : UserControl
             // Not reachable now: the choice stays as it is (the connection says what is wrong).
             if (info is not null)
             {
-                _mode.SetViewAvailable(DeskServers.Carries(info, DeskApi.FeatureViewMode), $"„{account.Name}“ kennt „Nur ansehen“ nicht (der Server ist zu alt).");
+                _mode.SetViewAvailable(DeskServers.Carries(info, DeskApi.FeatureViewMode), F("„{0}“ kennt „Nur ansehen“ nicht (der Server ist zu alt).", "“{0}” does not know “View only” (the server is too old).", account.Name));
             }
         }
         catch (Exception exception) when (exception is BusinessException or HttpRequestException or OperationCanceledException)
@@ -598,14 +598,14 @@ public sealed class StartPage : UserControl
 
         if (DeskApi.ParseId(_id.Text) is not { } deskId)
         {
-            _idField.Error = "Gib zuerst die Desk-ID des Computers ein, den du merken willst (neun Ziffern).";
+            _idField.Error = T("Gib zuerst die Desk-ID des Computers ein, den du merken willst (neun Ziffern).", "First enter the Desk ID of the computer you want to remember (nine digits).");
             _id.Focus();
             return;
         }
 
         var suggestion = DeskComputerBooks.Find(account.Id, deskId)?.Name ?? DeskFavorites.Find(account.Id, deskId)?.Name
             ?? (_sessions.ItemsSource as IEnumerable<DeskSessionEntry>)?.FirstOrDefault(entry => entry.DeskId == deskId)?.Name ?? "";
-        var name = await PromptDialog.AskAsync(Ui.WindowOf(this), "Als Favorit merken", $"Name für {DeskApi.FormatId(deskId)} (zum Beispiel „Büro Frau Müller“)", suggestion, "Merken");
+        var name = await PromptDialog.AskAsync(Ui.WindowOf(this), T("Als Favorit merken", "Remember as favorite"), F("Name für {0} (zum Beispiel „Büro Frau Müller“)", "Name for {0} (for example “Ms. Miller’s office”)", DeskApi.FormatId(deskId)), suggestion, T("Merken", "Remember"));
         if (name is null)
         {
             return;
@@ -615,7 +615,7 @@ public sealed class StartPage : UserControl
         {
             await MyComputers.RememberAsync(account.Id, deskId, name);
             RememberPrompt.Withdraw(account.Id, deskId);
-            _message.Show("Gemerkt. Der Favorit steht jetzt in der Liste – auf allen Computern, die mit derselben MatCloud verbunden sind.", InfoSeverity.Success);
+            _message.Show(T("Gemerkt. Der Favorit steht jetzt in der Liste – auf allen Computern, die mit derselben MatCloud verbunden sind.", "Remembered. The favorite is now in the list – on all computers connected to the same MatCloud."), InfoSeverity.Success);
         }
         catch (BusinessException exception)
         {
@@ -630,7 +630,7 @@ public sealed class StartPage : UserControl
         _idField.Error = null;
         if (DeskApi.ParseId(_id.Text) is not { } deskId)
         {
-            _idField.Error = "Die Desk-ID hat neun Ziffern, zum Beispiel 123 456 789.";
+            _idField.Error = T("Die Desk-ID hat neun Ziffern, zum Beispiel 123 456 789.", "The Desk ID has nine digits, for example 123 456 789.");
             _id.Focus();
             return;
         }
@@ -643,7 +643,7 @@ public sealed class StartPage : UserControl
         _message.Hide();
         if (Server is not { } account)
         {
-            _message.Show("Bitte zuerst einen Server wählen (Einstellungen › Server).", InfoSeverity.Warning);
+            _message.Show(T("Bitte zuerst einen Server wählen (Einstellungen › Server).", "Please choose a server first (Settings › Server)."), InfoSeverity.Warning);
             return;
         }
 
@@ -658,7 +658,7 @@ public sealed class StartPage : UserControl
         _message.Hide();
         if (DeskServers.Find(computer.ServerId) is not { } account)
         {
-            _message.Show("Der Server dieses Computers ist nicht mehr eingerichtet.", InfoSeverity.Warning);
+            _message.Show(T("Der Server dieses Computers ist nicht mehr eingerichtet.", "The server of this computer is no longer set up."), InfoSeverity.Warning);
             return;
         }
 
@@ -700,7 +700,7 @@ public sealed class StartPage : UserControl
         // One session per computer: an open one is shown - in the mode it has, which is said when it is not the one chosen now.
         if (SessionHub.OpenSessions.FirstOrDefault(open => open.Target.ServerId == account.Id && open.Target.DeskId == deskId) is { } running && running.IsViewOnly != (mode == DeskModes.View))
         {
-            _message.Show($"Mit {running.Target.Title} besteht schon eine Sitzung ({running.DirectionText}) – sie wird gezeigt. Wenn Sie anders verbinden wollen, beenden Sie sie zuerst.", InfoSeverity.Info);
+            _message.Show(F("Mit {0} besteht schon eine Sitzung ({1}) – sie wird gezeigt. Wenn Sie anders verbinden wollen, beenden Sie sie zuerst.", "There is already a session with {0} ({1}) – it is shown. If you want to connect differently, end it first.", running.Target.Title, running.DirectionText), InfoSeverity.Info);
         }
 
         SessionHub.Open(new DeskTarget(account.Id, account.Name, deskId, name ?? "") { Mode = mode, HostKind = hostKind, Anonymous = anonymous });
@@ -712,29 +712,29 @@ public sealed class StartPage : UserControl
         var details = new List<string> { DeskApi.FormatId(entry.DeskId), entry.Os == "macos" ? "macOS" : entry.Os == "windows" ? "Windows" : entry.Os };
         if (entry.Invite is { Length: > 0 } invite)
         {
-            details.Add($"Einladung {invite}");
+            details.Add(F("Einladung {0}", "Invitation {0}", invite));
         }
 
-        details.Add(entry.Kind == "device" ? "Gerät" : "QuickDesk");
+        details.Add(entry.Kind == "device" ? T("Gerät", "Device") : "QuickDesk");
         if (!entry.ViewMode)
         {
-            details.Add("nur steuern");
+            details.Add(T("nur steuern", "control only"));
         }
 
-        details.Add($"wartet seit {Formats.When(entry.Since)}");
+        details.Add(F("wartet seit {0}", "waiting since {0}", Formats.When(entry.Since)));
         var name = new TextBlock { Text = entry.Name.Length > 0 ? entry.Name : DeskApi.FormatId(entry.DeskId), FontWeight = FontWeight.SemiBold, FontSize = 14.5, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 280, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 10, 0) };
         name.Use(TextBlock.ForegroundProperty, "Mat.Text");
         var id = DeskLook.Chip(DeskApi.FormatId(entry.DeskId), mono: true);
         id.Margin = new Thickness(0, 0, 10, 0);
-        var line = new TextBlock { Text = $"{(entry.Kind == "device" ? "Gerät" : "QuickDesk")} · wartet seit {Formats.When(entry.Since)}", TextTrimming = TextTrimming.CharacterEllipsis, FontSize = DeskLook.Type.Small, VerticalAlignment = VerticalAlignment.Center };
+        var line = new TextBlock { Text = (entry.Kind == "device" ? T("Gerät", "Device") : "QuickDesk") + F(" · wartet seit {0}", " · waiting since {0}", Formats.When(entry.Since)), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = DeskLook.Type.Small, VerticalAlignment = VerticalAlignment.Center };
         line.Use(TextBlock.ForegroundProperty, "Mat.TextFaint");
         line.TextWrapping = TextWrapping.NoWrap;
         ToolTip.SetTip(line, string.Join("\n", details));
 
         var viewing = _mode.Mode == DeskModes.View;
-        var connect = MyComputersPanel.RowAction(viewing ? "eye" : "play", viewing ? "Ansehen" : "Verbinden", _computers.NarrowRows);
+        var connect = MyComputersPanel.RowAction(viewing ? "eye" : "play", viewing ? T("Ansehen", "View") : T("Verbinden", "Connect"), _computers.NarrowRows);
         connect.IsEnabled = !entry.Busy;
-        AutomationProperties.SetName(connect, viewing ? $"{entry.Name} ansehen" : $"Mit {entry.Name} verbinden");
+        AutomationProperties.SetName(connect, viewing ? F("{0} ansehen", "View {0}", entry.Name) : F("Mit {0} verbinden", "Connect to {0}", entry.Name));
         if (viewing && !entry.ViewMode)
         {
             // an older program on the other side cannot hold "Nur ansehen": the click says so in words
@@ -756,7 +756,7 @@ public sealed class StartPage : UserControl
         }
         else if (entry.Busy)
         {
-            right.Children.Add(new StatePill(entry.ActiveMode == DeskModes.View ? "Wird angesehen" : entry.ActiveMode == DeskModes.Control ? "Wird gesteuert" : "Besetzt", "users", Tone.Warning));
+            right.Children.Add(new StatePill(entry.ActiveMode == DeskModes.View ? T("Wird angesehen", "Being viewed") : entry.ActiveMode == DeskModes.Control ? T("Wird gesteuert", "Being controlled") : T("Besetzt", "Busy"), "users", Tone.Warning));
         }
 
         right.Children.Add(connect);
@@ -779,8 +779,8 @@ public sealed class StartPage : UserControl
             return;
         }
 
-        var note = await PromptDialog.AskAsync(Ui.WindowOf(this), "QuickDesk erstellen",
-            "Für wen? (Notiz, nur für dich – zum Beispiel „Frau Müller“)", "", "Erstellen");
+        var note = await PromptDialog.AskAsync(Ui.WindowOf(this), T("QuickDesk erstellen", "Create QuickDesk"),
+            T("Für wen? (Notiz, nur für dich – zum Beispiel „Frau Müller“)", "For whom? (A note just for you – for example “Ms. Miller”)"), "", T("Erstellen", "Create"));
         if (note is null)
         {
             return;
@@ -806,7 +806,7 @@ public sealed class StartPage : UserControl
             if (designs.Count > 1)
             {
                 var index = await ChoiceDialog.AskAsync(Ui.WindowOf(this), DeskQueueWords.ChooseDesignTitle, DeskQueueWords.ChooseDesignLabel,
-                    [.. designs.Select(DeskQueueWords.DesignOption)], Math.Max(0, designs.ToList().FindIndex(choice => choice.IsDefault)), "Erstellen");
+                    [.. designs.Select(DeskQueueWords.DesignOption)], Math.Max(0, designs.ToList().FindIndex(choice => choice.IsDefault)), T("Erstellen", "Create"));
                 if (index is not { } chosen)
                 {
                     return;
@@ -859,9 +859,9 @@ public sealed class StartPage : UserControl
     {
         try
         {
-            _message.Show($"Lade QuickDesk für {label} …", InfoSeverity.Info);
+            _message.Show(F("Lade QuickDesk für {0} …", "Downloading QuickDesk for {0} …", label), InfoSeverity.Info);
             var path = await DeskClient.DownloadQuickDeskAsync(account.Id, invite, os, DeskClient.DownloadsFolder);
-            _message.Show($"QuickDesk für {label} ist in „{Path.GetFileName(path)}“ gespeichert (Ordner Downloads). Schick diese Datei dem anderen – sie trägt die Adresse „{account.Name}“ und die Einladung in ihrem Namen, also nicht umbenennen.", InfoSeverity.Success);
+            _message.Show(F("QuickDesk für {0} ist in „{1}“ gespeichert (Ordner Downloads). Schick diese Datei dem anderen – sie trägt die Adresse „{2}“ und die Einladung in ihrem Namen, also nicht umbenennen.", "QuickDesk for {0} is saved as “{1}” (Downloads folder). Send this file to the other person – its name carries the address “{2}” and the invitation, so don’t rename it.", label, Path.GetFileName(path), account.Name), InfoSeverity.Success);
             DownloadedFile = path;
         }
         catch (BusinessException exception)
@@ -878,18 +878,18 @@ public sealed class StartPage : UserControl
     {
         var code = new SelectableTextBlock { Text = invite.Code, FontSize = 24, FontWeight = FontWeight.SemiBold, LetterSpacing = 4, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace") }
             .Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
-        AutomationProperties.SetName(code, "Code der Einladung");
+        AutomationProperties.SetName(code, T("Code der Einladung", "Invitation code"));
         var links = new StackPanel { Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
         foreach (var (os, label) in DownloadSystems(invite))
         {
             var address = DeskClient.DownloadAddress(account, invite, os);
             var text = new TextBlock { Text = address, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }.Use(TextBlock.ForegroundProperty, "Mat.Text");
             ToolTip.SetTip(text, address);
-            var copy = Menus.Small("copy", "Kopieren");
-            AutomationProperties.SetName(copy, $"Link für {label} kopieren");
+            var copy = Menus.Small("copy", T("Kopieren", "Copy"));
+            AutomationProperties.SetName(copy, F("Link für {0} kopieren", "Copy link for {0}", label));
             copy.Click += async (_, _) => await Ui.CopyTextAsync(this, address);
-            var download = Menus.Small("download", "Herunterladen");
-            AutomationProperties.SetName(download, $"QuickDesk für {label} herunterladen");
+            var download = Menus.Small("download", T("Herunterladen", "Download"));
+            AutomationProperties.SetName(download, F("QuickDesk für {0} herunterladen", "Download QuickDesk for {0}", label));
             download.Click += async (_, _) => await DownloadAsync(account, invite, os, label);
             var line = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*,Auto,Auto") };
             line.Children.Add(Ui.Cell(Ui.Colored(label, "Mat.TextMuted", 12.5), 0, 0));
@@ -899,14 +899,14 @@ public sealed class StartPage : UserControl
             links.Children.Add(line);
         }
 
-        var close = Menus.IconButton("x", "Einladung schließen", "Schließen (die Einladung gilt weiter)");
+        var close = Menus.IconButton("x", T("Einladung schließen", "Close invitation"), T("Schließen (die Einladung gilt weiter)", "Close (the invitation stays valid)"));
         close.Click += (_, _) => _invite.Content = null;
         var head = new DockPanel
         {
             Children =
             {
                 Ui.Docked(close, Dock.Right),
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { Ui.Colored(note.Length > 0 ? $"Einladung für {note}" : "Neue Einladung", "Mat.TextMuted", 12.5), code } },
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { Ui.Colored(note.Length > 0 ? F("Einladung für {0}", "Invitation for {0}", note) : T("Neue Einladung", "New invitation"), "Mat.TextMuted", 12.5), code } },
             },
         };
         var content = new StackPanel
@@ -918,7 +918,7 @@ public sealed class StartPage : UserControl
                 links,
                 new TextBlock
                 {
-                    Text = $"Schick den Link dem anderen. Sobald das Programm dort läuft, erscheint der PC unten unter „Wartet jetzt“ – ohne ID eintippen. Der Code gilt bis {Formats.When(invite.Expires)}. Das Programm ist ohne Installation und endet mit dem Schließen; der andere wird vor jedem Zugriff gefragt.",
+                    Text = F("Schick den Link dem anderen. Sobald das Programm dort läuft, erscheint der PC unten unter „Wartet jetzt“ – ohne ID eintippen. Der Code gilt bis {0}. Das Programm ist ohne Installation und endet mit dem Schließen; der andere wird vor jedem Zugriff gefragt.", "Send the link to the other person. As soon as the program runs there, the PC shows below under “Waiting now” – no ID to type. The code is valid until {0}. The program needs no installation and ends when closed; the other person is asked before every access.", Formats.When(invite.Expires)),
                     TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 8, 0, 0),
                 }.Themed("MatText.Muted"),

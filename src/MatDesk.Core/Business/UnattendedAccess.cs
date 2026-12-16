@@ -67,7 +67,7 @@ public static class UnattendedAccess
 
         return info.Features.Contains(DeskApi.FeatureUnattended)
             ? (true, "")
-            : (false, $"„{account.Name}“ ({DeskServers.DisplayKind(info.Kind)} {info.Version}) richtet keine PCs für den unbeaufsichtigten Zugriff ein – dafür braucht es einen Server, der Geräte annimmt (MatGate ab 0.70, MatDesk mit „Unbeaufsichtigter Zugriff“).");
+            : (false, F("„{0}“ ({1} {2}) richtet keine PCs für den unbeaufsichtigten Zugriff ein – dafür braucht es einen Server, der Geräte annimmt (MatGate ab 0.70, MatDesk mit „Unbeaufsichtigter Zugriff“).", "“{0}” ({1} {2}) doesn’t set up PCs for unattended access – that needs a server that accepts devices (MatGate 0.70 or later, MatDesk with “Unattended access”).", account.Name, DeskServers.DisplayKind(info.Kind), info.Version));
     }
 
     /// <summary>
@@ -143,16 +143,16 @@ public static class UnattendedAccess
         AccessPolicy.EnsureConfigurationEditable();
         if (Current is not null || !ElevatedAgent.IsInstalled)
         {
-            return "Auf diesem PC ist kein Agent zu entfernen.";
+            return T("Auf diesem PC ist kein Agent zu entfernen.", "There is no agent to remove on this PC.");
         }
 
         var exit = await AgentInstall.RunAsync(ElevatedAgent.InstalledProgramPath, ["uninstall", "--desk"], cancellationToken);
         ForgetAgentKind();
         return exit switch
         {
-            0 => "Der Agent ist entfernt.",
-            4 => "Der Agent auf diesem PC wurde von Hand eingerichtet, nicht von dieser App – er bleibt. Seine eigene Einrichtung entfernt ihn.",
-            _ => throw new BusinessException($"Das Entfernen des Agents ist fehlgeschlagen (Code {exit})."),
+            0 => T("Der Agent ist entfernt.", "The agent has been removed."),
+            4 => T("Der Agent auf diesem PC wurde von Hand eingerichtet, nicht von dieser App – er bleibt. Seine eigene Einrichtung entfernt ihn.", "The agent on this PC was set up by hand, not by this app – it stays. Its own setup removes it."),
+            _ => throw new BusinessException(F("Das Entfernen des Agents ist fehlgeschlagen (Code {0}).", "Removing the agent failed (code {0}).", exit)),
         };
     }
 
@@ -174,19 +174,19 @@ public static class UnattendedAccess
         {
             try
             {
-                progress?.Invoke("Den Agent des unbeaufsichtigten Zugriffs entfernen …");
+                progress?.Invoke(T("Den Agent des unbeaufsichtigten Zugriffs entfernen …", "Removing the agent of the unattended access…"));
                 await RemoveAgentAsync(cancellationToken);
                 SettingsService.UpdateShare(settings => settings with { Unattended = state with { ServerRemovalPending = true } });
             }
             catch (BusinessException exception)
             {
-                left = $"Der Agent des unbeaufsichtigten Zugriffs konnte nicht entfernt werden ({exception.Message}) und bleibt als Dienst auf diesem PC. Sein Zugang beim Server wird gesperrt; entfernen lässt er sich mit \"{ElevatedAgent.InstalledProgramPath}\" uninstall --desk als Administrator.";
+                left = F("Der Agent des unbeaufsichtigten Zugriffs konnte nicht entfernt werden ({0}) und bleibt als Dienst auf diesem PC. Sein Zugang beim Server wird gesperrt; entfernen lässt er sich mit \"{1}\" uninstall --desk als Administrator.", "The agent of the unattended access couldn’t be removed ({0}) and stays as a service on this PC. Its access to the server is blocked; it can be removed with \"{1}\" uninstall --desk as an administrator.", exception.Message, ElevatedAgent.InstalledProgramPath);
             }
         }
 
         try
         {
-            progress?.Invoke("Das Gerät beim Server entfernen …");
+            progress?.Invoke(T("Das Gerät beim Server entfernen …", "Removing the device from the server…"));
             await CompleteRemovalAsync(cancellationToken);
         }
         catch (BusinessException exception)
@@ -207,14 +207,14 @@ public static class UnattendedAccess
         var installed = ElevatedAgent.IsInstalled;
         if (state is null || !askServer || state.ServerRemovalPending)
         {
-            return new UnattendedStatus(state, installed, null, state?.ServerRemovalPending == true ? "Der Agent ist entfernt, aber der Server weiß es noch nicht: Die App versucht es beim nächsten Start noch einmal." : null);
+            return new UnattendedStatus(state, installed, null, state?.ServerRemovalPending == true ? T("Der Agent ist entfernt, aber der Server weiß es noch nicht: Die App versucht es beim nächsten Start noch einmal.", "The agent has been removed, but the server doesn’t know yet: the app will try again at the next start.") : null);
         }
 
         try
         {
             var devices = await DeskClient.DevicesAsync(state.ServerId, cancellationToken);
             var device = devices.FirstOrDefault(entry => entry.DeskId == state.DeskId);
-            return new UnattendedStatus(state, installed, device?.Online, device is null ? "Der Server kennt dieses Gerät nicht mehr (es wurde dort entfernt)." : null);
+            return new UnattendedStatus(state, installed, device?.Online, device is null ? T("Der Server kennt dieses Gerät nicht mehr (es wurde dort entfernt).", "The server no longer knows this device (it was removed there).") : null);
         }
         catch (BusinessException exception)
         {
@@ -234,14 +234,14 @@ public static class UnattendedAccess
         AccessPolicy.EnsureConfigurationEditable();
         if (!IsAvailableHere)
         {
-            throw new BusinessException("Den unbeaufsichtigten Zugriff gibt es für Windows (x64) und macOS.");
+            throw new BusinessException(T("Den unbeaufsichtigten Zugriff gibt es für Windows (x64) und macOS.", "Unattended access is available for Windows (x64) and macOS."));
         }
 
         if (Current is not null)
         {
             throw new BusinessException(Current.ServerRemovalPending
-                ? "Der frühere unbeaufsichtigte Zugriff ist noch nicht ganz abgebaut (der Server wurde nicht erreicht) – bitte zuerst warten, bis das erledigt ist."
-                : "Der unbeaufsichtigte Zugriff ist schon eingerichtet.");
+                ? T("Der frühere unbeaufsichtigte Zugriff ist noch nicht ganz abgebaut (der Server wurde nicht erreicht) – bitte zuerst warten, bis das erledigt ist.", "The earlier unattended access hasn’t been fully removed yet (the server couldn’t be reached) – please wait until that is done first.")
+                : T("Der unbeaufsichtigte Zugriff ist schon eingerichtet.", "Unattended access is already set up."));
         }
 
         var account = DeskServers.RequireSignedIn(serverId).Account;
@@ -255,7 +255,7 @@ public static class UnattendedAccess
         var name = AppInfo.MachineName;
         var os = OperatingSystem.IsWindows() ? "windows" : "macos";
 
-        progress?.Invoke("Das Gerät beim Server anmelden …");
+        progress?.Invoke(T("Das Gerät beim Server anmelden …", "Registering the device with the server…"));
         // The same computer set up before (the settings were lost, the device is still on the server): it keeps its ID - found by what tells THIS computer apart (a hash of its machine id),
         // never by its name: another computer of the same account may well be called the same (a Mac's host name often is "MacBook-Pro"), and its device is not ours to take over.
         var installId = MachineIdentity.InstallId;
@@ -266,7 +266,7 @@ public static class UnattendedAccess
         var registered = true;
         try
         {
-            progress?.Invoke("Den MatGate-Agent laden und prüfen …");
+            progress?.Invoke(T("Den MatGate-Agent laden und prüfen …", "Downloading and checking the MatGate agent…"));
             using var program = await AgentInstall.EnsureAsync(cancellationToken);
 
             // Agent 0.20 and later can say who the device is for: the dialog of a supporter who later offers permanent access then names this access instead of a general sentence. An older agent does not
@@ -294,7 +294,7 @@ public static class UnattendedAccess
                 Log.Info("Unattended access: the installed agent is this computer's own earlier access (it names nobody); it is set up again with the name of the account.");
             }
 
-            progress?.Invoke("Als Dienst einrichten (die Rückfrage nach Administratorrechten beantworten) …");
+            progress?.Invoke(T("Als Dienst einrichten (die Rückfrage nach Administratorrechten beantworten) …", "Setting up as a service (answer the question for administrator rights)…"));
             var tokenFile = ElevatedAgent.WriteSecretFile(AgentInstall.SecretFolder, device.AgentToken);
             int exit;
             try
@@ -317,14 +317,14 @@ public static class UnattendedAccess
                 {
                     var existing = ExistingDescription();
                     throw new ReplacementNeededException(
-                        $"Auf diesem PC ist schon {existing ?? "eine andere Fernwartung"} eingerichtet (Code {exit}). Sie wird nicht ersetzt, ohne dass Sie es wissen – es wurde nichts geändert.", existing);
+                        F("Auf diesem PC ist schon {0} eingerichtet (Code {1}). Sie wird nicht ersetzt, ohne dass Sie es wissen – es wurde nichts geändert.", "This PC already has {0} set up (code {1}). It won’t be replaced without you knowing – nothing was changed.", existing ?? T("eine andere Fernwartung", "another remote support"), exit), existing);
                 }
 
                 throw new BusinessException(exit switch
                 {
-                    4 => "Auf diesem PC ist schon ein MatGate-Agent eingerichtet, den jemand von Hand installiert hat. Diese App überschreibt ihn nicht – bitte erst dessen Einrichtung entfernen.",
-                    ElevatedAgent.PackageCheckFailed => "Der MatGate-Agent wurde nach der Prüfung verändert – es wurde nichts eingerichtet. Bitte noch einmal versuchen.",
-                    _ => $"Das Einrichten des Agents ist fehlgeschlagen (Code {exit}).",
+                    4 => T("Auf diesem PC ist schon ein MatGate-Agent eingerichtet, den jemand von Hand installiert hat. Diese App überschreibt ihn nicht – bitte erst dessen Einrichtung entfernen.", "A MatGate agent that someone installed by hand is already set up on this PC. This app doesn’t overwrite it – please remove its setup first."),
+                    ElevatedAgent.PackageCheckFailed => T("Der MatGate-Agent wurde nach der Prüfung verändert – es wurde nichts eingerichtet. Bitte noch einmal versuchen.", "The MatGate agent was changed after the check – nothing was set up. Please try again."),
+                    _ => F("Das Einrichten des Agents ist fehlgeschlagen (Code {0}).", "Setting up the agent failed (code {0}).", exit),
                 });
             }
 
@@ -342,11 +342,11 @@ public static class UnattendedAccess
             registered = false;
             Log.Info($"Unattended access set up: Desk-ID {device.DeskId} on {account.ServerUrl} for {(device.GroupName is null ? "user " + account.UserName : "group " + device.GroupName)}, agent {program.Version}.");
 
-            progress?.Invoke("Warten, bis sich der Agent beim Server meldet …");
+            progress?.Invoke(T("Warten, bis sich der Agent beim Server meldet …", "Waiting for the agent to report to the server…"));
             var online = await WaitForOnlineAsync(serverId, device.DeskId, cancellationToken);
             ShareThisPc.AgentChanged();
             return new UnattendedStatus(state, ElevatedAgent.IsInstalled, online,
-                online ? null : "Der Agent ist eingerichtet, hat sich beim Server aber noch nicht gemeldet. Das kann einen Moment dauern; sonst steht mehr in seinem Protokoll (Windows: C:\\ProgramData\\Matgate Agent\\agent.log).");
+                online ? null : T("Der Agent ist eingerichtet, hat sich beim Server aber noch nicht gemeldet. Das kann einen Moment dauern; sonst steht mehr in seinem Protokoll (Windows: C:\\ProgramData\\Matgate Agent\\agent.log).", "The agent is set up but hasn’t reported to the server yet. This can take a moment; otherwise its log says more (Windows: C:\\ProgramData\\Matgate Agent\\agent.log)."));
         }
         catch
         {
@@ -366,16 +366,16 @@ public static class UnattendedAccess
     public static async Task<UnattendedStatus> DisableAsync(Action<string>? progress = null, CancellationToken cancellationToken = default)
     {
         AccessPolicy.EnsureConfigurationEditable();
-        var state = Current ?? throw new BusinessException("Der unbeaufsichtigte Zugriff ist nicht eingerichtet.");
+        var state = Current ?? throw new BusinessException(T("Der unbeaufsichtigte Zugriff ist nicht eingerichtet.", "Unattended access isn’t set up."));
         if (!state.ServerRemovalPending)
         {
-            progress?.Invoke("Den Agent entfernen (die Rückfrage nach Administratorrechten beantworten) …");
+            progress?.Invoke(T("Den Agent entfernen (die Rückfrage nach Administratorrechten beantworten) …", "Removing the agent (answer the question for administrator rights)…"));
             await RemoveAgentAsync(cancellationToken);
             SettingsService.UpdateShare(settings => settings with { Unattended = state with { ServerRemovalPending = true } });
             Log.Info($"Unattended access: the agent was removed from this computer (Desk-ID {state.DeskId}).");
         }
 
-        progress?.Invoke("Das Gerät beim Server entfernen …");
+        progress?.Invoke(T("Das Gerät beim Server entfernen …", "Removing the device from the server…"));
         await CompleteRemovalAsync(cancellationToken);
         ShareThisPc.AgentChanged();
         return await StatusAsync(askServer: false, cancellationToken);
@@ -416,7 +416,7 @@ public static class UnattendedAccess
 
         if (exit != 0)
         {
-            throw new BusinessException($"Das Entfernen des Agents ist fehlgeschlagen (Code {exit}).");
+            throw new BusinessException(F("Das Entfernen des Agents ist fehlgeschlagen (Code {0}).", "Removing the agent failed (code {0}).", exit));
         }
     }
 
@@ -434,7 +434,7 @@ public static class UnattendedAccess
             // The account is gone or signed out: there is no way to tell the server from here; the device has to be removed there by hand.
             SettingsService.UpdateShare(settings => settings with { Unattended = null });
             Log.Warning($"Unattended access: the device {state.DeskId} could not be taken away on the server (not signed in) - remove it there by hand.");
-            throw new BusinessException("Der Agent ist entfernt. Das Gerät beim Server konnte nicht entfernt werden, weil dieser Computer dort nicht mehr angemeldet ist – bitte dort (MatGate: Verbindungen) von Hand löschen.");
+            throw new BusinessException(T("Der Agent ist entfernt. Das Gerät beim Server konnte nicht entfernt werden, weil dieser Computer dort nicht mehr angemeldet ist – bitte dort (MatGate: Verbindungen) von Hand löschen.", "The agent has been removed. The device couldn’t be removed from the server because this computer is no longer signed in there – please delete it there by hand (MatGate: Connections)."));
         }
 
         await DeskClient.RemoveDeviceAsync(state.ServerId, state.DeskId, cancellationToken);

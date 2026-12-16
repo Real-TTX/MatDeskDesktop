@@ -7,7 +7,7 @@
   <Border Background="{DynamicResource Mat.Bg}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="36,28" MaxWidth="680" HorizontalAlignment="Left" Spacing="18">
-        <TextBlock Text="Über MatDesk" Theme="{StaticResource MatText.PageTitle}" />
+        <TextBlock Text="{mat:T 'Über MatDesk', 'About MatDesk'}" Theme="{StaticResource MatText.PageTitle}" />
         <Border Theme="{StaticResource Desk.Card}" Padding="24">
           <StackPanel Spacing="18">
             <StackPanel Orientation="Horizontal" Spacing="18">
@@ -16,8 +16,8 @@
                 <TextBlock FontSize="{DynamicResource Mat.FontSize2xl}" FontWeight="SemiBold">
                   <Run Text="Mat" /><Run Text="Desk" Foreground="{DynamicResource Mat.AccentText}" />
                 </TextBlock>
-                <TextBlock Text="MatDesk Desktop – für Windows und macOS" FontWeight="SemiBold" />
-                <TextBlock Text="Fernwartung wie TeamViewer" Theme="{StaticResource MatText.Muted}" />
+                <TextBlock Text="{mat:T 'MatDesk Desktop – für Windows und macOS', 'MatDesk Desktop – for Windows and macOS'}" FontWeight="SemiBold" />
+                <TextBlock Text="{mat:T 'Fernwartung wie TeamViewer', 'Remote support like TeamViewer'}" Theme="{StaticResource MatText.Muted}" />
                 <SelectableTextBlock x:Name="VersionText" FontSize="{DynamicResource Mat.FontSizeSm}" />
               </StackPanel>
             </StackPanel>
@@ -30,40 +30,40 @@
                   <TextBlock x:Name="UpdateText" Theme="{StaticResource MatText.Muted}" />
                 </StackPanel>
                 <Button Grid.Column="2" x:Name="UpdateButton" Click="OnUpdateClick" Margin="12,0,0,0" VerticalAlignment="Center">
-                  <controls:IconLabel x:Name="UpdateLabel" Icon="download" Text="Nach Updates suchen …" />
+                  <controls:IconLabel x:Name="UpdateLabel" Icon="download" Text="{mat:T 'Nach Updates suchen …', 'Check for updates …'}" />
                 </Button>
               </Grid>
             </Border>
             <TextBlock TextWrapping="Wrap" LineHeight="21"
-                       Text="MatDesk Desktop ist MatDesk für Windows und macOS: Es zeigt (nur ansehen) oder steuert einen anderen PC über seine Desk-ID und sein Kennwort – die Person dort muss jeden Zugriff erlauben und entscheidet, ob man nur zusehen oder auch steuern darf. Der eigene PC hat eine feste Desk-ID, die der Server vergibt. Verbunden wird immer über einen Server, der die Desk-API spricht: MatGate oder ein MatDesk-Server; QuickDesk ist das Programm ohne Installation für den, den du unterstützt. Das Bild kommt als verlustfreie Kacheln, Maus und Tastatur gehen mit Scancodes zurück." />
+                       Text="{mat:T 'MatDesk Desktop ist MatDesk für Windows und macOS: Es zeigt (nur ansehen) oder steuert einen anderen PC über seine Desk-ID und sein Kennwort – die Person dort muss jeden Zugriff erlauben und entscheidet, ob man nur zusehen oder auch steuern darf. Der eigene PC hat eine feste Desk-ID, die der Server vergibt. Verbunden wird immer über einen Server, der die Desk-API spricht: MatGate oder ein MatDesk-Server; QuickDesk ist das Programm ohne Installation für den, den du unterstützt. Das Bild kommt als verlustfreie Kacheln, Maus und Tastatur gehen mit Scancodes zurück.', 'MatDesk Desktop is MatDesk for Windows and macOS: it shows (view only) or controls another PC by its Desk ID and its password – the person there must allow every access and decides whether you may only watch or also control. Your own PC has a fixed Desk ID that the server assigns. You always connect through a server that speaks the Desk API: MatGate or a MatDesk server; QuickDesk is the program without installation for the person you support. The picture comes as lossless tiles, mouse and keyboard go back as scancodes.'}" />
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
-              <TextBlock Text="Kanal" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
+              <TextBlock Text="{mat:T 'Kanal', 'Channel'}" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Column="1" x:Name="ChannelText" Margin="0,3" />
               <TextBlock Grid.Row="3" Text="Build" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Row="3" Grid.Column="1" x:Name="BuildText" Margin="0,3" />
               <TextBlock Grid.Row="1" Text="System" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Row="1" Grid.Column="1" x:Name="SystemText" Margin="0,3" TextWrapping="Wrap" />
-              <TextBlock Grid.Row="2" Text="Daten" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
+              <TextBlock Grid.Row="2" Text="{mat:T 'Daten', 'Data'}" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <SelectableTextBlock Grid.Row="2" Grid.Column="1" x:Name="DataText" Margin="0,3" TextWrapping="Wrap" />
             </Grid>
             <!-- Cisco's condition: the notice and the licence text where the licences are shown -->
             <StackPanel Spacing="6">
               <TextBlock x:Name="CodecNotice" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <Expander Header="Lizenz von OpenH264 (Cisco)">
+              <Expander Header="{mat:T 'Lizenz von OpenH264 (Cisco)', 'License of OpenH264 (Cisco)'}">
                 <SelectableTextBlock x:Name="CodecLicense" TextWrapping="Wrap" FontSize="11.5" />
               </Expander>
             </StackPanel>
             <!-- step 14 B: usbipd-win is a separate GPL program, installed unmodified from its release on request -->
             <SelectableTextBlock x:Name="UsbNotice" TextWrapping="Wrap" FontSize="11.5" />
-            <TextBlock Text="© Matthias Schmoldt. Gestaltung und Symbole: MatDesign (Symbole: Lucide, ISC-Lizenz). Desk-API und Bildformat aus MatGate (Mat.Remote). Avalonia und .NET (MIT)." TextWrapping="Wrap" Theme="{StaticResource MatText.Faint}" />
+            <TextBlock Text="{mat:T '© Matthias Schmoldt. Gestaltung und Symbole: MatDesign (Symbole: Lucide, ISC-Lizenz). Desk-API und Bildformat aus MatGate (Mat.Remote). Avalonia und .NET (MIT).', '© Matthias Schmoldt. Design and icons: MatDesign (icons: Lucide, ISC license). Desk API and picture format from MatGate (Mat.Remote). Avalonia and .NET (MIT).'}" TextWrapping="Wrap" Theme="{StaticResource MatText.Faint}" />
           </StackPanel>
         </Border>
         <controls:ActionBar>
           <Button Click="OnGitHubClick">
-            <controls:IconLabel Icon="external" Text="Projekt auf GitHub" />
+            <controls:IconLabel Icon="external" Text="{mat:T 'Projekt auf GitHub', 'Project on GitHub'}" />
           </Button>
           <Button Click="OnBackClick">
-            <controls:IconLabel Icon="back" Text="Zurück" />
+            <controls:IconLabel Icon="back" Text="{mat:T 'Zurück', 'Back'}" />
           </Button>
         </controls:ActionBar>
       </StackPanel>

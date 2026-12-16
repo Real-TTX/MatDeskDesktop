@@ -55,14 +55,14 @@ public static class RememberPrompt
     /// <summary>"Merken": the computer is remembered under the name (empty: the server's name, else the ID).</summary>
     public static DeskFavorite Accept(string? name)
     {
-        var question = Take() ?? throw new BusinessException("Es gibt nichts zu merken.");
+        var question = Take() ?? throw new BusinessException(T("Es gibt nichts zu merken.", "There is nothing to remember."));
         return DeskFavorites.Save(question.ServerId, question.DeskId, string.IsNullOrWhiteSpace(name) ? question.SuggestedName : name);
     }
 
     /// <summary>"Merken" for every server: on a server that keeps the list (step 14 A) the entry goes there (and the MatCloud favourite keeps the name), else as <see cref="Accept"/>.</summary>
     public static async Task AcceptAsync(string? name)
     {
-        var question = Take() ?? throw new BusinessException("Es gibt nichts zu merken.");
+        var question = Take() ?? throw new BusinessException(T("Es gibt nichts zu merken.", "There is nothing to remember."));
         await MyComputers.RememberAsync(question.ServerId, question.DeskId, string.IsNullOrWhiteSpace(name) ? question.SuggestedName : name);
     }
 

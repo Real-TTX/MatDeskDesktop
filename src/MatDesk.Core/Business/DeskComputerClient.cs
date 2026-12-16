@@ -22,7 +22,7 @@ public static class DeskComputerClient
     /// <summary><c>PUT /app/api/desk/computers/{id}</c>: makes or replaces the computer; the answer is what the server keeps (name and note cleaned, its stamp).</summary>
     public static async Task<DeskSavedComputer> PutComputerAsync(Guid serverId, DeskSavedComputer computer, CancellationToken cancellationToken = default) =>
         await SendAsync<DeskSavedComputer>(serverId, HttpMethod.Put, $"{DeskComputerPaths.Computers}/{computer.Id:D}", computer, cancellationToken)
-            ?? throw new BusinessException($"„{NameOf(serverId)}“ hat den Computer nicht zurückgegeben.");
+            ?? throw new BusinessException(F("„{0}“ hat den Computer nicht zurückgegeben.", "“{0}” didn’t return the computer.", NameOf(serverId)));
 
     /// <summary><c>DELETE /app/api/desk/computers/{id}</c>. A computer the server does not know (any more) is what was wanted.</summary>
     public static Task DeleteComputerAsync(Guid serverId, Guid id, CancellationToken cancellationToken = default) =>
@@ -31,7 +31,7 @@ public static class DeskComputerClient
     /// <summary><c>PUT /app/api/desk/groups/{id}</c>.</summary>
     public static async Task<DeskComputerGroup> PutGroupAsync(Guid serverId, DeskComputerGroup group, CancellationToken cancellationToken = default) =>
         await SendAsync<DeskComputerGroup>(serverId, HttpMethod.Put, $"{DeskComputerPaths.Groups}/{group.Id:D}", group, cancellationToken)
-            ?? throw new BusinessException($"„{NameOf(serverId)}“ hat die Gruppe nicht zurückgegeben.");
+            ?? throw new BusinessException(F("„{0}“ hat die Gruppe nicht zurückgegeben.", "“{0}” didn’t return the group.", NameOf(serverId)));
 
     /// <summary><c>DELETE /app/api/desk/groups/{id}</c>: its computers go to "Ohne Gruppe" on the server.</summary>
     public static Task DeleteGroupAsync(Guid serverId, Guid id, CancellationToken cancellationToken = default) =>
@@ -40,7 +40,7 @@ public static class DeskComputerClient
     /// <summary><c>PUT /app/api/desk/profiles/{id}</c>: a profile that is the default takes that from every other one.</summary>
     public static async Task<DeskProfile> PutProfileAsync(Guid serverId, DeskProfile profile, CancellationToken cancellationToken = default) =>
         await SendAsync<DeskProfile>(serverId, HttpMethod.Put, $"{DeskComputerPaths.Profiles}/{profile.Id:D}", profile, cancellationToken)
-            ?? throw new BusinessException($"„{NameOf(serverId)}“ hat das Profil nicht zurückgegeben.");
+            ?? throw new BusinessException(F("„{0}“ hat das Profil nicht zurückgegeben.", "“{0}” didn’t return the profile.", NameOf(serverId)));
 
     /// <summary><c>DELETE /app/api/desk/profiles/{id}</c>: computers and groups with it fall back to the default.</summary>
     public static Task DeleteProfileAsync(Guid serverId, Guid id, CancellationToken cancellationToken = default) =>
@@ -53,18 +53,18 @@ public static class DeskComputerClient
     /// <summary>A refusal of the server (<c>{"error": …}</c> and the status) in words.</summary>
     public static string Refusal(string serverName, string? error, HttpStatusCode status) => error switch
     {
-        "too_long" => $"Name oder Notiz sind zu lang für „{serverName}“ (Name höchstens {DeskComputerLimits.MaxName}, Notiz höchstens {DeskComputerLimits.MaxNote} Zeichen).",
-        "bad_settings" => $"Diese Einstellungen nimmt „{serverName}“ nicht an.",
-        "too_large" => $"Das ist zu viel auf einmal für „{serverName}“ (höchstens {DeskComputerLimits.MaxBodyBytes / 1024} KB je Eintrag, {DeskComputerLimits.MaxImportBytes / (1024 * 1024)} MB beim Übernehmen).",
-        "bad_request" => $"„{serverName}“ hat die Angaben nicht angenommen (Name leer oder die Desk-ID ohne neun Ziffern).",
-        "unknown_computer" => $"Diesen Computer gibt es bei „{serverName}“ nicht (mehr) – die Liste wird neu geladen.",
-        "unknown_group" => $"Diese Gruppe gibt es bei „{serverName}“ nicht (mehr) – die Liste wird neu geladen.",
-        "unknown_profile" => $"Dieses Profil gibt es bei „{serverName}“ nicht (mehr) – die Liste wird neu geladen.",
-        "too_many" => $"Bei „{serverName}“ ist die Grenze erreicht (höchstens {DeskComputerLimits.MaxComputers} Computer, {DeskComputerLimits.MaxGroups} Gruppen und {DeskComputerLimits.MaxProfiles} Profile je Konto).",
-        "not_supported" => $"„{serverName}“ speichert keine Computer.",
-        "forbidden" => $"„{serverName}“ lässt diese App die gespeicherten Computer nicht ändern (403).",
-        _ when status == HttpStatusCode.NotImplemented => $"„{serverName}“ speichert keine Computer.",
-        _ => $"„{serverName}“ hat die Anfrage abgelehnt ({(int)status}).",
+        "too_long" => F("Name oder Notiz sind zu lang für „{0}“ (Name höchstens {1}, Notiz höchstens {2} Zeichen).", "The name or note is too long for “{0}” (name at most {1}, note at most {2} characters).", serverName, DeskComputerLimits.MaxName, DeskComputerLimits.MaxNote),
+        "bad_settings" => F("Diese Einstellungen nimmt „{0}“ nicht an.", "“{0}” doesn’t accept these settings.", serverName),
+        "too_large" => F("Das ist zu viel auf einmal für „{0}“ (höchstens {1} KB je Eintrag, {2} MB beim Übernehmen).", "That is too much at once for “{0}” (at most {1} KB per entry, {2} MB when importing).", serverName, DeskComputerLimits.MaxBodyBytes / 1024, DeskComputerLimits.MaxImportBytes / (1024 * 1024)),
+        "bad_request" => F("„{0}“ hat die Angaben nicht angenommen (Name leer oder die Desk-ID ohne neun Ziffern).", "“{0}” didn’t accept the details (the name is empty or the Desk ID doesn’t have nine digits).", serverName),
+        "unknown_computer" => F("Diesen Computer gibt es bei „{0}“ nicht (mehr) – die Liste wird neu geladen.", "This computer doesn’t exist on “{0}” (any more) – the list is being reloaded.", serverName),
+        "unknown_group" => F("Diese Gruppe gibt es bei „{0}“ nicht (mehr) – die Liste wird neu geladen.", "This group doesn’t exist on “{0}” (any more) – the list is being reloaded.", serverName),
+        "unknown_profile" => F("Dieses Profil gibt es bei „{0}“ nicht (mehr) – die Liste wird neu geladen.", "This profile doesn’t exist on “{0}” (any more) – the list is being reloaded.", serverName),
+        "too_many" => F("Bei „{0}“ ist die Grenze erreicht (höchstens {1} Computer, {2} Gruppen und {3} Profile je Konto).", "The limit on “{0}” has been reached (at most {1} computers, {2} groups and {3} profiles per account).", serverName, DeskComputerLimits.MaxComputers, DeskComputerLimits.MaxGroups, DeskComputerLimits.MaxProfiles),
+        "not_supported" => F("„{0}“ speichert keine Computer.", "“{0}” doesn’t store computers.", serverName),
+        "forbidden" => F("„{0}“ lässt diese App die gespeicherten Computer nicht ändern (403).", "“{0}” doesn’t let this app change the saved computers (403).", serverName),
+        _ when status == HttpStatusCode.NotImplemented => F("„{0}“ speichert keine Computer.", "“{0}” doesn’t store computers.", serverName),
+        _ => F("„{0}“ hat die Anfrage abgelehnt ({1}).", "“{0}” refused the request ({1}).", serverName, (int)status),
     };
 
     private static DeskComputerList Whole(DeskComputerList? list) =>
@@ -96,7 +96,7 @@ public static class DeskComputerClient
         {
             cancellationToken.ThrowIfCancellationRequested();
             Log.Warning($"Desk server {account.Id} ({method} {path}): {exception.GetType().Name}: {exception.Message}");
-            throw new BusinessException($"Der Server ist unter {account.ServerUrl} nicht erreichbar.");
+            throw new BusinessException(F("Der Server ist unter {0} nicht erreichbar.", "The server can’t be reached at {0}.", account.ServerUrl));
         }
 
         using (response)
@@ -104,7 +104,7 @@ public static class DeskComputerClient
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
                 DeskServers.MarkSignedOut(account.Id);
-                throw new BusinessException($"Dieser Computer ist bei „{account.Name}“ nicht mehr angemeldet – bitte neu anmelden (Einstellungen › Server).");
+                throw new BusinessException(F("Dieser Computer ist bei „{0}“ nicht mehr angemeldet – bitte neu anmelden (Einstellungen › Server).", "This computer is no longer signed in to “{0}” – please sign in again (Settings › Server).", account.Name));
             }
 
             if (response.StatusCode == HttpStatusCode.NotFound && notFoundIsFine)
@@ -131,7 +131,7 @@ public static class DeskComputerClient
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 Log.Warning($"Desk server {account.Id} ({method} {path}): unreadable answer: {exception.Message}");
-                throw new BusinessException($"„{account.Name}“ hat eine Antwort geschickt, die diese App nicht lesen kann.");
+                throw new BusinessException(F("„{0}“ hat eine Antwort geschickt, die diese App nicht lesen kann.", "“{0}” sent an answer this app can’t read.", account.Name));
             }
         }
     }

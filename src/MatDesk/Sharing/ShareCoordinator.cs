@@ -28,7 +28,7 @@ internal static class ShareCoordinator
         () => _ = ShareThisPc.EndSessionAsync(),
         share => ShareThisPc.SetAllowed(share.Clipboard, share.Files, share.Audio, share.Usb),
         AppInfo.DisplayName,
-        "Sitzung beenden",
+        T("Sitzung beenden", "End session"),
         () => _ = ShareThisPc.RevokeControlAsync(),
         id => _ = ShareThisPc.DetachUsbAsync(id));
 
@@ -55,7 +55,7 @@ internal static class ShareCoordinator
 
     private static Task<bool> AskAsync(DeskRequest request) => Dispatcher.UIThread.InvokeAsync(async () =>
     {
-        var dialog = new AccessDialog(request, ShareThisPc.State.ServerAddress, AppInfo.DisplayName, "in der roten Leiste");
+        var dialog = new AccessDialog(request, ShareThisPc.State.ServerAddress, AppInfo.DisplayName, T("in der roten Leiste", "in the red bar"));
         Dialog = dialog;
         dialog.Opened += (_, _) => _screens = [.. dialog.Screens.All];
         dialog.Show();

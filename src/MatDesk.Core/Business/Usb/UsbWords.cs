@@ -1,4 +1,3 @@
-using System.Globalization;
 using Mat.Remote.Contracts.Desk;
 
 namespace MatDesk.Core.Business.Usb;
@@ -9,10 +8,10 @@ namespace MatDesk.Core.Business.Usb;
 /// </summary>
 public static class UsbWords
 {
-    /// <summary>Tests: "de" or "en"; null = the system's language.</summary>
+    /// <summary>Tests: "de" or "en"; null = the language the program chose at its start (<c>CoreLanguage</c>).</summary>
     public static string? Language { get; set; }
 
-    public static bool German => (Language ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName) == "de";
+    public static bool German => Language is { } language ? language == "de" : IsGerman;
 
     private static string Say(string de, string en) => German ? de : en;
 
@@ -84,7 +83,7 @@ public static class UsbWords
         "The question for administrator rights was declined – the device was not shared.");
 
     /// <summary>While the PC asks about a device (asked, installing) it holds mouse and keys back - the same words as the pause of an offer of permanent access.</summary>
-    public static string InputPaused => Say(DeskPermanentWords.InputPaused, "Input paused until the customer answers.");
+    public static string InputPaused => Say("Eingaben pausiert, bis der Kunde antwortet.", "Input paused until the customer answers.");
 
     /// <summary>A question about a device is open at the PC: the next one waits (the PC takes one at a time).</summary>
     public static string OneAtATime => Say("Am PC ist gerade eine Frage zu einem USB-Gerät offen – das nächste geht, wenn sie beantwortet ist.", "A question about a USB device is open at the PC – the next one can go when it is answered.");

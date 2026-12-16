@@ -34,7 +34,7 @@ public sealed class UsbDialog : MatWindow
         this.Use(BackgroundProperty, "Mat.Surface");
 
         // the viewer's name as the server passed it on, cleaned (an anonymous viewer never gets here: the host refuses USB for it)
-        Who = QuickDeskName.CleanDisplayName(request.Viewer) ?? "Jemand";
+        Who = QuickDeskName.CleanDisplayName(request.Viewer) ?? (UsbHostWords.German ? "Jemand" : "Someone");
         Question = UsbHostWords.Question(request, Who);
         Notes = [.. Lines(request)];
 

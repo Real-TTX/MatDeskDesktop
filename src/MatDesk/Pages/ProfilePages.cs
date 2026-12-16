@@ -136,8 +136,8 @@ public sealed class ProfilesPanel : UserControl
         _list.IsVisible = profiles.Count > 0;
         _empty.IsVisible = profiles.Count == 0;
         _empty.Content = accounts.Count == 0
-            ? new EmptyState("layers", "Keine Profile", DeskSettingsWords.Say("profilesNoServer"))
-            : new EmptyState("layers", "Noch kein Profil", $"Lege ein Profil an, zum Beispiel „Nur schauen, wenig Bandbreite“ – es steht dann bei „{Account?.Name}“ für alle deine Computer und im Browser bereit.");
+            ? new EmptyState("layers", T("Keine Profile", "No profiles"), DeskSettingsWords.Say("profilesNoServer"))
+            : new EmptyState("layers", T("Noch kein Profil", "No profile yet"), F("Lege ein Profil an, zum Beispiel „Nur schauen, wenig Bandbreite“ – es steht dann bei „{0}“ für alle deine Computer und im Browser bereit.", "Create a profile, for example “Just watch, low bandwidth” – it is then available on “{0}” for all your computers and in the browser.", Account?.Name));
         _new.IsVisible = _edit.IsVisible = _default.IsVisible = _delete.IsVisible = accounts.Count > 0;
         ApplyButtons();
     }
@@ -185,7 +185,7 @@ public sealed class ProfilesPanel : UserControl
         try
         {
             await DeskComputerBooks.SetDefaultProfileAsync(account.Id, profile.IsDefault ? null : profile.Id);
-            _message.Show(profile.IsDefault ? $"„{profile.Name}“ ist nicht mehr das Standardprofil." : $"„{profile.Name}“ ist jetzt das Standardprofil.", InfoSeverity.Success);
+            _message.Show(profile.IsDefault ? F("„{0}“ ist nicht mehr das Standardprofil.", "“{0}” is no longer the default profile.", profile.Name) : F("„{0}“ ist jetzt das Standardprofil.", "“{0}” is now the default profile.", profile.Name), InfoSeverity.Success);
         }
         catch (BusinessException exception)
         {
@@ -238,7 +238,7 @@ public sealed class ProfilesPanel : UserControl
     {
         if (settings is null)
         {
-            return "nichts festgelegt";
+            return T("nichts festgelegt", "nothing set");
         }
 
         var parts = new List<string>();
@@ -264,7 +264,7 @@ public sealed class ProfilesPanel : UserControl
             parts.Add($"{DeskSettingsWords.Say("usb")}: {usb.Count}");
         }
 
-        return parts.Count == 0 ? "nichts festgelegt" : string.Join(" · ", parts);
+        return parts.Count == 0 ? T("nichts festgelegt", "nothing set") : string.Join(" · ", parts);
     }
 }
 
@@ -275,7 +275,7 @@ public sealed class ProfilesPanel : UserControl
 public sealed class ProfileForm : UserControl
 {
     private readonly EditLayout _layout = new();
-    private readonly TextBox _name = new() { Watermark = "Wartung mit Dongle" };
+    private readonly TextBox _name = new() { Watermark = T("Wartung mit Dongle", "Maintenance with dongle") };
     private readonly ToggleSwitch _isDefault = new() { OnContent = "", OffContent = "" };
     private readonly ConnectionSettingsEditor _editor = new();
     private Guid _accountId;
@@ -288,8 +288,8 @@ public sealed class ProfileForm : UserControl
         var general = _layout.AddTab(DeskSettingsWords.Say("profile"));
         EditLayout.ColumnOf(general).Children.AddRange(
         [
-            _layout.Fields.Add(nameof(DeskProfile.Name), DeskSettingsWords.Say("profileName"), _name, $"1 bis {DeskComputerLimits.MaxName} Zeichen.", general),
-            FormFields.Row(DeskSettingsWords.Say("defaultProfile"), "Gilt für jeden Computer, der kein eigenes Profil hat (und dessen Gruppe keins hat).", _isDefault),
+            _layout.Fields.Add(nameof(DeskProfile.Name), DeskSettingsWords.Say("profileName"), _name, F("1 bis {0} Zeichen.", "1 to {0} characters.", DeskComputerLimits.MaxName), general),
+            FormFields.Row(DeskSettingsWords.Say("defaultProfile"), T("Gilt für jeden Computer, der kein eigenes Profil hat (und dessen Gruppe keins hat).", "Applies to every computer that has no profile of its own (and whose group has none)."), _isDefault),
             new Border { Margin = new Thickness(0, 12, 0, 0), Child = _editor },
         ]);
         _isDefault.IsCheckedChanged += (_, _) => _editor.SetBelow(Below(), InheritKey());
@@ -298,7 +298,7 @@ public sealed class ProfileForm : UserControl
             DeskProfile? saved = null;
             if (await _layout.RunAsync(async () => saved = await DeskComputerBooks.SaveProfileAsync(_accountId, Draft())))
             {
-                Closed?.Invoke($"Profil „{saved!.Name}“ wurde gespeichert.");
+                Closed?.Invoke(F("Profil „{0}“ wurde gespeichert.", "Profile “{0}” was saved.", saved!.Name));
             }
         };
         _layout.Back.Click += (_, _) => Closed?.Invoke(null);
@@ -306,7 +306,7 @@ public sealed class ProfileForm : UserControl
         {
             if (_existing is { } profile && await DeleteAsync(this, _accountId, profile, _layout.Message.Show))
             {
-                Closed?.Invoke($"Profil „{profile.Name}“ wurde gelöscht.");
+                Closed?.Invoke(F("Profil „{0}“ wurde gelöscht.", "Profile “{0}” was deleted.", profile.Name));
             }
         };
         Content = _layout;
@@ -347,7 +347,7 @@ public sealed class ProfileForm : UserControl
         try
         {
             await DeskComputerBooks.DeleteProfileAsync(accountId, profile.Id);
-            show($"Profil „{profile.Name}“ wurde gelöscht.", InfoSeverity.Success);
+            show(F("Profil „{0}“ wurde gelöscht.", "Profile “{0}” was deleted.", profile.Name), InfoSeverity.Success);
             return true;
         }
         catch (BusinessException exception)

@@ -33,7 +33,7 @@ public sealed class QuickDeskWindow : MatWindow
 
     private readonly TextBlock _serverHost = new() { FontSize = 22, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2 };
     private readonly TextBlock _serverClaim = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2 };
-    private readonly TextBlock _serverLabel = Ui.Colored("Sie sind verbunden mit", "Mat.TextMuted", MatTokens.Type.FsXs);
+    private readonly TextBlock _serverLabel = Ui.Colored(T("Sie sind verbunden mit", "You are connected to"), "Mat.TextMuted", MatTokens.Type.FsXs);
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Avalonia.Controls.Shapes.Ellipse _statusDot = new() { Width = 9, Height = 9, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _problem = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
@@ -47,16 +47,16 @@ public sealed class QuickDeskWindow : MatWindow
         TextAlignment = TextAlignment.Center,
     };
     private readonly SelectableTextBlock _password = new() { FontSize = 30, FontWeight = FontWeight.SemiBold, FontFamily = Ui.Mono, LetterSpacing = 3, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _copyId = Ui.IconButton("copy", "ID kopieren");
-    private readonly Button _copyPassword = Ui.IconButton("copy", "Kennwort kopieren");
-    private readonly Button _newPassword = Ui.IconButton("refresh", "Neues Kennwort");
+    private readonly Button _copyId = Ui.IconButton("copy", T("ID kopieren", "Copy ID"));
+    private readonly Button _copyPassword = Ui.IconButton("copy", T("Kennwort kopieren", "Copy password"));
+    private readonly Button _newPassword = Ui.IconButton("refresh", T("Neues Kennwort", "New password"));
     private readonly TextBlock _invitedNote = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = MatTokens.Type.FsSm, IsVisible = false };
     private readonly StackPanel _moreHints = new() { Spacing = 8, IsVisible = false };
-    private readonly Button _moreButton = Ui.Button("chevron-down", "Mehr dazu", "MatButton.Link");
+    private readonly Button _moreButton = Ui.Button("chevron-down", T("Mehr dazu", "Learn more"), "MatButton.Link");
     private readonly TextBlock _platformHint = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
-    private readonly Button _quit = Ui.Button("power", "Beenden");
-    private readonly Button _otherAddress = Ui.Button("edit", "Andere Adresse");
-    private readonly Button _revoke = Ui.Button("eye", "Nur noch ansehen lassen", MatDesk.Look.DeskLook.QuietButton);
+    private readonly Button _quit = Ui.Button("power", T("Beenden", "Quit"));
+    private readonly Button _otherAddress = Ui.Button("edit", T("Andere Adresse", "Other address"));
+    private readonly Button _revoke = Ui.Button("eye", T("Nur noch ansehen lassen", "Switch to view only"), MatDesk.Look.DeskLook.QuietButton);
     private readonly TextBlock _fixedNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private readonly ToggleSwitch _shareClipboard = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _shareFiles = new() { OnContent = "", OffContent = "" };
@@ -72,7 +72,7 @@ public sealed class QuickDeskWindow : MatWindow
     private QuickDeskState? _rendered;
     private readonly DispatcherTimer _countdown = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly TextBox _address = new() { Watermark = "support.example.com", MinWidth = 280 };
-    private readonly Button _connect = Ui.Button("plug", "Verbinden", "MatButton.Primary");
+    private readonly Button _connect = Ui.Button("plug", T("Verbinden", "Connect"), "MatButton.Primary");
     private readonly TextBlock _addressError = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Control _connectionPanel;
     private readonly Control _addressPanel;
@@ -119,10 +119,10 @@ public sealed class QuickDeskWindow : MatWindow
         _id.Use(SelectableTextBlock.ForegroundProperty, "Mat.AccentText");
         _password.Use(SelectableTextBlock.ForegroundProperty, "Mat.Text");
         _addressError.Use(TextBlock.ForegroundProperty, "Mat.DangerText");
-        AutomationProperties.SetName(_serverHost, "Adresse Ihres Supports");
-        AutomationProperties.SetName(_id, "Ihre ID");
-        AutomationProperties.SetName(_password, "Kennwort");
-        AutomationProperties.SetName(_address, "Adresse Ihres Supports");
+        AutomationProperties.SetName(_serverHost, T("Adresse Ihres Supports", "Your support’s address"));
+        AutomationProperties.SetName(_id, T("Ihre ID", "Your ID"));
+        AutomationProperties.SetName(_password, T("Kennwort", "Password"));
+        AutomationProperties.SetName(_address, T("Adresse Ihres Supports", "Your support’s address"));
 
         _copyId.Click += async (_, _) =>
         {
@@ -142,7 +142,7 @@ public sealed class QuickDeskWindow : MatWindow
                 await _host.RevokeControlAsync();
             }
         };
-        ToolTip.SetTip(_revoke, "Nimmt Maus und Tastatur zurück – Ihr Support sieht weiter zu, die Sitzung bleibt.");
+        ToolTip.SetTip(_revoke, T("Nimmt Maus und Tastatur zurück – Ihr Support sieht weiter zu, die Sitzung bleibt.", "Takes back the mouse and keyboard – your support keeps watching, the session stays."));
         _fixedNote.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
         _otherAddress.Click += (_, _) => AskForAddressAgain();
         _connect.IsDefault = true;
@@ -170,8 +170,8 @@ public sealed class QuickDeskWindow : MatWindow
         _welcome.Use(TextBlock.ForegroundProperty, "Mat.Text");
         _brandNote.Use(TextBlock.ForegroundProperty, "Mat.Text");
         _poweredBy.Use(TextBlock.ForegroundProperty, "Mat.TextFaint");
-        AutomationProperties.SetName(_welcome, "Begrüßung");
-        AutomationProperties.SetName(_brandNote, "Hinweis Ihres Supports");
+        AutomationProperties.SetName(_welcome, T("Begrüßung", "Welcome"));
+        AutomationProperties.SetName(_brandNote, T("Hinweis Ihres Supports", "Note from your support"));
         _brandCard = Card(new StackPanel { Spacing = 10, Children = { _brandNote, _contacts } }, padding: 16);
         _brandCard.Margin = new Thickness(0, 12, 0, 0);
         _brandCard.IsVisible = false;
@@ -188,7 +188,7 @@ public sealed class QuickDeskWindow : MatWindow
             Margin = new Thickness(0, 18, 0, 0),
             Children =
             {
-                Ui.Colored("Tragen Sie die Adresse ein, die Ihnen Ihr Support genannt hat (zum Beispiel support.firma.de). QuickDesk merkt sie sich nicht.", "Mat.Text"),
+                Ui.Colored(T("Tragen Sie die Adresse ein, die Ihnen Ihr Support genannt hat (zum Beispiel support.firma.de). QuickDesk merkt sie sich nicht.", "Enter the address your support gave you (for example support.example.com). QuickDesk does not remember it."), "Mat.Text"),
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _address, _connect } },
                 _addressError,
             },
@@ -205,7 +205,7 @@ public sealed class QuickDeskWindow : MatWindow
             Spacing = 0,
             Children =
             {
-                Caps("Ihre ID"),
+                Caps(T("Ihre ID", "Your ID")),
                 idLine,
                 _fixedNote,
             },
@@ -218,13 +218,13 @@ public sealed class QuickDeskWindow : MatWindow
             Margin = new Thickness(0, 16, 0, 0),
             Children =
             {
-                Caps("Kennwort"),
+                Caps(T("Kennwort", "Password")),
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, Children = { _password, new Border { Width = 6 }, _copyPassword, _newPassword } },
             },
         };
-        AutomationProperties.SetName(_shareClipboard, "Zwischenablage für Ihren Support");
-        AutomationProperties.SetName(_shareFiles, "Dateien von Ihrem Support empfangen");
-        AutomationProperties.SetName(_shareAudio, "Ton für Ihren Support");
+        AutomationProperties.SetName(_shareClipboard, T("Zwischenablage für Ihren Support", "Clipboard for your support"));
+        AutomationProperties.SetName(_shareFiles, T("Dateien von Ihrem Support empfangen", "Receive files from your support"));
+        AutomationProperties.SetName(_shareAudio, T("Ton für Ihren Support", "Sound for your support"));
         AutomationProperties.SetName(_shareUsb, UsbHostWords.SwitchTip);
         foreach (var toggle in new[] { _shareClipboard, _shareFiles, _shareAudio, _shareUsb })
         {
@@ -245,10 +245,10 @@ public sealed class QuickDeskWindow : MatWindow
             Spacing = 12,
             Children =
             {
-                new TextBlock { Text = "Das darf Ihr Support zusätzlich", FontWeight = FontWeight.SemiBold }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
-                ShareRow("clipboard", "Zwischenablage", "Kopierter Text und Bilder werden ausgetauscht.", _shareClipboard),
-                ShareRow("download", "Dateien empfangen", "Nur in Ihren Ordner Downloads.", _shareFiles),
-                ShareRow("bell", "Ton", "Ihr Support hört den Ton Ihres Computers.", _shareAudio),
+                new TextBlock { Text = T("Das darf Ihr Support zusätzlich", "Your support may also"), FontWeight = FontWeight.SemiBold }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
+                ShareRow("clipboard", T("Zwischenablage", "Clipboard"), T("Kopierter Text und Bilder werden ausgetauscht.", "Copied text and pictures are exchanged."), _shareClipboard),
+                ShareRow("download", T("Dateien empfangen", "Receive files"), T("Nur in Ihren Ordner Downloads.", "Only into your Downloads folder."), _shareFiles),
+                ShareRow("bell", T("Ton", "Sound"), T("Ihr Support hört den Ton Ihres Computers.", "Your support hears your computer’s sound."), _shareAudio),
                 _shareUsbRow,
                 _usbDevices,
                 _notices,
@@ -260,7 +260,7 @@ public sealed class QuickDeskWindow : MatWindow
         _permanentCard = Card(new StackPanel { Spacing = 6, Children = { _permanentTitle, _permanentText } });
         _permanentCard.Margin = new Thickness(0, 12, 0, 0);
         _permanentCard.IsVisible = false;
-        AutomationProperties.SetName(_permanentCard, "Dauerhafter Zugriff");
+        AutomationProperties.SetName(_permanentCard, T("Dauerhafter Zugriff", "Permanent access"));
         // The short promise in one line; the whole explanation behind "Mehr dazu".
         _invitedNote.Use(TextBlock.ForegroundProperty, "Mat.Text");
         _platformHint.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
@@ -431,10 +431,11 @@ public sealed class QuickDeskWindow : MatWindow
     public AccessDialog? Dialog { get; private set; }
 
     /// <summary>The one line under the codes: what always holds.</summary>
-    public const string PromiseText = "Sie werden vor jedem Zugriff gefragt. Schließen beendet alles.";
+    public static string PromiseText => T("Sie werden vor jedem Zugriff gefragt. Schließen beendet alles.", "You are asked before every access. Closing ends everything.");
 
     /// <summary>The whole explanation behind "Mehr dazu".</summary>
-    public const string SafetyText = "Bevor jemand Ihren Bildschirm sieht, werden Sie immer gefragt – die Frage nennt, ob er nur ansehen oder auch steuern möchte. Wer nur ansieht, kann später fragen, ob er steuern darf; Sie entscheiden jedes Mal und können die Steuerung jederzeit zurücknehmen. Wenn Sie dieses Fenster schließen, ist alles beendet. QuickDesk installiert von sich aus nichts: nur wenn Ihr Support „Dauerhaften Zugriff“ anbietet und Sie in einem eigenen Fenster ausdrücklich zustimmen, wird ein Programm eingerichtet – sonst bleibt nichts zurück.";
+    public static string SafetyText => T("Bevor jemand Ihren Bildschirm sieht, werden Sie immer gefragt – die Frage nennt, ob er nur ansehen oder auch steuern möchte. Wer nur ansieht, kann später fragen, ob er steuern darf; Sie entscheiden jedes Mal und können die Steuerung jederzeit zurücknehmen. Wenn Sie dieses Fenster schließen, ist alles beendet. QuickDesk installiert von sich aus nichts: nur wenn Ihr Support „Dauerhaften Zugriff“ anbietet und Sie in einem eigenen Fenster ausdrücklich zustimmen, wird ein Programm eingerichtet – sonst bleibt nichts zurück.",
+        "Before anyone sees your screen, you are always asked – the question says whether they only want to view or also to control. Someone who only views can ask later whether they may control; you decide every time and can take control back at any time. When you close this window, everything ends. QuickDesk installs nothing by itself: a program is set up only when your support offers “Permanent access” and you explicitly agree in a window of its own – otherwise nothing is left behind.");
 
     /// <summary>"Mehr dazu" / "Weniger" (tests).</summary>
     public Button MoreButton => _moreButton;
@@ -448,10 +449,10 @@ public sealed class QuickDeskWindow : MatWindow
         if (_moreButton.Content is StackPanel { Children: [MatIcon icon, TextBlock text] })
         {
             icon.Icon = shown ? "chevron-up" : "chevron-down";
-            text.Text = shown ? "Weniger" : "Mehr dazu";
+            text.Text = shown ? T("Weniger", "Less") : T("Mehr dazu", "Learn more");
         }
 
-        Avalonia.Automation.AutomationProperties.SetName(_moreButton, shown ? "Weniger" : "Mehr dazu");
+        Avalonia.Automation.AutomationProperties.SetName(_moreButton, shown ? T("Weniger", "Less") : T("Mehr dazu", "Learn more"));
     }
 
     /// <summary>A small heading in capitals over a code ("IHRE ID", "KENNWORT").</summary>
@@ -502,7 +503,7 @@ public sealed class QuickDeskWindow : MatWindow
         _addressError.Text = "";
         if (QuickDeskInfo.FromTypedAddress(_address.Text) is not { } target)
         {
-            _addressError.Text = "Das ist keine gültige Adresse. Beispiel: support.firma.de";
+            _addressError.Text = T("Das ist keine gültige Adresse. Beispiel: support.firma.de", "That is not a valid address. Example: support.example.com");
             _address.Focus();
             return;
         }
@@ -510,7 +511,7 @@ public sealed class QuickDeskWindow : MatWindow
         // A typed address may be a mistake (a typing error, a parked page): ask it what it is before the program waits for it for ever.
         _connect.IsEnabled = false;
         _address.IsEnabled = false;
-        _addressError.Text = "Prüfe die Adresse …";
+        _addressError.Text = T("Prüfe die Adresse …", "Checking the address …");
         _checking?.Cancel();
         var checking = _checking = new CancellationTokenSource();
         DeskInfo? info = null;
@@ -538,7 +539,7 @@ public sealed class QuickDeskWindow : MatWindow
 
         if (info is null)
         {
-            _addressError.Text = "Unter dieser Adresse antwortet kein QuickDesk-Server. Prüfen Sie die Adresse und Ihre Internetverbindung.";
+            _addressError.Text = T("Unter dieser Adresse antwortet kein QuickDesk-Server. Prüfen Sie die Adresse und Ihre Internetverbindung.", "No QuickDesk server answers at this address. Check the address and your internet connection.");
             _address.Focus();
             return;
         }
@@ -574,7 +575,7 @@ public sealed class QuickDeskWindow : MatWindow
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or PlatformNotSupportedException or DllNotFoundException)
         {
             var address = QuickDeskInfo.AddressOf(target.Server);
-            Render(new QuickDeskState(QuickDeskPhase.Failed, address, address, null, "", null, "QuickDesk kann auf diesem Computer nicht starten: " + exception.Message, false));
+            Render(new QuickDeskState(QuickDeskPhase.Failed, address, address, null, "", null, T("QuickDesk kann auf diesem Computer nicht starten: ", "QuickDesk can’t start on this computer: ") + exception.Message, false));
             return;
         }
 
@@ -601,11 +602,11 @@ public sealed class QuickDeskWindow : MatWindow
         var needAddress = state.Phase == QuickDeskPhase.NeedAddress;
         _addressPanel.IsVisible = needAddress;
         _connectionPanel.IsVisible = !needAddress;
-        _serverHost.Text = needAddress ? "Wo ist Ihr Support?" : state.ServerAddress;
+        _serverHost.Text = needAddress ? T("Wo ist Ihr Support?", "Where is your support?") : state.ServerAddress;
         _serverLabel.IsVisible = !needAddress;
         // refused or ended: not "verbunden" (the status under it says why)
-        _serverLabel.Text = state.Phase is QuickDeskPhase.Failed or QuickDeskPhase.Stopped ? "Nicht verbunden mit" : "Sie sind verbunden mit";
-        var claim = needAddress || state.ServerName.Length == 0 || state.ServerName.Equals(state.ServerAddress, StringComparison.OrdinalIgnoreCase) ? "" : $"nennt sich „{state.ServerName}“";
+        _serverLabel.Text = state.Phase is QuickDeskPhase.Failed or QuickDeskPhase.Stopped ? T("Nicht verbunden mit", "Not connected to") : T("Sie sind verbunden mit", "You are connected to");
+        var claim = needAddress || state.ServerName.Length == 0 || state.ServerName.Equals(state.ServerAddress, StringComparison.OrdinalIgnoreCase) ? "" : F("nennt sich „{0}“", "calls itself “{0}”", state.ServerName);
         _serverClaim.Text = claim;
         _serverClaim.IsVisible = claim.Length > 0;
         // a typed address can be left while it does not work; the master (no address in the file name) also while it does: the person may have been told another address
@@ -619,19 +620,19 @@ public sealed class QuickDeskWindow : MatWindow
         _status.Text = state.Phase switch
         {
             // the master is nobody's support (no invitation, no name)
-            QuickDeskPhase.Connecting => _onMaster ? "Verbinde mit dem Server …" : "Verbinde mit Ihrem Support …",
-            QuickDeskPhase.Online => "Bereit. Nennen Sie Ihrem Support ID und Kennwort.",
+            QuickDeskPhase.Connecting => _onMaster ? T("Verbinde mit dem Server …", "Connecting to the server …") : T("Verbinde mit Ihrem Support …", "Connecting to your support …"),
+            QuickDeskPhase.Online => T("Bereit. Nennen Sie Ihrem Support ID und Kennwort.", "Ready. Tell your support the ID and password."),
             QuickDeskPhase.Asking => AskingText(state),
             QuickDeskPhase.Watching => WatchingText(state),
-            QuickDeskPhase.Reconnecting => "Die Verbindung ist abgebrochen – QuickDesk verbindet neu. Die ID bleibt zwei Minuten gültig.",
-            QuickDeskPhase.Failed => "Der Server nimmt dieses Programm nicht an.",
-            QuickDeskPhase.Stopped => "Beendet.",
+            QuickDeskPhase.Reconnecting => T("Die Verbindung ist abgebrochen – QuickDesk verbindet neu. Die ID bleibt zwei Minuten gültig.", "The connection was lost – QuickDesk is reconnecting. The ID stays valid for two minutes."),
+            QuickDeskPhase.Failed => T("Der Server nimmt dieses Programm nicht an.", "The server does not accept this program."),
+            QuickDeskPhase.Stopped => T("Beendet.", "Ended."),
             _ => "",
         };
         _statusDot.Use(Avalonia.Controls.Shapes.Shape.FillProperty, DotColour(state.Phase));
         _status.TextAlignment = TextAlignment.Left;
         _id.Use(SelectableTextBlock.ForegroundProperty, online ? "Mat.AccentText" : "Mat.TextFaint");
-        _fixedNote.Text = state.FixedIdBusy && online ? QuickDeskInfo.FixedIdBusyText : state.IdIsFixed && online ? $"Die ID dieses Computers: bei jedem Start dieselbe ({state.IdKeptDays ?? 90} Tage ab der letzten Nutzung). Das Kennwort ist bei jedem Start neu." : "";
+        _fixedNote.Text = state.FixedIdBusy && online ? QuickDeskInfo.FixedIdBusyText : state.IdIsFixed && online ? F("Die ID dieses Computers: bei jedem Start dieselbe ({0} Tage ab der letzten Nutzung). Das Kennwort ist bei jedem Start neu.", "This computer’s ID: the same at every start ({0} days from the last use). The password is new at every start.", state.IdKeptDays ?? 90) : "";
         _fixedNote.IsVisible = _fixedNote.Text.Length > 0;
         _revoke.IsVisible = state.Phase == QuickDeskPhase.Watching && state.ViewerMode != DeskModes.View;
         _problem.Text = QuickDeskInfo.ProblemForWindow(state.Problem, _otherAddress.IsVisible) ?? "";
@@ -763,8 +764,8 @@ public sealed class QuickDeskWindow : MatWindow
     {
         var who = state.ShownViewer;
         var text = state.AskedKind == DeskRequestKind.ControlRequest
-            ? $"{who} sieht Ihren Bildschirm und möchte jetzt steuern."
-            : state.AskedMode == DeskModes.View ? $"{who} möchte Ihren Bildschirm ansehen." : $"{who} möchte Ihren PC steuern.";
+            ? F("{0} sieht Ihren Bildschirm und möchte jetzt steuern.", "{0} is viewing your screen and wants to control it now.", who)
+            : state.AskedMode == DeskModes.View ? F("{0} möchte Ihren Bildschirm ansehen.", "{0} wants to view your screen.", who) : F("{0} möchte Ihren PC steuern.", "{0} wants to control your PC.", who);
         return state.Anonymous ? $"{AnonymousWords.Banner} – {text}" : text;
     }
 
@@ -772,7 +773,7 @@ public sealed class QuickDeskWindow : MatWindow
     internal static string WatchingText(QuickDeskState state)
     {
         var who = state.ShownViewer;
-        var text = state.ViewerMode == DeskModes.View ? $"{who} sieht gerade Ihren Bildschirm." : $"{who} steuert gerade Ihren PC." + (state.ControlRequested ? " Steuerung angefragt." : "");
+        var text = state.ViewerMode == DeskModes.View ? F("{0} sieht gerade Ihren Bildschirm.", "{0} is viewing your screen.", who) : F("{0} steuert gerade Ihren PC.", "{0} is controlling your PC.", who) + (state.ControlRequested ? T(" Steuerung angefragt.", " Control requested.") : "");
         return state.Anonymous ? $"{AnonymousWords.Headline(state.Until)} – {text}" : text;
     }
 
@@ -795,7 +796,7 @@ public sealed class QuickDeskWindow : MatWindow
     public string FixedIdNote => _fixedNote.IsVisible ? _fixedNote.Text ?? "" : "";
 
     /// <summary>Under "Beenden" while a design is shown - the fixed line no design can take away (plan, step 16: "Bereitgestellt mit MatDesk").</summary>
-    public const string PoweredByText = "Bereitgestellt mit MatDesk";
+    public static string PoweredByText => T("Bereitgestellt mit MatDesk", "Provided with MatDesk");
 
     /// <summary>The design shown now (step 16); null = the look of MatDesk.</summary>
     public QuickDeskBrandData? Brand => _brand;
@@ -844,12 +845,12 @@ public sealed class QuickDeskWindow : MatWindow
         {
             if (contact.Phone is { } phone)
             {
-                _contacts.Children.Add(ContactButton("smartphone", "Anrufen", "tel:" + new string(phone.Where(character => char.IsAsciiDigit(character) || character == '+').ToArray()), phone));
+                _contacts.Children.Add(ContactButton("smartphone", T("Anrufen", "Call"), "tel:" + new string(phone.Where(character => char.IsAsciiDigit(character) || character == '+').ToArray()), phone));
             }
 
             if (contact.Email is { } email)
             {
-                _contacts.Children.Add(ContactButton("mail", "E-Mail", "mailto:" + email, email));
+                _contacts.Children.Add(ContactButton("mail", T("E-Mail", "Email"), "mailto:" + email, email));
             }
 
             if (contact.Web is { } web)
@@ -923,22 +924,23 @@ public sealed class QuickDeskWindow : MatWindow
     {
         var permanent = state.Permanent;
         _quit.IsEnabled = permanent?.Step != DeskPermanentStep.Installing;
-        ToolTip.SetTip(_quit, permanent?.Step == DeskPermanentStep.Installing ? "Die Einrichtung läuft – bitte erst die Rückfrage nach Administratorrechten beantworten." : null);
-        var who = permanent?.Supporter is { Length: > 0 } name ? name : "Ihr Support";
+        ToolTip.SetTip(_quit, permanent?.Step == DeskPermanentStep.Installing ? T("Die Einrichtung läuft – bitte erst die Rückfrage nach Administratorrechten beantworten.", "Setup is running – please answer the request for administrator rights first.") : null);
+        var who = permanent?.Supporter is { Length: > 0 } name ? name : T("Ihr Support", "Your support");
         switch (permanent?.Step)
         {
             case DeskPermanentStep.Installing:
-                _permanentTitle.Text = $"Dauerhafter Zugriff für {who} wird eingerichtet …";
-                _permanentText.Text = "Beantworten Sie jetzt die Rückfrage nach Administratorrechten (Windows: „Möchten Sie zulassen, dass diese App Änderungen vornimmt?“, macOS: das Kennwortfenster). Wenn Sie sie abbrechen, wird nichts eingerichtet.";
+                _permanentTitle.Text = F("Dauerhafter Zugriff für {0} wird eingerichtet …", "Setting up permanent access for {0} …", who);
+                _permanentText.Text = T("Beantworten Sie jetzt die Rückfrage nach Administratorrechten (Windows: „Möchten Sie zulassen, dass diese App Änderungen vornimmt?“, macOS: das Kennwortfenster). Wenn Sie sie abbrechen, wird nichts eingerichtet.", "Now answer the request for administrator rights (Windows: “Do you want to allow this app to make changes to your device?”, macOS: the password window). If you cancel it, nothing is set up.");
                 break;
             case DeskPermanentStep.Done:
-                _permanentTitle.Text = "Dauerhafter Zugriff ist eingerichtet";
-                _permanentText.Text = $"{who} kann diesen PC künftig ohne Nachfrage erreichen – auch wenn QuickDesk nicht läuft. Sie sehen jederzeit, wenn jemand zusieht (roter Rahmen). " + RemovalText(who, state.ServerName);
+                _permanentTitle.Text = T("Dauerhafter Zugriff ist eingerichtet", "Permanent access is set up");
+                _permanentText.Text = F("{0} kann diesen PC künftig ohne Nachfrage erreichen – auch wenn QuickDesk nicht läuft. Sie sehen jederzeit, wenn jemand zusieht (roter Rahmen). ", "{0} can reach this PC without asking from now on – even when QuickDesk is not running. You always see when someone is watching (red frame). ", who) + RemovalText(who, state.ServerName);
                 break;
             case DeskPermanentStep.Failed:
-                var message = permanent.Result?.Message is { Length: > 0 } said ? said : "Die Einrichtung ist fehlgeschlagen.";
-                _permanentTitle.Text = "Dauerhafter Zugriff wurde nicht eingerichtet";
-                _permanentText.Text = message + (message.Contains("nichts eingerichtet", StringComparison.Ordinal) ? "" : " Es ist nichts zurückgeblieben.");
+                var message = permanent.Result?.Message is { Length: > 0 } said ? said : T("Die Einrichtung ist fehlgeschlagen.", "The setup failed.");
+                _permanentTitle.Text = T("Dauerhafter Zugriff wurde nicht eingerichtet", "Permanent access was not set up");
+                // the message is Mat.Agent's (German); one that says nothing was set up needs no second sentence
+                _permanentText.Text = message + (message.Contains("nichts eingerichtet", StringComparison.Ordinal) ? "" : T(" Es ist nichts zurückgeblieben.", " Nothing was left behind."));
                 break;
         }
 
@@ -947,8 +949,9 @@ public sealed class QuickDeskWindow : MatWindow
 
     /// <summary>How the customer takes it away again: the entry in the list of apps (Windows) or the file in the Programs folder (macOS).</summary>
     internal static string RemovalText(string supporter, string server) => OperatingSystem.IsMacOS()
-        ? "Entfernen: „Fernwartung entfernen (Matgate Agent)“ im Ordner Programme doppelklicken."
-        : $"Entfernen: Einstellungen › Apps › „Matgate Agent – Fernwartung durch {supporter}{(server.Length > 0 ? $" ({server})" : "")}“ deinstallieren.";
+        ? T("Entfernen: „Fernwartung entfernen (Matgate Agent)“ im Ordner Programme doppelklicken.", "To remove: double-click “Fernwartung entfernen (Matgate Agent)” in the Applications folder.")
+        // the name in quotes is the agent's own entry in the list of apps (Matgate, German)
+        : F("Entfernen: Einstellungen › Apps › „Matgate Agent – Fernwartung durch {0}“ deinstallieren.", "To remove: Settings › Apps › uninstall “Matgate Agent – Fernwartung durch {0}”.", supporter + (server.Length > 0 ? $" ({server})" : ""));
 
     private void ShowHints(QuickDeskState state)
     {
@@ -956,12 +959,12 @@ public sealed class QuickDeskWindow : MatWindow
         _invitedNote.Text = InvitedText;
         _invitedNote.IsVisible = state.Invited && state.Phase is QuickDeskPhase.Online or QuickDeskPhase.Reconnecting;
         _platformHint.Text = OperatingSystem.IsMacOS()
-            ? "Beim ersten Zugriff fragt macOS nach „Bildschirmaufnahme“ und „Bedienungshilfen“: Erlauben Sie beides unter Systemeinstellungen › Datenschutz & Sicherheit, sonst sieht Ihr Support nur einen leeren Bildschirm und kann nichts bedienen."
-            : "Fenster, die mit Administratorrechten laufen (zum Beispiel die Windows-Abfrage „Benutzerkontensteuerung“), bleiben für Ihren Support schwarz.";
+            ? T("Beim ersten Zugriff fragt macOS nach „Bildschirmaufnahme“ und „Bedienungshilfen“: Erlauben Sie beides unter Systemeinstellungen › Datenschutz & Sicherheit, sonst sieht Ihr Support nur einen leeren Bildschirm und kann nichts bedienen.", "At the first access macOS asks for “Screen Recording” and “Accessibility”: allow both under System Settings › Privacy & Security, otherwise your support only sees an empty screen and can’t operate anything.")
+            : T("Fenster, die mit Administratorrechten laufen (zum Beispiel die Windows-Abfrage „Benutzerkontensteuerung“), bleiben für Ihren Support schwarz.", "Windows that run with administrator rights (for example the Windows “User Account Control” prompt) stay black for your support.");
     }
 
     /// <summary>Under the state when the support sent this very file: nothing to tell.</summary>
-    public const string InvitedText = "Ihr Support sieht Sie bereits in seiner Liste – Sie müssen nichts nennen, er meldet sich bei Ihnen.";
+    public static string InvitedText => T("Ihr Support sieht Sie bereits in seiner Liste – Sie müssen nichts nennen, er meldet sich bei Ihnen.", "Your support already sees you in their list – you don’t need to tell them anything, they will get in touch with you.");
 
     /// <summary>The colour of the dot beside the state: green ready, amber on the way, red while somebody watches or when it failed.</summary>
     internal static string DotColour(QuickDeskPhase phase) => phase switch

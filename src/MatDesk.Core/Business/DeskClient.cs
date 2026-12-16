@@ -32,7 +32,7 @@ public static class DeskClient
         note = note?.Trim();
         if (note is { Length: > 80 })
         {
-            throw new BusinessException("Die Notiz ist zu lang (höchstens 80 Zeichen).", nameof(InviteRequest.Note));
+            throw new BusinessException(T("Die Notiz ist zu lang (höchstens 80 Zeichen).", "The note is too long (at most 80 characters)."), nameof(InviteRequest.Note));
         }
 
         var answer = await CallAsync(account, token, async http =>
@@ -46,7 +46,7 @@ public static class DeskClient
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadFromJsonAsync<InviteResponse>(DeskApi.Json, cancellationToken);
         }, cancellationToken);
-        return answer ?? throw new BusinessException($"„{account.Name}“ hat keine Einladung geliefert.");
+        return answer ?? throw new BusinessException(F("„{0}“ hat keine Einladung geliefert.", "“{0}” didn’t return an invitation.", account.Name));
     }
 
     /// <summary>
@@ -92,10 +92,10 @@ public static class DeskClient
 
         return error switch
         {
-            "address_not_https" => $"„{account.Name}“ kann kein QuickDesk-Programm herausgeben: Es braucht die https-Adresse des Servers (beim Server die öffentliche Adresse, MAT_PUBLIC_URL, einstellen).",
-            "address_too_long" => $"Die Adresse von „{account.Name}“ ist zu lang für den Namen einer QuickDesk-Datei (beim Server eine kürzere öffentliche Adresse, MAT_PUBLIC_URL, einstellen).",
-            "unknown_design" => $"„{account.Name}“ kennt dieses Design nicht (mehr). Erstellen Sie die Einladung ohne Design oder wählen Sie es im Browser neu.",
-            _ => $"„{account.Name}“ hat die Anfrage abgelehnt (400).",
+            "address_not_https" => F("„{0}“ kann kein QuickDesk-Programm herausgeben: Es braucht die https-Adresse des Servers (beim Server die öffentliche Adresse, MAT_PUBLIC_URL, einstellen).", "“{0}” can’t hand out a QuickDesk program: it needs the server’s https address (set the public address, MAT_PUBLIC_URL, on the server).", account.Name),
+            "address_too_long" => F("Die Adresse von „{0}“ ist zu lang für den Namen einer QuickDesk-Datei (beim Server eine kürzere öffentliche Adresse, MAT_PUBLIC_URL, einstellen).", "The address of “{0}” is too long for the name of a QuickDesk file (set a shorter public address, MAT_PUBLIC_URL, on the server).", account.Name),
+            "unknown_design" => F("„{0}“ kennt dieses Design nicht (mehr). Erstellen Sie die Einladung ohne Design oder wählen Sie es im Browser neu.", "“{0}” doesn’t know this design (any more). Create the invitation without a design or choose it again in the browser.", account.Name),
+            _ => F("„{0}“ hat die Anfrage abgelehnt (400).", "“{0}” refused the request (400).", account.Name),
         };
     }
 
@@ -134,10 +134,10 @@ public static class DeskClient
             {
                 throw new BusinessException(response.StatusCode switch
                 {
-                    HttpStatusCode.NotFound => $"„{account.Name}“ kennt diese Einladung nicht (mehr) oder dieses System nicht.",
-                    HttpStatusCode.Forbidden => $"QuickDesk ist auf „{account.Name}“ ausgeschaltet.",
-                    HttpStatusCode.ServiceUnavailable => $"„{account.Name}“ hat das QuickDesk-Programm im Moment nicht (die Veröffentlichung ist nicht erreichbar). Bitte später noch einmal.",
-                    _ => $"„{account.Name}“ hat das QuickDesk-Programm nicht geliefert ({(int)response.StatusCode}).",
+                    HttpStatusCode.NotFound => F("„{0}“ kennt diese Einladung nicht (mehr) oder dieses System nicht.", "“{0}” doesn’t know this invitation (any more) or this system.", account.Name),
+                    HttpStatusCode.Forbidden => F("QuickDesk ist auf „{0}“ ausgeschaltet.", "QuickDesk is turned off on “{0}”.", account.Name),
+                    HttpStatusCode.ServiceUnavailable => F("„{0}“ hat das QuickDesk-Programm im Moment nicht (die Veröffentlichung ist nicht erreichbar). Bitte später noch einmal.", "“{0}” doesn’t have the QuickDesk program right now (the release can’t be reached). Please try again later.", account.Name),
+                    _ => F("„{0}“ hat das QuickDesk-Programm nicht geliefert ({1}).", "“{0}” didn’t deliver the QuickDesk program ({1}).", account.Name, (int)response.StatusCode),
                 });
             }
 
@@ -145,12 +145,12 @@ public static class DeskClient
             var name = Path.GetFileName(disposition?.FileNameStar ?? disposition?.FileName?.Trim('"') ?? "");
             if (!name.StartsWith(QuickDeskName.Prefix, StringComparison.OrdinalIgnoreCase) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             {
-                throw new BusinessException($"„{account.Name}“ hat eine Datei ohne den Namen eines QuickDesk-Programms geliefert.");
+                throw new BusinessException(F("„{0}“ hat eine Datei ohne den Namen eines QuickDesk-Programms geliefert.", "“{0}” delivered a file without the name of a QuickDesk program.", account.Name));
             }
 
             if (response.Content.Headers.ContentLength is > MaxDownloadBytes)
             {
-                throw new BusinessException($"Die Datei von „{account.Name}“ ist zu groß für ein QuickDesk-Programm.");
+                throw new BusinessException(F("Die Datei von „{0}“ ist zu groß für ein QuickDesk-Programm.", "The file from “{0}” is too large for a QuickDesk program.", account.Name));
             }
 
             Directory.CreateDirectory(folder);
@@ -162,7 +162,7 @@ public static class DeskClient
                 await source.CopyToAsync(target, cancellationToken);
                 if (target.Length > MaxDownloadBytes)
                 {
-                    throw new BusinessException($"Die Datei von „{account.Name}“ ist zu groß für ein QuickDesk-Programm.");
+                    throw new BusinessException(F("Die Datei von „{0}“ ist zu groß für ein QuickDesk-Programm.", "The file from “{0}” is too large for a QuickDesk program.", account.Name));
                 }
             }
 
@@ -174,8 +174,8 @@ public static class DeskClient
             cancellationToken.ThrowIfCancellationRequested();
             Log.Warning($"QuickDesk download from {account.ServerUrl}: {exception.GetType().Name}: {exception.Message}");
             throw new BusinessException(exception is IOException or UnauthorizedAccessException
-                ? $"Die Datei konnte nicht in {folder} gespeichert werden."
-                : $"Der Server ist unter {account.ServerUrl} nicht erreichbar.");
+                ? F("Die Datei konnte nicht in {0} gespeichert werden.", "The file couldn’t be saved in {0}.", folder)
+                : F("Der Server ist unter {0} nicht erreichbar.", "The server can’t be reached at {0}.", account.ServerUrl));
         }
     }
 
@@ -214,7 +214,7 @@ public static class DeskClient
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadFromJsonAsync<DeviceResponse>(DeskApi.Json, cancellationToken);
         }, cancellationToken);
-        return answer is { AgentToken.Length: > 0 } ? answer : throw new BusinessException($"„{account.Name}“ hat kein Gerät geliefert.");
+        return answer is { AgentToken.Length: > 0 } ? answer : throw new BusinessException(F("„{0}“ hat kein Gerät geliefert.", "“{0}” didn’t return a device.", account.Name));
     }
 
     /// <summary>Tests: the key of this PC for a server (null: none). The program computes it from the machine id (<see cref="PcKey"/>); nothing is written to the disk for it.</summary>
@@ -255,12 +255,12 @@ public static class DeskClient
 
         return error switch
         {
-            "too_many_devices" => $"Das Konto hat bei „{account.Name}“ schon so viele PCs für den unbeaufsichtigten Zugriff, wie der Server erlaubt – bitte einen nicht mehr benötigten dort entfernen (Meine Computer › Gerät entfernen).",
-            "not_allowed" => $"Dein Konto darf bei „{account.Name}“ keinen PC für den unbeaufsichtigten Zugriff einrichten: für den eigenen PC fehlt das Recht „Verbindungen anlegen“, für eine Gruppe „Verbindungen verwalten“ – bitte den Administrator des Servers fragen.",
-            "unknown_group" => "Diese Gruppe gibt es nicht (mehr), oder du gehörst ihr nicht an.",
-            "unknown_device" => "Das Gerät kennt der Server nicht (mehr).",
-            "not_supported" => $"„{account.Name}“ richtet keine PCs für den unbeaufsichtigten Zugriff ein.",
-            _ => $"„{account.Name}“ hat die Anfrage abgelehnt ({(int)response.StatusCode}).",
+            "too_many_devices" => F("Das Konto hat bei „{0}“ schon so viele PCs für den unbeaufsichtigten Zugriff, wie der Server erlaubt – bitte einen nicht mehr benötigten dort entfernen (Meine Computer › Gerät entfernen).", "The account on “{0}” already has as many PCs for unattended access as the server allows – please remove one you no longer need there (My computers › Remove device).", account.Name),
+            "not_allowed" => F("Dein Konto darf bei „{0}“ keinen PC für den unbeaufsichtigten Zugriff einrichten: für den eigenen PC fehlt das Recht „Verbindungen anlegen“, für eine Gruppe „Verbindungen verwalten“ – bitte den Administrator des Servers fragen.", "Your account may not set up a PC for unattended access on “{0}”: for your own PC it lacks the right “Create connections”, for a group “Manage connections” – please ask the server’s administrator.", account.Name),
+            "unknown_group" => T("Diese Gruppe gibt es nicht (mehr), oder du gehörst ihr nicht an.", "This group doesn’t exist (any more), or you aren’t a member of it."),
+            "unknown_device" => T("Das Gerät kennt der Server nicht (mehr).", "The server doesn’t know this device (any more)."),
+            "not_supported" => F("„{0}“ richtet keine PCs für den unbeaufsichtigten Zugriff ein.", "“{0}” doesn’t set up PCs for unattended access.", account.Name),
+            _ => F("„{0}“ hat die Anfrage abgelehnt ({1}).", "“{0}” refused the request ({1}).", account.Name, (int)response.StatusCode),
         };
     }
 
@@ -271,7 +271,7 @@ public static class DeskClient
     /// </summary>
     public static async Task<AnonymousResponse> AnonymousAsync(Guid serverId, string deskId, string mode, CancellationToken cancellationToken = default)
     {
-        var account = DeskServers.Find(serverId) ?? throw new BusinessException("Diesen Server gibt es nicht mehr.");
+        var account = DeskServers.Find(serverId) ?? throw new BusinessException(T("Diesen Server gibt es nicht mehr.", "This server no longer exists."));
         try
         {
             using var http = DeskServers.CreateHttp();
@@ -286,7 +286,7 @@ public static class DeskClient
             if (answer is null || string.IsNullOrWhiteSpace(answer.Session) || string.IsNullOrWhiteSpace(answer.Ticket)
                 || !Uri.TryCreate(answer.Relay, UriKind.Absolute, out var relay) || relay.Scheme is not ("wss" or "ws"))
             {
-                throw new BusinessException($"„{account.Name}“ hat keine brauchbare Sitzung geliefert.");
+                throw new BusinessException(F("„{0}“ hat keine brauchbare Sitzung geliefert.", "“{0}” didn’t return a usable session.", account.Name));
             }
 
             return answer;
@@ -295,7 +295,7 @@ public static class DeskClient
         {
             cancellationToken.ThrowIfCancellationRequested();
             Log.Warning($"Desk server {account.Id} (anonymous): {exception.GetType().Name}: {exception.Message}");
-            throw new BusinessException($"Der Server ist unter {account.ServerUrl} nicht erreichbar.");
+            throw new BusinessException(F("Der Server ist unter {0} nicht erreichbar.", "The server can’t be reached at {0}.", account.ServerUrl));
         }
     }
 
@@ -323,17 +323,17 @@ public static class DeskClient
         catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.Unauthorized)
         {
             DeskServers.MarkSignedOut(account.Id);
-            throw new BusinessException($"Dieser Computer ist bei „{account.Name}“ nicht mehr angemeldet – bitte neu anmelden (Einstellungen › Server).");
+            throw new BusinessException(F("Dieser Computer ist bei „{0}“ nicht mehr angemeldet – bitte neu anmelden (Einstellungen › Server).", "This computer is no longer signed in to “{0}” – please sign in again (Settings › Server).", account.Name));
         }
         catch (HttpRequestException exception) when (exception.StatusCode is { } status)
         {
-            throw new BusinessException($"„{account.Name}“ hat die Anfrage abgelehnt ({(int)status}).");
+            throw new BusinessException(F("„{0}“ hat die Anfrage abgelehnt ({1}).", "“{0}” refused the request ({1}).", account.Name, (int)status));
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or NotSupportedException)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Log.Warning($"Desk server {account.Id}: {exception.GetType().Name}: {exception.Message}");
-            throw new BusinessException($"Der Server ist unter {account.ServerUrl} nicht erreichbar.");
+            throw new BusinessException(F("Der Server ist unter {0} nicht erreichbar.", "The server can’t be reached at {0}.", account.ServerUrl));
         }
     }
 }

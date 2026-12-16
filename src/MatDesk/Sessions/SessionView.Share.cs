@@ -33,18 +33,18 @@ public sealed partial class SessionView
     private const int MaxClipImageBytes = 3 * 1024 * 1024;
     private const int ClipPiece = 192 * 1024;
 
-    private readonly Button _share = Ui.Button("sliders", "Austausch");
+    private readonly Button _share = Ui.Button("sliders", T("Austausch", "Exchange"));
     private readonly ToggleSwitch _clipboardSwitch = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _soundSwitch = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _filesSwitch = new() { OnContent = "", OffContent = "" };
     private readonly TextBlock _clipboardWhy = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, IsVisible = false };
     private readonly TextBlock _soundWhy = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, IsVisible = false };
     private readonly TextBlock _filesWhy = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, IsVisible = false };
-    private readonly Button _sendFile = Ui.Button("upload", "Datei senden …");
+    private readonly Button _sendFile = Ui.Button("upload", T("Datei senden …", "Send file…"));
     private readonly Border _transferBar = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16), Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), IsVisible = false, MaxWidth = 560 };
     private readonly TextBlock _transferText = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly ProgressBar _transferProgress = new() { Minimum = 0, Maximum = 100, MinWidth = 160, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _transferCancel = Ui.Button("x", "Abbrechen");
+    private readonly Button _transferCancel = Ui.Button("x", T("Abbrechen", "Cancel"));
     private readonly DispatcherTimer _transferHide = new() { Interval = TimeSpan.FromSeconds(7) };
     private readonly AudioPlayer _audio = new();
     private bool _clipboardOn;
@@ -84,9 +84,9 @@ public sealed partial class SessionView
         _clipboardSwitch.IsChecked = _clipboardOn;
         _soundSwitch.IsChecked = _soundOn;
         _filesSwitch.IsChecked = _filesOn;
-        AutomationProperties.SetName(_clipboardSwitch, "Zwischenablage teilen");
-        AutomationProperties.SetName(_soundSwitch, "Ton des anderen PCs");
-        AutomationProperties.SetName(_filesSwitch, "Dateien senden");
+        AutomationProperties.SetName(_clipboardSwitch, T("Zwischenablage teilen", "Share clipboard"));
+        AutomationProperties.SetName(_soundSwitch, T("Ton des anderen PCs", "Sound of the other PC"));
+        AutomationProperties.SetName(_filesSwitch, T("Dateien senden", "Send files"));
         _clipboardSwitch.IsCheckedChanged += (_, _) => SetClipboard(_clipboardSwitch.IsChecked == true);
         _soundSwitch.IsCheckedChanged += (_, _) => SetSound(_soundSwitch.IsChecked == true);
         _filesSwitch.IsCheckedChanged += (_, _) => SetFiles(_filesSwitch.IsChecked == true);
@@ -99,10 +99,10 @@ public sealed partial class SessionView
             MaxWidth = 380,
             Children =
             {
-                new TextBlock { Text = "Austausch mit dem anderen PC", FontWeight = FontWeight.SemiBold }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
-                Row("Zwischenablage", "Text und Bilder – in beide Richtungen.", _clipboardSwitch, _clipboardWhy),
-                Row("Ton", "Der Ton des anderen PCs läuft hier mit.", _soundSwitch, _soundWhy),
-                Row("Dateien senden", "Sie landen im Ordner Downloads des anderen PCs; die Person dort sieht es.", _filesSwitch, _filesWhy),
+                new TextBlock { Text = T("Austausch mit dem anderen PC", "Exchange with the other PC"), FontWeight = FontWeight.SemiBold }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
+                Row(T("Zwischenablage", "Clipboard"), T("Text und Bilder – in beide Richtungen.", "Text and pictures – both ways."), _clipboardSwitch, _clipboardWhy),
+                Row(T("Ton", "Sound"), T("Der Ton des anderen PCs läuft hier mit.", "The sound of the other PC plays here too."), _soundSwitch, _soundWhy),
+                Row(T("Dateien senden", "Send files"), T("Sie landen im Ordner Downloads des anderen PCs; die Person dort sieht es.", "They land in the Downloads folder of the other PC; the person there sees it."), _filesSwitch, _filesWhy),
                 _sendFile,
             },
         };
@@ -112,15 +112,15 @@ public sealed partial class SessionView
         }
 
         _share.Flyout = new Flyout { Content = panel, Placement = PlacementMode.BottomEdgeAlignedRight };
-        AutomationProperties.SetName(_share, "Austausch mit dem anderen PC");
-        ToolTip.SetTip(_share, "Zwischenablage, Ton und Dateien");
+        AutomationProperties.SetName(_share, T("Austausch mit dem anderen PC", "Exchange with the other PC"));
+        ToolTip.SetTip(_share, T("Zwischenablage, Ton und Dateien", "Clipboard, sound and files"));
 
         // What shows over the picture while files go.
         _transferText.Use(TextBlock.ForegroundProperty, "Mat.Text");
         _transferBar.Use(Border.BackgroundProperty, "Mat.Surface");
         _transferBar.Use(Border.BorderBrushProperty, "Mat.Border");
         _transferBar.Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _transferText, _transferProgress, _transferCancel } };
-        AutomationProperties.SetName(_transferBar, "Übertragung von Dateien");
+        AutomationProperties.SetName(_transferBar, T("Übertragung von Dateien", "File transfer"));
         _transferCancel.Click += (_, _) => _sending?.Cancel();
         _transferHide.Tick += (_, _) =>
         {
@@ -188,11 +188,11 @@ public sealed partial class SessionView
             // "Nur ansehen": nothing of this computer reaches the other one - the clipboard of the other computer still comes here, files cannot go.
             _filesSwitch.IsEnabled = false;
             _filesSwitch.IsChecked = false;
-            _filesWhy.Text = "Im Modus „Nur ansehen“ nicht möglich.";
+            _filesWhy.Text = T("Im Modus „Nur ansehen“ nicht möglich.", "Not possible in “View only” mode.");
             _filesWhy.IsVisible = true;
             if (capabilities.Clipboard)
             {
-                _clipboardWhy.Text = "Nur ansehen: Ihre Zwischenablage geht nicht zum anderen PC – die des anderen PCs kommt zu Ihnen.";
+                _clipboardWhy.Text = T("Nur ansehen: Ihre Zwischenablage geht nicht zum anderen PC – die des anderen PCs kommt zu Ihnen.", "View only: your clipboard does not go to the other PC – the other PC’s clipboard comes to you.");
                 _clipboardWhy.IsVisible = true;
             }
         }
@@ -217,8 +217,8 @@ public sealed partial class SessionView
         toggle.IsEnabled = allowed;
         toggle.IsChecked = allowed && wanted;
         why.Text = allowed ? "" : _isConnected
-            ? "Der andere PC lässt das nicht zu (dort ausgeschaltet oder zu alt)."
-            : "Erst wenn die Sitzung läuft.";
+            ? T("Der andere PC lässt das nicht zu (dort ausgeschaltet oder zu alt).", "The other PC does not allow this (switched off there or too old).")
+            : T("Erst wenn die Sitzung läuft.", "Only once the session is running.");
         why.IsVisible = !allowed;
     }
 
@@ -230,7 +230,7 @@ public sealed partial class SessionView
         }
 
         _clipboardOn = on;
-        ClipboardNote = on ? "Zwischenablage wird geteilt" : "Zwischenablage wird nicht geteilt";
+        ClipboardNote = on ? T("Zwischenablage wird geteilt", "Clipboard is shared") : T("Zwischenablage wird nicht geteilt", "Clipboard is not shared");
         if (on)
         {
             _clipFingerprint = "";
@@ -295,7 +295,7 @@ public sealed partial class SessionView
                 {
                     _clipFingerprint = fingerprint;
                     backend.Clip("screen.clip.set", new JsonObject { ["paste"] = false }, Encoding.UTF8.GetBytes(text));
-                    ClipboardNote = "Text in die Zwischenablage des anderen PCs gelegt";
+                    ClipboardNote = T("Text in die Zwischenablage des anderen PCs gelegt", "Text put into the clipboard of the other PC");
                 }
 
                 return;
@@ -316,12 +316,12 @@ public sealed partial class SessionView
                     _clipFingerprint = fingerprint;
                     if (png.Length > MaxClipImageBytes)
                     {
-                        ClipboardNote = "Das Bild in der Zwischenablage ist zu groß für den anderen PC (über 3 MB)";
+                        ClipboardNote = T("Das Bild in der Zwischenablage ist zu groß für den anderen PC (über 3 MB)", "The picture in the clipboard is too large for the other PC (over 3 MB)");
                         return;
                     }
 
                     SendImage(backend, png.ToArray());
-                    ClipboardNote = "Bild in die Zwischenablage des anderen PCs gelegt";
+                    ClipboardNote = T("Bild in die Zwischenablage des anderen PCs gelegt", "Picture put into the clipboard of the other PC");
                 }
             }
         }
@@ -361,7 +361,7 @@ public sealed partial class SessionView
         {
             case "text":
                 var text = Encoding.UTF8.GetString(payload.Span);
-                Ui.Post(() => _ = SetLocalAsync(clipboard => clipboard.SetTextAsync(text), "text:" + text, "Text vom anderen PC in der Zwischenablage"));
+                Ui.Post(() => _ = SetLocalAsync(clipboard => clipboard.SetTextAsync(text), "text:" + text, T("Text vom anderen PC in der Zwischenablage", "Text from the other PC in the clipboard")));
                 break;
             case "image":
                 var png = payload.ToArray();
@@ -371,7 +371,7 @@ public sealed partial class SessionView
                     {
                         var bitmap = new Bitmap(new MemoryStream(png));
                         var fingerprint = $"image:{Convert.ToHexString(SHA256.HashData(png))}";
-                        _ = SetLocalAsync(clipboard => clipboard.SetBitmapAsync(bitmap), fingerprint, "Bild vom anderen PC in der Zwischenablage");
+                        _ = SetLocalAsync(clipboard => clipboard.SetBitmapAsync(bitmap), fingerprint, T("Bild vom anderen PC in der Zwischenablage", "Picture from the other PC in the clipboard"));
                     }
                     catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or NotSupportedException)
                     {
@@ -419,7 +419,7 @@ public sealed partial class SessionView
             return;
         }
 
-        var picked = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Dateien an den anderen PC senden", AllowMultiple = true });
+        var picked = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = T("Dateien an den anderen PC senden", "Send files to the other PC"), AllowMultiple = true });
         var paths = picked.Select(file => file.TryGetLocalPath()).OfType<string>().ToList();
         if (paths.Count > 0)
         {
@@ -438,7 +438,7 @@ public sealed partial class SessionView
 
         if (!CanSendFiles)
         {
-            ShowTransfer(_sending is not null ? "Es läuft schon eine Übertragung." : !_capabilities.Files ? "Der andere PC nimmt keine Dateien an." : "Dateien senden ist in dieser Sitzung ausgeschaltet.", null, false);
+            ShowTransfer(_sending is not null ? T("Es läuft schon eine Übertragung.", "A transfer is already running.") : !_capabilities.Files ? T("Der andere PC nimmt keine Dateien an.", "The other PC does not accept files.") : T("Dateien senden ist in dieser Sitzung ausgeschaltet.", "Sending files is switched off in this session."), null, false);
             return;
         }
 
@@ -455,24 +455,24 @@ public sealed partial class SessionView
 
         if (!CanSendFiles)
         {
-            ShowTransfer(_sending is not null ? "Es läuft schon eine Übertragung." : !_capabilities.Files ? "Der andere PC nimmt keine Dateien an." : "Dateien senden ist in dieser Sitzung ausgeschaltet.", null, false);
+            ShowTransfer(_sending is not null ? T("Es läuft schon eine Übertragung.", "A transfer is already running.") : !_capabilities.Files ? T("Der andere PC nimmt keine Dateien an.", "The other PC does not accept files.") : T("Dateien senden ist in dieser Sitzung ausgeschaltet.", "Sending files is switched off in this session."), null, false);
             return;
         }
 
         var stop = _sending = new CancellationTokenSource();
         _sendFile.IsEnabled = false;
-        ShowTransfer("Sende …", 0, true);
+        ShowTransfer(T("Sende …", "Sending…"), 0, true);
         var progress = new Progress<DeskTransferProgress>(step =>
         {
-            var name = step.Count > 1 ? $"{step.Name} ({step.Index + 1} von {step.Count})" : step.Name;
-            ShowTransfer($"Sende „{name}“ …", step.Total == 0 ? 100 : step.Sent * 100.0 / step.Total, true);
+            var name = step.Count > 1 ? F("{0} ({1} von {2})", "{0} ({1} of {2})", step.Name, step.Index + 1, step.Count) : step.Name;
+            ShowTransfer(F("Sende „{0}“ …", "Sending “{0}”…", name), step.Total == 0 ? 100 : step.Sent * 100.0 / step.Total, true);
         });
         try
         {
             var saved = await backend.SendFilesAsync(paths, progress, stop.Token);
             ShowTransfer(saved.Count == 1
-                ? $"„{saved[0]}“ liegt im Ordner Downloads des anderen PCs."
-                : $"{saved.Count} Dateien liegen im Ordner Downloads des anderen PCs.", null, false);
+                ? F("„{0}“ liegt im Ordner Downloads des anderen PCs.", "“{0}” is in the Downloads folder of the other PC.", saved[0])
+                : F("{0} Dateien liegen im Ordner Downloads des anderen PCs.", "{0} files are in the Downloads folder of the other PC.", saved.Count), null, false);
         }
         catch (BusinessException exception)
         {
@@ -480,7 +480,7 @@ public sealed partial class SessionView
         }
         catch (OperationCanceledException)
         {
-            ShowTransfer("Das Senden wurde abgebrochen.", null, false);
+            ShowTransfer(T("Das Senden wurde abgebrochen.", "Sending was canceled."), null, false);
         }
         finally
         {

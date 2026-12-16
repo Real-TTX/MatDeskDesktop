@@ -53,17 +53,17 @@ internal sealed class TrayIcon : IDisposable
             // Somebody sees this computer: the one state that must never be missed, red like the frame on the screen.
             if (share.Phase == SharePhase.Watching)
             {
-                return MatState.Custom(share.IsViewing ? "Jemand sieht deinen Bildschirm" : "Jemand steuert deinen PC", "--mat-danger", MatStateMark.Dot);
+                return MatState.Custom(share.IsViewing ? T("Jemand sieht deinen Bildschirm", "Someone is viewing your screen") : T("Jemand steuert deinen PC", "Someone is controlling your PC"), "--mat-danger", MatStateMark.Dot);
             }
 
             if (share.IsOn)
             {
-                return MatState.Custom("Dieser PC ist freigegeben", "--mat-accent", MatStateMark.Dot);
+                return MatState.Custom(T("Dieser PC ist freigegeben", "This PC is shared"), "--mat-accent", MatStateMark.Dot);
             }
 
             var open = SessionHub.OpenSessions.Count;
             return open > 0
-                ? MatState.Custom(open == 1 ? "1 Sitzung offen" : $"{open} Sitzungen offen", "--mat-accent", MatStateMark.Dot)
+                ? MatState.Custom(open == 1 ? T("1 Sitzung offen", "1 session open") : F("{0} Sitzungen offen", "{0} sessions open", open), "--mat-accent", MatStateMark.Dot)
                 : MatState.Running;
         }
     }
@@ -141,22 +141,22 @@ internal sealed class TrayIcon : IDisposable
 
         _menu.State = State;
         _menu.TooltipText = ShareThisPc.State is { Phase: SharePhase.Watching } watching
-            ? (watching.Anonymous ? MatDesk.Share.AnonymousWords.Headline(watching.Until) + " – " : "") + (watching.IsViewing ? "Jemand sieht deinen Bildschirm" : "Jemand steuert deinen PC")
-            : "Fernwartung";
+            ? (watching.Anonymous ? MatDesk.Share.AnonymousWords.Headline(watching.Until) + " – " : "") + (watching.IsViewing ? T("Jemand sieht deinen Bildschirm", "Someone is viewing your screen") : T("Jemand steuert deinen PC", "Someone is controlling your PC"))
+            : T("Fernwartung", "Remote support");
         _menu.InstallUpdate = _updateAvailable ? () => _app.ShowMainWindow(window => window.ShowSettings(Pages.SettingsPage.UpdatesTab)) : null;
         _menu.ClearOwn();
 
         var server = DeskServers.Default();
-        _menu.AddOwn(server is null ? "Noch kein Server" : $"Server: {MenuName(server.Name)} ({(server.IsSignedIn ? "angemeldet" : "nicht angemeldet")})", null, enabled: false);
-        _menu.AddOwn("Anderen PC fernsteuern …", () => _app.ShowMainWindow(window => window.ShowStart()));
+        _menu.AddOwn(server is null ? T("Noch kein Server", "No server yet") : F("Server: {0} ({1})", "Server: {0} ({1})", MenuName(server.Name), server.IsSignedIn ? T("angemeldet", "signed in") : T("nicht angemeldet", "not signed in")), null, enabled: false);
+        _menu.AddOwn(T("Anderen PC fernsteuern …", "Control another PC …"), () => _app.ShowMainWindow(window => window.ShowStart()));
         _menu.AddOwn(ShareLine(), null, enabled: false);
         if (UnattendedAccess.Current is { ServerRemovalPending: false } unattended)
         {
-            _menu.AddOwn($"Unbeaufsichtigter Zugriff: an ({Mat.Remote.Contracts.Desk.DeskApi.FormatId(unattended.DeskId)})", null, enabled: false);
+            _menu.AddOwn(F("Unbeaufsichtigter Zugriff: an ({0})", "Unattended access: on ({0})", Mat.Remote.Contracts.Desk.DeskApi.FormatId(unattended.DeskId)), null, enabled: false);
         }
 
-        _menu.AddOwn("Diesen PC freigeben …", () => _app.ShowMainWindow(window => window.ShowStart()));
-        _menu.AddOwn("Server verwalten …", () => _app.ShowMainWindow(window => window.ShowSettings(Pages.SettingsPage.ServersTab)));
+        _menu.AddOwn(T("Diesen PC freigeben …", "Share this PC …"), () => _app.ShowMainWindow(window => window.ShowStart()));
+        _menu.AddOwn(T("Server verwalten …", "Manage servers …"), () => _app.ShowMainWindow(window => window.ShowSettings(Pages.SettingsPage.ServersTab)));
     }
 
     /// <summary>The share as the menu says it: off, or on with the ID and what is going on.</summary>
@@ -165,12 +165,12 @@ internal sealed class TrayIcon : IDisposable
         var share = ShareThisPc.State;
         return share.Phase switch
         {
-            SharePhase.Off => "Freigabe: aus",
-            SharePhase.Watching => share.IsViewing ? $"Freigabe: {Who(share)} sieht den Bildschirm" : $"Freigabe: {Who(share)} steuert den PC",
-            SharePhase.Agent => $"Freigabe: über den unbeaufsichtigten Zugriff ({share.FormattedId})",
-            SharePhase.Asking => share.Anonymous ? $"Freigabe: {MatDesk.Share.AnonymousWords.Banner} – {Who(share)} fragt an" : $"Freigabe: {Who(share)} fragt an",
-            SharePhase.Failed => "Freigabe: nicht möglich",
-            _ => share.DeskId is null ? "Freigabe: verbinde …" : $"Freigabe: an ({share.FormattedId})",
+            SharePhase.Off => T("Freigabe: aus", "Sharing: off"),
+            SharePhase.Watching => share.IsViewing ? F("Freigabe: {0} sieht den Bildschirm", "Sharing: {0} is viewing the screen", Who(share)) : F("Freigabe: {0} steuert den PC", "Sharing: {0} is controlling the PC", Who(share)),
+            SharePhase.Agent => F("Freigabe: über den unbeaufsichtigten Zugriff ({0})", "Sharing: through unattended access ({0})", share.FormattedId),
+            SharePhase.Asking => share.Anonymous ? F("Freigabe: {0} – {1} fragt an", "Sharing: {0} – {1} is asking", MatDesk.Share.AnonymousWords.Banner, Who(share)) : F("Freigabe: {0} fragt an", "Sharing: {0} is asking", Who(share)),
+            SharePhase.Failed => T("Freigabe: nicht möglich", "Sharing: not possible"),
+            _ => share.DeskId is null ? T("Freigabe: verbinde …", "Sharing: connecting …") : F("Freigabe: an ({0})", "Sharing: on ({0})", share.FormattedId),
         };
     }
 
