@@ -267,7 +267,7 @@ tests/QuickDesk.Tests   QuickDesk: the host against a fake server, the windows h
   Windows (`dotnet test`, publish win-x64 single file, self test, `MatDeskSetup.exe`; **QuickDesk**: publish win-x64, self test as it is and renamed, `QuickDesk.exe`), macOS (test, publish osx-arm64/osx-x64,
   `scripts/package-macos.sh`; **QuickDesk**: `scripts/package-quickdesk-macos.sh` = `QuickDesk.app` in a zip, then the check of the plan: rename the .app, `codesign --verify --deep --strict`, `spctl -a -vv`,
   start the renamed program), publish (manifest `matdesk-update.json`, rolling releases `release-channel` / `nightly-channel`; release also `v<version>`; **`quickdesk-latest`** from the release channel only:
-  `QuickDesk.exe`, `QuickDesk-macOS-<arm64|x64>.zip`, `quickdesk.json` with version, sha256 and size per system - what Matgate and MatDesk hand out). `publish` needs only a green Windows job.
+  `QuickDesk.exe`, `QuickDesk-macOS-<arm64|x64>.zip`, `quickdesk.json` with version, sha256 and size per system - what Matgate and MatDesk hand out). `publish` needs a green Windows and a green macOS job (no release without the macOS packages).
   **Signing (OPEN):** ad hoc on the Mac (like Matgate's agent), nothing on Windows - there is no Authenticode or Developer ID certificate yet (`QUICKDESK_SIGN_IDENTITY` takes one on the Mac; then `spctl` must accept
   the renamed app). Without them anybody can patch the published file and hand it on, and Gatekeeper/SmartScreen warn the customer: QuickDesk is not to go to real customers before this is done.
   **Where servers load it from:** the repository is private, so the release step ALSO puts `quickdesk-latest` into the public `Real-TTX/Matgate` (the default feed of Matgate) - that needs the secret

@@ -23,8 +23,8 @@ name: desktop
 #                      MATGATE_RELEASES_TOKEN also in the public Real-TTX/Matgate (where the servers load it from; this repository is private)
 # The update manifest matdesk-update.json (UpdateService, MatLauncher: catalog entry "matdesk") names MatDeskSetup.exe for
 # win-x64 and MatDesk-macOS-<arch>.zip for osx-<arch>, plus the install options ("installer", src/MatDesk.Core/installer.json).
-# "publish" needs a green Windows job; when GitHub has no macOS runner the release goes out for Windows and the manifest names only
-# the macOS packages that were built.
+# "publish" needs a green Windows AND a green macOS job: a release always has the packages of both. When the macOS job (Mac mini)
+# fails or never runs, nothing is published until the run is repeated ("Re-run failed jobs").
 
 on:
   workflow_dispatch:
@@ -265,7 +265,6 @@ jobs:
 
   publish:
     needs: [version, windows, macos]
-    if: always() && needs.windows.result == 'success'
     runs-on: ubuntu-latest
     steps:
       # installer.json: the install options (SETUP-08) go into the manifest as "installer" (MatLauncher, ThixInstall)
@@ -281,13 +280,12 @@ jobs:
           path: artifacts
 
       - uses: actions/download-artifact@v4
-        if: needs.macos.result == 'success'
         with:
           name: macos
           path: artifacts
 
       # The manifest the installed application reads for its update check (UpdateService) and MatLauncher for installing:
-      # "setup"/"sha256" for Windows, "packages" for each platform that was built, "installer" what the setup offers (SETUP-08).
+      # "setup"/"sha256" for Windows, "packages" for each platform, "installer" what the setup offers (SETUP-08).
       - name: Write update manifest
         shell: bash
         run: |
@@ -296,9 +294,7 @@ jobs:
           sha() { sha256sum "$1" | cut -d' ' -f1; }
           packages="\"win-x64\": { \"file\": \"MatDeskSetup.exe\", \"sha256\": \"$(sha MatDeskSetup.exe)\" }"
           for arch in arm64 x64; do
-            if [ -f "MatDesk-macOS-${arch}.zip" ]; then
-              packages="${packages}, \"osx-${arch}\": { \"file\": \"MatDesk-macOS-${arch}.zip\", \"sha256\": \"$(sha "MatDesk-macOS-${arch}.zip")\" }"
-            fi
+            packages="${packages}, \"osx-${arch}\": { \"file\": \"MatDesk-macOS-${arch}.zip\", \"sha256\": \"$(sha "MatDesk-macOS-${arch}.zip")\" }"
           done
           cat > matdesk-update.json <<JSON
           {
@@ -331,9 +327,8 @@ jobs:
           entry() { printf '"%s": { "file": "%s", "sha256": "%s", "size": %s }' "$1" "$2" "$(sha "$2")" "$(size "$2")"; }
           systems="$(entry windows QuickDesk.exe)"
           for arch in arm64 x64; do
-            if [ -f "QuickDesk-macOS-${arch}.zip" ]; then
-              systems="${systems}, $(entry "macos-${arch}" "QuickDesk-macOS-${arch}.zip")"
-            fi
+            [ -f "QuickDesk-macOS-${arch}.zip" ] || { echo "::error::QuickDesk-macOS-${arch}.zip is missing"; exit 1; }
+            systems="${systems}, $(entry "macos-${arch}" "QuickDesk-macOS-${arch}.zip")"
           done
           cat > quickdesk.json <<JSON
           {
@@ -369,7 +364,6 @@ jobs:
             gh release create "$tag" --target "$GITHUB_SHA" --title "$title" $prerelease \
               --notes "Neuester Build des Kanals ${channel}. Windows: MatDeskSetup.exe installiert oder aktualisiert MatDesk. macOS: MatDesk-macOS-arm64.dmg (Apple Silicon) bzw. -x64.dmg (Intel) öffnen und MatDesk in „Programme“ ziehen. Installierte Versionen aktualisieren sich von hier aus selbst."
           fi
-          shopt -s nullglob
           gh release upload "$tag" artifacts/MatDeskSetup.exe artifacts/MatDesk-macOS-*.zip artifacts/MatDesk-macOS-*.dmg --clobber
           gh release upload "$tag" artifacts/matdesk-update.json artifacts/thixdesk-update.json --clobber
           gh release edit "$tag" --title "$title – $version"
@@ -388,10 +382,8 @@ jobs:
           files=("MatDeskSetup-${version}.exe")
           cp MatDeskSetup.exe "MatDeskSetup-${version}.exe"
           for arch in arm64 x64; do
-            if [ -f "MatDesk-macOS-${arch}.dmg" ]; then
-              cp "MatDesk-macOS-${arch}.dmg" "MatDesk-${version}-macOS-${arch}.dmg"
-              files+=("MatDesk-${version}-macOS-${arch}.dmg")
-            fi
+            cp "MatDesk-macOS-${arch}.dmg" "MatDesk-${version}-macOS-${arch}.dmg"
+            files+=("MatDesk-${version}-macOS-${arch}.dmg")
           done
           gh release create "v${version}" --target "$GITHUB_SHA" --title "MatDesk ${version}" --generate-notes "${files[@]}"
 
@@ -410,7 +402,6 @@ jobs:
             gh release create quickdesk-latest --target "$GITHUB_SHA" --prerelease --title "QuickDesk (latest)" \
               --notes "QuickDesk ${version}: das Programm ohne Installation. MatGate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
           fi
-          shopt -s nullglob
           gh release upload quickdesk-latest artifacts/QuickDesk.exe artifacts/QuickDesk-macOS-*.zip --clobber
           gh release upload quickdesk-latest artifacts/quickdesk.json --clobber
           gh release edit quickdesk-latest --notes "QuickDesk ${version}: das Programm ohne Installation. MatGate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
@@ -437,7 +428,6 @@ jobs:
           if ! gh release view quickdesk-latest >/dev/null 2>&1; then
             gh release create quickdesk-latest --target main --prerelease --title "QuickDesk (latest)" --notes "$notes"
           fi
-          shopt -s nullglob
           gh release upload quickdesk-latest artifacts/QuickDesk.exe artifacts/QuickDesk-macOS-*.zip --clobber
           gh release upload quickdesk-latest artifacts/quickdesk.json --clobber
           gh release edit quickdesk-latest --notes "$notes"
