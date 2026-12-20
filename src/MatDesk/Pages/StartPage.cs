@@ -53,6 +53,8 @@ public sealed class StartPage : UserControl
     private readonly Button _rememberNever = Menus.Small("x", T("Nie fragen", "Never ask"));
     private readonly ListBox _sessions = new();
     private readonly ContentControl _invite = new();
+    private readonly InvitesPanel _invites = new();
+    private string? _shownInvite;
     private readonly DispatcherTimer _timer = new() { Interval = SessionsEvery };
     private readonly MatFormField _idField = new() { Margin = new Thickness(0) };
     private readonly ModeChoice _mode = new();
@@ -120,6 +122,16 @@ public sealed class StartPage : UserControl
         _computers.RefreshRequested += () => _ = LoadSessionsAsync();
         _computers.NarrowRowsChanged += LoadSessionsRows;
         _quickDesk.Click += async (_, _) => await CreateInviteAsync();
+        _invites.Told += (text, severity) => _message.Show(text, severity);
+        _invites.ShowRequested += (account, invite) => ShowInviteCard(account, invite);
+        _invites.Deleted += code =>
+        {
+            if (_shownInvite == code)
+            {
+                _invite.Content = null;
+                _shownInvite = null;
+            }
+        };
 
         BuildWaitingList();
 
@@ -144,6 +156,7 @@ public sealed class StartPage : UserControl
         page.Children.Add(_share.OptionsArea);
         page.Children.Add(_message);
         page.Children.Add(_invite);
+        page.Children.Add(_invites);
         page.Children.Add(_rememberBar);
         page.Children.Add(new Border { Margin = new Thickness(0, 20, 0, 0), Child = _computers });
         // as wide as the window allows, up to 1240 px, at the left
@@ -229,6 +242,9 @@ public sealed class StartPage : UserControl
 
     /// <summary>The invitation just made, as a card (tests); null before.</summary>
     public Control? InviteCard => _invite.Content as Control;
+
+    /// <summary>"Gültige Einladungen": the user's invitations on the chosen server that still count, with "Löschen".</summary>
+    public InvitesPanel Invites => _invites;
 
     public DeskServerAccount? Server => _server.SelectedItem as DeskServerAccount;
 
@@ -499,6 +515,11 @@ public sealed class StartPage : UserControl
             _computers.SetWaitingProblem(null, null);
         }
 
+        if (account is null || !account.IsSignedIn)
+        {
+            _ = _invites.LoadAsync(null);
+        }
+
         if (account is null)
         {
             return;
@@ -521,6 +542,7 @@ public sealed class StartPage : UserControl
                 return;
             }
 
+            _ = _invites.LoadAsync(account);
             var selected = (_sessions.SelectedItem as DeskSessionEntry)?.DeskId;
             // devices are in "Meine Computer"; the waiting sessions are the QuickDesk hosts
             IReadOnlyList<DeskSessionEntry> waiting = [.. entries.Where(entry => entry.Kind != "device")];
@@ -833,6 +855,7 @@ public sealed class StartPage : UserControl
             var invite = await DeskClient.CreateInviteAsync(account.Id, note, designId: design?.Id);
             var brand = DeskServers.Carries(await DeskServers.InfoAsync(account), DeskApi.FeatureBrand);
             _invite.Content = InviteCardOf(account, invite, note.Trim(), brand, design);
+            _shownInvite = invite.Code;
             _message.Hide();
             await LoadSessionsAsync();
         }
@@ -844,6 +867,14 @@ public sealed class StartPage : UserControl
         {
             ShowServerState();
         }
+    }
+
+    /// <summary>"Anzeigen" in "Gültige Einladungen": the card of that invitation again (its note; the design is not known any more, so the card names none).</summary>
+    private void ShowInviteCard(DeskServerAccount account, InviteResponse invite)
+    {
+        _invite.Content = InviteCardOf(account, invite, invite.Note ?? "");
+        _shownInvite = invite.Code;
+        Dispatcher.UIThread.Post(() => (_invite.Content as Control)?.BringIntoView(), DispatcherPriority.Background);
     }
 
     /// <summary>The systems an invitation offers the program for, in the order of the card, each with its name.</summary>
@@ -900,7 +931,11 @@ public sealed class StartPage : UserControl
         }
 
         var close = Menus.IconButton("x", T("Einladung schließen", "Close invitation"), T("Schließen (die Einladung gilt weiter)", "Close (the invitation stays valid)"));
-        close.Click += (_, _) => _invite.Content = null;
+        close.Click += (_, _) =>
+        {
+            _invite.Content = null;
+            _shownInvite = null;
+        };
         var head = new DockPanel
         {
             Children =

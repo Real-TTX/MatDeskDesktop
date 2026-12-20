@@ -146,6 +146,16 @@ public static class SampleData
                 return Task.FromResult(Json(Sessions()));
             }
 
+            if (path == DeskApi.InvitesPath && request.Method == HttpMethod.Get)
+            {
+                return Task.FromResult(Json(new[] { SampleInvite("X4P9", "Frau Müller", 6), SampleInvite("M3TR", "Praxis Dr. Klein", 2) }));
+            }
+
+            if (path.StartsWith(DeskApi.InvitesPath + "/", StringComparison.Ordinal) && request.Method == HttpMethod.Delete)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+            }
+
             if (path == DeskApi.InvitesPath)
             {
                 var code = "K7Q2";
@@ -161,5 +171,16 @@ public static class SampleData
         }
 
         private static HttpResponseMessage Json<T>(T value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value, options: DeskApi.Json) };
+
+        private static InviteResponse SampleInvite(string code, string note, int daysLeft) =>
+            new(code, note, Infrastructure.AppClock.UtcNow.AddDays(daysLeft), new Dictionary<string, string>
+            {
+                ["windows"] = $"/desk/quick/{code}/windows",
+                ["macos"] = $"/desk/quick/{code}/macos",
+                ["macos-x64"] = $"/desk/quick/{code}/macos-x64",
+            })
+            {
+                Created = Infrastructure.AppClock.UtcNow.AddDays(daysLeft - 7),
+            };
     }
 }

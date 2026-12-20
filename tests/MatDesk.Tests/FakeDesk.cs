@@ -45,6 +45,12 @@ internal sealed class FakeDeskServer : HttpMessageHandler
 
     public List<InviteRequest?> Invites { get; } = [];
 
+    /// <summary>The invitations that still count (GET /app/api/desk/invites); a new one goes in, DELETE takes one out.</summary>
+    public List<InviteResponse> ValidInvites { get; } = [];
+
+    /// <summary>The codes DELETE was asked for.</summary>
+    public List<string> DeletedInvites { get; } = [];
+
     /// <summary>Step 16: the designs the person may give an invitation (GET /app/api/desk/designs).</summary>
     public List<DeskDesignChoice> Designs { get; set; } = [];
 
@@ -183,6 +189,13 @@ internal sealed class FakeDeskServer : HttpMessageHandler
             return await ComputersAsync(request, path, cancellationToken);
         }
 
+        if (path.StartsWith(DeskApi.InvitesPath + "/", StringComparison.Ordinal) && request.Method == HttpMethod.Delete)
+        {
+            var code = Uri.UnescapeDataString(path[(DeskApi.InvitesPath.Length + 1)..]);
+            DeletedInvites.Add(code);
+            return ValidInvites.RemoveAll(known => string.Equals(known.Code, code, StringComparison.OrdinalIgnoreCase)) > 0 ? new HttpResponseMessage(HttpStatusCode.NoContent) : new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+
         if (path.StartsWith(DeskApi.DevicesPath + "/", StringComparison.Ordinal) && request.Method == HttpMethod.Delete)
         {
             if (RemoveUnreachable)
@@ -201,6 +214,8 @@ internal sealed class FakeDeskServer : HttpMessageHandler
                 return Json(Designs);
             case DeskApi.SessionsPath:
                 return Json(Sessions);
+            case DeskApi.InvitesPath when request.Method == HttpMethod.Get:
+                return Json(ValidInvites);
             case DeskApi.InvitesPath:
                 var invite = await request.Content!.ReadFromJsonAsync<InviteRequest>(DeskApi.Json, cancellationToken);
                 Invites.Add(invite);
@@ -209,12 +224,15 @@ internal sealed class FakeDeskServer : HttpMessageHandler
                     return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = JsonContent.Create(new { error = InviteError }) };
                 }
 
-                return Json(new InviteResponse("K7Q2", invite?.Note, DateTimeOffset.UtcNow.AddDays(7), new Dictionary<string, string>
+                var made = new InviteResponse("K7Q2", invite?.Note, DateTimeOffset.UtcNow.AddDays(7), new Dictionary<string, string>
                 {
                     ["windows"] = "/desk/quick/K7Q2/windows",
                     ["macos"] = "/desk/quick/K7Q2/macos",
                     ["macos-x64"] = "/desk/quick/K7Q2/macos-x64",
-                }));
+                }) { Created = DateTimeOffset.UtcNow };
+                ValidInvites.RemoveAll(known => known.Code == made.Code);
+                ValidInvites.Insert(0, made);
+                return Json(made);
             case DeskApi.GroupsPath:
                 return Json(Groups);
             case DeskApi.DevicesPath when request.Method == HttpMethod.Get:
