@@ -17,8 +17,8 @@ namespace MatDesk.Controls;
 /// </summary>
 public sealed class ModeChoice : UserControl
 {
-    private readonly Button _control = Segment("keyboard", "Steuern");
-    private readonly Button _view = Segment("eye", "Nur ansehen");
+    private readonly Button _control = Segment("keyboard", T("Steuern", "Control"));
+    private readonly Button _view = Segment("eye", T("Nur ansehen", "View only"));
     private readonly Border _frame;
     private string _meaning = "";
     private string _mode = DeskModes.Control;
@@ -29,8 +29,8 @@ public sealed class ModeChoice : UserControl
     {
         _control.Click += (_, _) => Choose(DeskModes.Control);
         _view.Click += (_, _) => Choose(DeskModes.View);
-        AutomationProperties.SetName(_control, "Steuern");
-        AutomationProperties.SetName(_view, "Nur ansehen");
+        AutomationProperties.SetName(_control, T("Steuern", "Control"));
+        AutomationProperties.SetName(_view, T("Nur ansehen", "View only"));
         ToolTip.SetShowOnDisabled(_view, true);
         var segments = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { _control, _view } };
         _frame = new Border
@@ -44,7 +44,7 @@ public sealed class ModeChoice : UserControl
         };
         _frame.Use(Border.BackgroundProperty, "Mat.Bg");
         _frame.Use(Border.BorderBrushProperty, "Mat.Border");
-        AutomationProperties.SetName(_frame, "Modus der Verbindung");
+        AutomationProperties.SetName(_frame, T("Modus der Verbindung", "Connection mode"));
         Content = _frame;
         Show();
     }
@@ -96,11 +96,11 @@ public sealed class ModeChoice : UserControl
         Mark(_control, _mode == DeskModes.Control);
         Mark(_view, _mode == DeskModes.View);
         _view.IsEnabled = _viewAvailable;
-        ToolTip.SetTip(_control, "Steuern: Maus und Tastatur gehen zum anderen PC");
-        ToolTip.SetTip(_view, _viewAvailable ? "Nur zusehen: Bild und Ton, nichts erreicht den anderen PC" : _unavailableReason);
+        ToolTip.SetTip(_control, T("Steuern: Maus und Tastatur gehen zum anderen PC", "Control: mouse and keyboard go to the other PC"));
+        ToolTip.SetTip(_view, _viewAvailable ? T("Nur zusehen: Bild und Ton, nichts erreicht den anderen PC", "Just watch: picture and sound, nothing reaches the other PC") : _unavailableReason);
         _meaning = _mode == DeskModes.View
-            ? "Nur ansehen: Sie sehen Bild und Ton. Maus, Tastatur, Zwischenablage und Dateien erreichen den anderen PC nicht – später können Sie anfragen, ob Sie steuern dürfen."
-            : "Steuern: Maus und Tastatur gehen zum anderen PC (und, wenn erlaubt, Zwischenablage und Dateien).";
+            ? T("Nur ansehen: Sie sehen Bild und Ton. Maus, Tastatur, Zwischenablage und Dateien erreichen den anderen PC nicht – später können Sie anfragen, ob Sie steuern dürfen.", "View only: you see picture and sound. Mouse, keyboard, clipboard and files do not reach the other PC – later you can ask whether you may control it.")
+            : T("Steuern: Maus und Tastatur gehen zum anderen PC (und, wenn erlaubt, Zwischenablage und Dateien).", "Control: mouse and keyboard go to the other PC (and, if allowed, clipboard and files).");
         if (!_viewAvailable && _unavailableReason is { Length: > 0 })
         {
             _meaning += " " + _unavailableReason;

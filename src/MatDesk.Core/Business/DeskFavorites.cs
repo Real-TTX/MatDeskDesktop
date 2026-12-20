@@ -26,11 +26,11 @@ public static class DeskFavorites
     {
         AccessPolicy.EnsureConfigurationEditable();
         DeskServers.Require(serverId);
-        var id = DeskApi.ParseId(deskId) ?? throw new BusinessException("Die Desk-ID hat neun Ziffern, zum Beispiel 123 456 789.", nameof(DeskFavorite.DeskId));
+        var id = DeskApi.ParseId(deskId) ?? throw new BusinessException(T("Die Desk-ID hat neun Ziffern, zum Beispiel 123 456 789.", "The Desk ID has nine digits, for example 123 456 789."), nameof(DeskFavorite.DeskId));
         name = name.Trim();
         if (name.Length > MaxNameLength)
         {
-            throw new BusinessException($"Der Name ist zu lang (höchstens {MaxNameLength} Zeichen).", nameof(DeskFavorite.Name));
+            throw new BusinessException(F("Der Name ist zu lang (höchstens {0} Zeichen).", "The name is too long (at most {0} characters).", MaxNameLength), nameof(DeskFavorite.Name));
         }
 
         var saved = Find(serverId, id) is { } existing

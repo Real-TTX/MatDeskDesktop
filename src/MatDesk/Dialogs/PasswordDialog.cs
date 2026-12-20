@@ -19,7 +19,7 @@ public sealed class PasswordDialog : MatWindow
 
     private PasswordDialog(string computer, DeskPasswordPrompt prompt)
     {
-        Title = "Kennwort";
+        Title = T("Kennwort", "Password");
         Width = 440;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
@@ -27,20 +27,20 @@ public sealed class PasswordDialog : MatWindow
         ShowInTaskbar = false;
         this.Use(BackgroundProperty, "Mat.Surface");
 
-        AutomationProperties.SetName(_input, "Kennwort");
-        var confirm = new Button { Content = new IconLabel { Icon = "check", Text = "Verbinden" }, IsDefault = true, Theme = Ui.Theme("MatButton.Primary") };
+        AutomationProperties.SetName(_input, T("Kennwort", "Password"));
+        var confirm = new Button { Content = new IconLabel { Icon = "check", Text = T("Verbinden", "Connect") }, IsDefault = true, Theme = Ui.Theme("MatButton.Primary") };
         confirm.Click += (_, _) =>
         {
             _answer = _input.Text ?? "";
             Close();
         };
-        var cancel = new Button { Content = new IconLabel { Icon = "x", Text = "Abbrechen" }, IsCancel = true };
+        var cancel = new Button { Content = new IconLabel { Icon = "x", Text = T("Abbrechen", "Cancel") }, IsCancel = true };
         cancel.Click += (_, _) => Close();
 
-        var heading = new TextBlock { Text = $"Kennwort für {computer}", FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
+        var heading = new TextBlock { Text = F("Kennwort für {0}", "Password for {0}", computer), FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
         var text = new TextBlock
         {
-            Text = "Das Kennwort steht auf dem Bildschirm des anderen PCs (sechs Zeichen). Wer dort sitzt, nennt es dir.",
+            Text = T("Das Kennwort steht auf dem Bildschirm des anderen PCs (sechs Zeichen). Wer dort sitzt, nennt es dir.", "The password is on the other PC’s screen (six characters). Whoever sits there tells it to you."),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 14),
         }.Themed("MatText.Muted");
@@ -48,15 +48,15 @@ public sealed class PasswordDialog : MatWindow
         if (prompt.Failed)
         {
             error.Show(prompt.AttemptsLeft is { } left and > 0
-                ? $"Das Kennwort war falsch. Noch {(left == 1 ? "ein Versuch" : $"{left} Versuche")}."
-                : "Das Kennwort war falsch.", InfoSeverity.Error);
+                ? left == 1 ? T("Das Kennwort war falsch. Noch ein Versuch.", "The password was wrong. One more try.") : F("Das Kennwort war falsch. Noch {0} Versuche.", "The password was wrong. {0} more tries.", left)
+                : T("Das Kennwort war falsch.", "The password was wrong."), InfoSeverity.Error);
         }
         else
         {
             error.Hide();
         }
 
-        var field = new MatFormField { Label = "Kennwort", Content = _input, Margin = new Thickness(0, 0, 0, 18) };
+        var field = new MatFormField { Label = T("Kennwort", "Password"), Content = _input, Margin = new Thickness(0, 0, 0, 18) };
         Content = new StackPanel { Margin = new Thickness(24, 22), Children = { heading, text, error, field, new ActionBar { Children = { confirm, cancel } } } };
         Opened += (_, _) =>
         {

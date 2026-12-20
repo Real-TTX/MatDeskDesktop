@@ -82,9 +82,12 @@ public static partial class UsbipdWin
     ];
 
     /// <summary>What the About page says of it (the licence, where its source is, that it is a separate program).</summary>
-    public static string Notice =>
-        $"USB-Weiterleitung (nur Windows): usbipd-win {Version} von Frans van Dorsselaer – ein eigenständiges Programm unter der GNU General Public License v3 ({License}), " +
-        $"unverändert vom GitHub-Release installiert und nur über seine Befehlszeile und seinen Port angesprochen. Quelltext: {SourceUrl}";
+    public static string Notice => F(
+        "USB-Weiterleitung (nur Windows): usbipd-win {0} von Frans van Dorsselaer – ein eigenständiges Programm unter der GNU General Public License v3 ({1}), " +
+        "unverändert vom GitHub-Release installiert und nur über seine Befehlszeile und seinen Port angesprochen. Quelltext: {2}",
+        "USB forwarding (Windows only): usbipd-win {0} by Frans van Dorsselaer – a separate program under the GNU General Public License v3 ({1}), " +
+        "installed unchanged from the GitHub release and used only through its command line and its port. Source code: {2}",
+        Version, License, SourceUrl);
 
     /// <summary>Tests: the runner (no real usbipd, msiexec or UAC), the program file that counts as installed, the download.</summary>
     internal static IUsbipdRunner? RunnerForTests { get; set; }
@@ -160,7 +163,8 @@ public static partial class UsbipdWin
     {
         if (!IsInstalled)
         {
-            throw new BusinessException("usbipd-win ist nicht installiert – Einstellungen › USB › „USB-Weiterleitung einrichten“.");
+            throw new BusinessException(T("usbipd-win ist nicht installiert – Einstellungen › USB › „USB-Weiterleitung einrichten“.",
+                "usbipd-win is not installed – Settings › USB › “Set up USB forwarding”."));
         }
 
         probe ??= UsbClassProbe.Default;
@@ -175,7 +179,7 @@ public static partial class UsbipdWin
             (code, output) = await Runner.RunAsync(ProgramPath, ["list"], cancellationToken);
             if (code != 0)
             {
-                throw new BusinessException($"usbipd konnte die Geräte nicht auflisten ({code}).");
+                throw new BusinessException(F("usbipd konnte die Geräte nicht auflisten ({0}).", "usbipd could not list the devices ({0}).", code));
             }
 
             devices = ParseList(output);
@@ -333,7 +337,7 @@ public static partial class UsbipdWin
     {
         if (ForThisSystem is not { } package)
         {
-            throw new BusinessException("USB-Weiterleitung gibt es nur unter Windows.");
+            throw new BusinessException(T("USB-Weiterleitung gibt es nur unter Windows.", "USB forwarding is only available on Windows."));
         }
 
         VerifiedFile installer;
@@ -344,7 +348,7 @@ public static partial class UsbipdWin
         catch (Exception exception) when (exception is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
             Log.Warning("usbipd-win could not be fetched: " + exception.Message);
-            throw new BusinessException("usbipd-win ließ sich nicht herunterladen: " + exception.Message);
+            throw new BusinessException(T("usbipd-win ließ sich nicht herunterladen: ", "usbipd-win could not be downloaded: ") + exception.Message);
         }
 
         using (installer)
@@ -356,20 +360,21 @@ public static partial class UsbipdWin
             switch (code)
             {
                 case null:
-                    throw new BusinessException("Die Rückfrage nach Administratorrechten wurde abgelehnt – usbipd-win wurde nicht installiert.");
+                    throw new BusinessException(T("Die Rückfrage nach Administratorrechten wurde abgelehnt – usbipd-win wurde nicht installiert.",
+                        "The request for administrator rights was declined – usbipd-win was not installed."));
                 case 0:
                     break;
                 case ScriptSecureFailed:
                     Log.Warning("usbipd-win: installed, but its firewall rule could not be disabled.");
                     break;
                 default:
-                    throw new BusinessException($"Die Installation von usbipd-win ist fehlgeschlagen (msiexec {code}).");
+                    throw new BusinessException(F("Die Installation von usbipd-win ist fehlgeschlagen (msiexec {0}).", "The installation of usbipd-win failed (msiexec {0}).", code));
             }
         }
 
         if (!IsInstalled)
         {
-            throw new BusinessException("usbipd-win wurde installiert, ist aber nicht zu finden – bitte MatDesk neu starten.");
+            throw new BusinessException(T("usbipd-win wurde installiert, ist aber nicht zu finden – bitte MatDesk neu starten.", "usbipd-win was installed but cannot be found – please restart MatDesk."));
         }
     }
 
@@ -388,7 +393,7 @@ public static partial class UsbipdWin
 
         if (!IsInstalled)
         {
-            throw new BusinessException("usbipd-win ist nicht installiert.");
+            throw new BusinessException(T("usbipd-win ist nicht installiert.", "usbipd-win is not installed."));
         }
 
         var code = await RunScriptAsync([ElevatedStep.Bind(ProgramPath, busId), ElevatedStep.Secure()], cancellationToken);
@@ -403,7 +408,7 @@ public static partial class UsbipdWin
                 Log.Warning("usbipd: bound, but its firewall rule could not be disabled.");
                 return true;
             default:
-                throw new BusinessException($"usbipd konnte das Gerät nicht freigeben ({code}).");
+                throw new BusinessException(F("usbipd konnte das Gerät nicht freigeben ({0}).", "usbipd could not share the device ({0}).", code));
         }
     }
 
@@ -422,7 +427,7 @@ public static partial class UsbipdWin
     {
         if (!IsInstalled)
         {
-            throw new BusinessException("usbipd-win ist nicht installiert.");
+            throw new BusinessException(T("usbipd-win ist nicht installiert.", "usbipd-win is not installed."));
         }
 
         var code = await Runner.RunElevatedAsync(UsbipdFirewall.NetshPath, UsbipdFirewall.DisableArguments, cancellationToken);
@@ -431,7 +436,7 @@ public static partial class UsbipdWin
         {
             null => false,
             0 => true,
-            _ => throw new BusinessException($"Die Firewall-Regel „{UsbipdFirewall.RuleName}“ ließ sich nicht ausschalten (netsh {code})."),
+            _ => throw new BusinessException(F("Die Firewall-Regel „{0}“ ließ sich nicht ausschalten (netsh {1}).", "The firewall rule “{0}” could not be switched off (netsh {1}).", UsbipdFirewall.RuleName, code)),
         };
     }
 
@@ -439,7 +444,7 @@ public static partial class UsbipdWin
     {
         if (!DeskUsb.IsValidBusId(busId))
         {
-            throw new BusinessException("Ungültige Bus-ID.");
+            throw new BusinessException(T("Ungültige Bus-ID.", "Invalid bus ID."));
         }
     }
 
@@ -489,7 +494,7 @@ public static partial class UsbipdWin
     {
         if (!IsInstalled)
         {
-            throw new BusinessException("usbipd-win ist nicht installiert.");
+            throw new BusinessException(T("usbipd-win ist nicht installiert.", "usbipd-win is not installed."));
         }
 
         var code = await Runner.RunElevatedAsync(ProgramPath, [command, "--busid", busId], cancellationToken);
@@ -502,8 +507,8 @@ public static partial class UsbipdWin
         if (code != 0)
         {
             throw new BusinessException(command == "bind"
-                ? $"usbipd konnte das Gerät nicht freigeben ({code})."
-                : $"usbipd konnte die Freigabe des Geräts nicht aufheben ({code}).");
+                ? F("usbipd konnte das Gerät nicht freigeben ({0}).", "usbipd could not share the device ({0}).", code)
+                : F("usbipd konnte die Freigabe des Geräts nicht aufheben ({0}).", "usbipd could not stop sharing the device ({0}).", code));
         }
 
         return true;
@@ -528,7 +533,7 @@ public static partial class UsbipdWin
                 response.EnsureSuccessStatusCode();
                 if (response.Content.Headers.ContentLength is { } announced && announced != package.Bytes)
                 {
-                    throw new InvalidDataException("Die Datei hat nicht die feste Größe.");
+                    throw new InvalidDataException(T("Die Datei hat nicht die feste Größe.", "The file does not have the fixed size."));
                 }
 
                 await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -541,7 +546,7 @@ public static partial class UsbipdWin
                     total += read;
                     if (total > package.Bytes)
                     {
-                        throw new InvalidDataException("Die Datei ist größer als sie sein darf.");
+                        throw new InvalidDataException(T("Die Datei ist größer als sie sein darf.", "The file is larger than it may be."));
                     }
 
                     await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
@@ -550,11 +555,11 @@ public static partial class UsbipdWin
 
             if (VerifiedFile.Hash(part, package.Bytes) != package.Sha256)
             {
-                throw new InvalidDataException("Die Datei ist nicht die festgelegte (SHA-256).");
+                throw new InvalidDataException(T("Die Datei ist nicht die festgelegte (SHA-256).", "The file is not the expected one (SHA-256)."));
             }
 
             File.Move(part, path, overwrite: true);
-            return VerifiedFile.Open(path, package.Bytes, package.Sha256) ?? throw new InvalidDataException("Die Datei hat sich nach der Prüfung geändert.");
+            return VerifiedFile.Open(path, package.Bytes, package.Sha256) ?? throw new InvalidDataException(T("Die Datei hat sich nach der Prüfung geändert.", "The file changed after it was checked."));
         }
         finally
         {

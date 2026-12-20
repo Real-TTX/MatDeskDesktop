@@ -303,7 +303,7 @@ public static class DeskServers
         }
     }
 
-    private static string MasterFixedText => $"Der Hauptserver {MasterHost} ist fest eingebaut und kann nicht entfernt werden.";
+    private static string MasterFixedText => F("Der Hauptserver {0} ist fest eingebaut und kann nicht entfernt werden.", "The master server {0} is built in and can’t be removed.", MasterHost);
 
     public static IReadOnlyList<DeskServerAccount> Accounts() => SettingsService.Get().Servers;
 
@@ -342,18 +342,18 @@ public static class DeskServers
         var existing = Accounts();
         if (existing.Any(item => item.Id != account.Id && string.Equals(item.ServerUrl, url, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new BusinessException("Dieser Server ist schon eingerichtet.", nameof(DeskServerAccount.ServerUrl));
+            throw new BusinessException(T("Dieser Server ist schon eingerichtet.", "This server is already set up."), nameof(DeskServerAccount.ServerUrl));
         }
 
         // The master's address and the ones it had before (desk.thixapps.de) are ONE server: a second account of it would be the master a second time, which cannot be removed.
         if (IsMasterAddress(url) && existing.Any(item => item.Id != account.Id && IsMaster(item)))
         {
-            throw new BusinessException($"Dieser Server ist schon eingerichtet (Hauptserver {MasterHost}).", nameof(DeskServerAccount.ServerUrl));
+            throw new BusinessException(F("Dieser Server ist schon eingerichtet (Hauptserver {0}).", "This server is already set up (master server {0}).", MasterHost), nameof(DeskServerAccount.ServerUrl));
         }
 
         if (Find(account.Id) is { } master && IsMaster(master) && !string.Equals(master.ServerUrl, url, StringComparison.OrdinalIgnoreCase))
         {
-            throw new BusinessException($"Die Adresse des Hauptservers {MasterHost} ist fest eingebaut und lässt sich nicht ändern.", nameof(DeskServerAccount.ServerUrl));
+            throw new BusinessException(F("Die Adresse des Hauptservers {0} ist fest eingebaut und lässt sich nicht ändern.", "The address of the master server {0} is built in and can’t be changed.", MasterHost), nameof(DeskServerAccount.ServerUrl));
         }
 
         var check = await CheckAsync(url, cancellationToken);
@@ -365,7 +365,7 @@ public static class DeskServers
         var name = account.Name.Trim();
         if (name.Length > 80)
         {
-            throw new BusinessException("Der Name ist zu lang (höchstens 80 Zeichen).", nameof(DeskServerAccount.Name));
+            throw new BusinessException(T("Der Name ist zu lang (höchstens 80 Zeichen).", "The name is too long (at most 80 characters)."), nameof(DeskServerAccount.Name));
         }
 
         var saved = account with
@@ -404,7 +404,7 @@ public static class DeskServers
             throw new BusinessException(MasterFixedText);
         }
 
-        EnsureNotUnattendedThrough(account, "entfernen");
+        EnsureNotUnattendedThrough(account, T("entfernen", "remove it"));
         if (ShareThisPc.State.ServerId == id || SettingsService.Get().ShareServerId == id)
         {
             // The share goes through this server: it ends with it (the switch is off then).
@@ -445,31 +445,31 @@ public static class DeskServers
             using var response = await http.GetAsync(url + DeskApi.InfoPath, timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
-                return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (MatGate ab 0.66 oder MatDesk).");
+                return new DeskServerCheck(null, F("Unter {0} antwortet kein Desk-Server (MatGate ab 0.66 oder MatDesk).", "No Desk server answers at {0} (MatGate 0.66 or later, or MatDesk).", url));
             }
 
             var info = await response.Content.ReadFromJsonAsync<DeskInfo>(DeskApi.Json, timeout.Token);
             if (info is null || string.IsNullOrWhiteSpace(info.Kind))
             {
-                return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (MatGate ab 0.66 oder MatDesk).");
+                return new DeskServerCheck(null, F("Unter {0} antwortet kein Desk-Server (MatGate ab 0.66 oder MatDesk).", "No Desk server answers at {0} (MatGate 0.66 or later, or MatDesk).", url));
             }
 
             if (info.Api < DeskApi.Version)
             {
-                return new DeskServerCheck(null, $"Dieser Server spricht die Desk-API {info.Api}; diese App braucht mindestens Version {DeskApi.Version}. Bitte den Server aktualisieren.");
+                return new DeskServerCheck(null, F("Dieser Server spricht die Desk-API {0}; diese App braucht mindestens Version {1}. Bitte den Server aktualisieren.", "This server speaks Desk API {0}; this app needs at least version {1}. Please update the server.", info.Api, DeskApi.Version));
             }
 
-            return new DeskServerCheck(info, $"{DisplayKind(info.Kind)} {info.Version} ist erreichbar.");
+            return new DeskServerCheck(info, F("{0} {1} ist erreichbar.", "{0} {1} can be reached.", DisplayKind(info.Kind), info.Version));
         }
         catch (Exception exception) when (exception is System.Text.Json.JsonException or NotSupportedException)
         {
             // Something answers, but it is no desk server (a web page, say).
-            return new DeskServerCheck(null, $"Unter {url} antwortet kein Desk-Server (MatGate ab 0.66 oder MatDesk).");
+            return new DeskServerCheck(null, F("Unter {0} antwortet kein Desk-Server (MatGate ab 0.66 oder MatDesk).", "No Desk server answers at {0} (MatGate 0.66 or later, or MatDesk).", url));
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return new DeskServerCheck(null, $"Der Server ist unter {url} nicht erreichbar.");
+            return new DeskServerCheck(null, F("Der Server ist unter {0} nicht erreichbar.", "The server can’t be reached at {0}.", url));
         }
     }
 
@@ -493,7 +493,7 @@ public static class DeskServers
         var value = (text ?? "").Trim();
         if (value.Length == 0)
         {
-            throw new BusinessException("Bitte die Adresse des Servers eingeben.", nameof(DeskServerAccount.ServerUrl));
+            throw new BusinessException(T("Bitte die Adresse des Servers eingeben.", "Please enter the server’s address."), nameof(DeskServerAccount.ServerUrl));
         }
 
         if (!value.Contains("://", StringComparison.Ordinal))
@@ -503,12 +503,12 @@ public static class DeskServers
 
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.Host.Length == 0)
         {
-            throw new BusinessException("Das ist keine Adresse (zum Beispiel https://desk.example.com).", nameof(DeskServerAccount.ServerUrl));
+            throw new BusinessException(T("Das ist keine Adresse (zum Beispiel https://desk.example.com).", "That is not an address (for example https://desk.example.com)."), nameof(DeskServerAccount.ServerUrl));
         }
 
         if (uri.Scheme == Uri.UriSchemeHttp && !IsThisComputer(uri))
         {
-            throw new BusinessException("Unverschlüsselte Adressen (http) gehen nur für diesen Computer – bitte https verwenden.", nameof(DeskServerAccount.ServerUrl));
+            throw new BusinessException(T("Unverschlüsselte Adressen (http) gehen nur für diesen Computer – bitte https verwenden.", "Unencrypted addresses (http) only work for this computer – please use https."), nameof(DeskServerAccount.ServerUrl));
         }
 
         return uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
@@ -541,26 +541,26 @@ public static class DeskServers
         IReadOnlyDictionary<string, string> answer;
         try
         {
-            answer = await callback.WaitAsync(AppInfo.DisplayName, "Fertig – du kannst dieses Fenster schließen und zur App MatDesk zurückkehren.", waiting.Token);
+            answer = await callback.WaitAsync(AppInfo.DisplayName, T("Fertig – du kannst dieses Fenster schließen und zur App MatDesk zurückkehren.", "Done – you can close this window and return to the MatDesk app."), waiting.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new BusinessException("Die Anmeldung im Browser wurde nicht abgeschlossen (nach fünf Minuten abgebrochen).");
+            throw new BusinessException(T("Die Anmeldung im Browser wurde nicht abgeschlossen (nach fünf Minuten abgebrochen).", "The sign-in in the browser wasn’t completed (cancelled after five minutes)."));
         }
 
         if (!answer.TryGetValue("state", out var returned) || returned != state)
         {
-            throw new BusinessException("Die Antwort aus dem Browser passt nicht zu dieser Anmeldung.");
+            throw new BusinessException(T("Die Antwort aus dem Browser passt nicht zu dieser Anmeldung.", "The answer from the browser doesn’t match this sign-in."));
         }
 
         if (answer.TryGetValue("error", out var error))
         {
-            throw new BusinessException(error == "access_denied" ? $"Die Anmeldung wurde bei „{account.Name}“ abgebrochen." : $"„{account.Name}“ hat die Anmeldung abgelehnt ({error}).");
+            throw new BusinessException(error == "access_denied" ? F("Die Anmeldung wurde bei „{0}“ abgebrochen.", "The sign-in to “{0}” was cancelled.", account.Name) : F("„{0}“ hat die Anmeldung abgelehnt ({1}).", "“{0}” refused the sign-in ({1}).", account.Name, error));
         }
 
         if (!answer.TryGetValue("code", out var code) || code.Length == 0)
         {
-            throw new BusinessException($"„{account.Name}“ hat keinen Anmeldecode geschickt.");
+            throw new BusinessException(F("„{0}“ hat keinen Anmeldecode geschickt.", "“{0}” didn’t send a sign-in code.", account.Name));
         }
 
         TokenAnswer token;
@@ -572,20 +572,20 @@ public static class DeskServers
             if (!response.IsSuccessStatusCode)
             {
                 throw new BusinessException(response.StatusCode == HttpStatusCode.TooManyRequests
-                    ? "Zu viele Anmeldungen in kurzer Zeit – bitte in ein paar Minuten noch einmal."
-                    : $"„{account.Name}“ hat den Anmeldecode nicht angenommen. Bitte noch einmal anmelden.");
+                    ? T("Zu viele Anmeldungen in kurzer Zeit – bitte in ein paar Minuten noch einmal.", "Too many sign-ins in a short time – please try again in a few minutes.")
+                    : F("„{0}“ hat den Anmeldecode nicht angenommen. Bitte noch einmal anmelden.", "“{0}” didn’t accept the sign-in code. Please sign in again.", account.Name));
             }
 
-            token = await response.Content.ReadFromJsonAsync<TokenAnswer>(cancellationToken) ?? throw new BusinessException($"„{account.Name}“ hat nicht geantwortet.");
+            token = await response.Content.ReadFromJsonAsync<TokenAnswer>(cancellationToken) ?? throw new BusinessException(F("„{0}“ hat nicht geantwortet.", "“{0}” didn’t answer.", account.Name));
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
-            throw new BusinessException($"Der Server ist unter {account.ServerUrl} nicht erreichbar.");
+            throw new BusinessException(F("Der Server ist unter {0} nicht erreichbar.", "The server can’t be reached at {0}.", account.ServerUrl));
         }
 
         if (string.IsNullOrEmpty(token.Token) || token.User is null)
         {
-            throw new BusinessException($"„{account.Name}“ hat keinen Geräteschlüssel geschickt.");
+            throw new BusinessException(F("„{0}“ hat keinen Geräteschlüssel geschickt.", "“{0}” didn’t send a device key.", account.Name));
         }
 
         var protectedToken = TokenStore.Save(id.ToString("D"), token.Token, SecretKind.Server);
@@ -609,7 +609,7 @@ public static class DeskServers
     public static async Task SignOutAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var account = Require(id);
-        EnsureNotUnattendedThrough(account, "abmelden");
+        EnsureNotUnattendedThrough(account, T("abmelden", "sign out"));
         if (ReadToken(account) is { } token)
         {
             try
@@ -640,7 +640,7 @@ public static class DeskServers
     {
         if (IsUnattendedThrough(account.Id))
         {
-            throw new BusinessException($"Der unbeaufsichtigte Zugriff dieses PCs läuft über „{account.Name}“. Bitte ihn erst auf der Startseite ausschalten (dafür braucht diese App die Anmeldung dort) und dann {what}.");
+            throw new BusinessException(F("Der unbeaufsichtigte Zugriff dieses PCs läuft über „{0}“. Bitte ihn erst auf der Startseite ausschalten (dafür braucht diese App die Anmeldung dort) und dann {1}.", "This PC’s unattended access runs through “{0}”. Please turn it off on the start page first (this app needs to be signed in there for that) and then {1}.", account.Name, what));
         }
     }
 
@@ -664,7 +664,7 @@ public static class DeskServers
     internal static (DeskServerAccount Account, string Token) RequireSignedIn(Guid id)
     {
         var account = Require(id);
-        var token = ReadToken(account) ?? throw new BusinessException($"Dieser Computer ist bei „{account.Name}“ nicht angemeldet (Einstellungen › Server › Anmelden).");
+        var token = ReadToken(account) ?? throw new BusinessException(F("Dieser Computer ist bei „{0}“ nicht angemeldet (Einstellungen › Server › Anmelden).", "This computer isn’t signed in to “{0}” (Settings › Server › Sign in).", account.Name));
         return (account, token);
     }
 
@@ -681,7 +681,7 @@ public static class DeskServers
         return http;
     }
 
-    internal static DeskServerAccount Require(Guid id) => Find(id) ?? throw new BusinessException("Diesen Server gibt es nicht mehr.");
+    internal static DeskServerAccount Require(Guid id) => Find(id) ?? throw new BusinessException(T("Diesen Server gibt es nicht mehr.", "This server no longer exists."));
 
     private static bool IsThisComputer(Uri uri) =>
         uri.IsLoopback || uri.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);

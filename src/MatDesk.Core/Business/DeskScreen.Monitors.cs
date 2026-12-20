@@ -48,19 +48,20 @@ public sealed record DeskSelfView(bool Seen, bool Now, int ViewerMonitor, bool O
 /// <summary>The other computer's pointer: its hotspot in the picture's pixels, and whether it shows.</summary>
 public readonly record struct DeskPointer(int X, int Y, bool Visible);
 
-/// <summary>The German words of step 12 (those of Matgate's browser viewer, which MatDesk shows as it is).</summary>
+/// <summary>The words of step 12 (those of Matgate's browser viewer, which MatDesk shows as it is), German and English.</summary>
 public static class DeskScreenWords
 {
-    public const string SelfView = "Sie sehen gerade den PC, an dem Sie sitzen – das Bild zeigt sich selbst. Auflösung und Steuerung sind deshalb aus.";
-    public const string SelfControl = "Trotzdem steuern";
-    public const string SelfControlTip = "Maus und Tastatur gehen wieder an diesen PC – also an den, an dem Sie sitzen.";
-    public const string SelfControlled = "Sie steuern den PC, an dem Sie sitzen.";
-    public const string Primary = "Hauptbildschirm";
-    public const string Monitor = "Bildschirm";
-    public const string MonitorTip = "Welcher Bildschirm des anderen PCs gezeigt wird";
-    public const string NextMonitor = "Nächster Bildschirm";
-    public const string NextMonitorTip = "Nächster Bildschirm (Strg+Alt+Umschalt+→, zurück mit ←)";
-    public const string SessionRdp = "Remotedesktop-Sitzung";
+    public static string SelfView => T("Sie sehen gerade den PC, an dem Sie sitzen – das Bild zeigt sich selbst. Auflösung und Steuerung sind deshalb aus.",
+        "You are looking at the PC you are sitting at – the picture shows itself. Resolution and control are therefore off.");
+    public static string SelfControl => T("Trotzdem steuern", "Control anyway");
+    public static string SelfControlTip => T("Maus und Tastatur gehen wieder an diesen PC – also an den, an dem Sie sitzen.", "Mouse and keyboard go to this PC again – the one you are sitting at.");
+    public static string SelfControlled => T("Sie steuern den PC, an dem Sie sitzen.", "You are controlling the PC you are sitting at.");
+    public static string Primary => T("Hauptbildschirm", "Main screen");
+    public static string Monitor => T("Bildschirm", "Screen");
+    public static string MonitorTip => T("Welcher Bildschirm des anderen PCs gezeigt wird", "Which screen of the other PC is shown");
+    public static string NextMonitor => T("Nächster Bildschirm", "Next screen");
+    public static string NextMonitorTip => T("Nächster Bildschirm (Strg+Alt+Umschalt+→, zurück mit ←)", "Next screen (Ctrl+Alt+Shift+→, back with ←)");
+    public static string SessionRdp => T("Remotedesktop-Sitzung", "Remote Desktop session");
 }
 
 public sealed partial class DeskScreen

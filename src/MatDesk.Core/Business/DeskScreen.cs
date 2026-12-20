@@ -182,7 +182,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         var session = "d" + Guid.NewGuid().ToString("N");
         if (target.Anonymous)
         {
-            var server = DeskServers.Find(target.ServerId) ?? throw new BusinessException("Diesen Server gibt es nicht mehr.");
+            var server = DeskServers.Find(target.ServerId) ?? throw new BusinessException(T("Diesen Server gibt es nicht mehr.", "This server no longer exists."));
             return new DeskScreen(server.ServerUrl, fitWidth, fitHeight, h264Library, null, target, session, host, callbacks, options ?? DeskScreenOptions.None);
         }
 
@@ -257,15 +257,15 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     {
         DeskApi.PictureH264 => "H.264",
         DeskApi.PicturePyrowave => "PyroWave",
-        _ => "Kacheln",
+        _ => T("Kacheln", "Tiles"),
     };
 
     /// <summary>The format in words, with the decoder or what kept H.264 away ("Kacheln (verlustfrei)", "H.264 (OpenH264 2.7.0 von Cisco)").</summary>
     public string PictureText => _picture switch
     {
-        DeskApi.PicturePyrowave => $"PyroWave {Pyrowave.LibraryVersion}, direkt im LAN" + (DirectPeer is { } peer ? $" mit {peer}" : ""),
-        DeskApi.PictureH264 => $"H.264 (OpenH264 {_decoder?.Version ?? OpenH264Binary.Version} von Cisco)" + LanSuffix,
-        _ => "Kacheln (verlustfrei)" + (_pictureNote is null ? "" : $" – {_pictureNote}") + LanSuffix,
+        DeskApi.PicturePyrowave => F("PyroWave {0}, direkt im LAN", "PyroWave {0}, direct in the local network", Pyrowave.LibraryVersion) + (DirectPeer is { } peer ? F(" mit {0}", " with {0}", peer) : ""),
+        DeskApi.PictureH264 => F("H.264 (OpenH264 {0} von Cisco)", "H.264 (OpenH264 {0} by Cisco)", _decoder?.Version ?? OpenH264Binary.Version) + LanSuffix,
+        _ => T("Kacheln (verlustfrei)", "Tiles (lossless)") + (_pictureNote is null ? "" : $" – {_pictureNote}") + LanSuffix,
     };
 
     // Step 15: why the session is not on PyroWave although it was asked for.
@@ -399,14 +399,14 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         if (_pictureWish == DeskApi.PictureTiles)
         {
             // step 14 A: the settings of this computer ask for the lossless tiles
-            _pictureNote = "für diesen Computer eingestellt";
+            _pictureNote = T("für diesen Computer eingestellt", "set for this computer");
             return DeskApi.PictureTiles;
         }
 
         var carried = await WaitForFeaturesAsync(features, cancellationToken);
         if (carried is null || !carried.Contains(DeskApi.FeatureH264))
         {
-            _pictureNote = _featuresGaveUp ? "der Server hat nicht rechtzeitig geantwortet" : "der Server bietet H.264 nicht an";
+            _pictureNote = _featuresGaveUp ? T("der Server hat nicht rechtzeitig geantwortet", "the server did not answer in time") : T("der Server bietet H.264 nicht an", "the server does not offer H.264");
             return DeskApi.PictureTiles;
         }
 
@@ -414,7 +414,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         var decoder = await Task.Run(() => H264Codec.Open(library, out _), cancellationToken);
         if (decoder is null)
         {
-            _pictureNote = "der H.264-Decoder ließ sich nicht öffnen";
+            _pictureNote = T("der H.264-Decoder ließ sich nicht öffnen", "the H.264 decoder could not be opened");
             return DeskApi.PictureTiles;
         }
 
@@ -477,7 +477,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     }
 
     public Task<ClipPiece> ClipReadAsync(string token, int index, long offset, CancellationToken cancellationToken) =>
-        Task.FromException<ClipPiece>(new ScreenException("Dateien aus der Zwischenablage des anderen PCs gibt es in Desk-Sitzungen nicht."));
+        Task.FromException<ClipPiece>(new ScreenException(T("Dateien aus der Zwischenablage des anderen PCs gibt es in Desk-Sitzungen nicht.", "Files from the other PC’s clipboard are not available in Desk sessions.")));
 
     public void SecureAttention()
     {
@@ -524,7 +524,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         var capabilities = _capabilities;
         if (!capabilities.Files)
         {
-            throw new BusinessException("Dieser PC nimmt keine Dateien an.");
+            throw new BusinessException(T("Dieser PC nimmt keine Dateien an.", "This PC does not accept files."));
         }
 
         if (paths.Count == 0)
@@ -534,7 +534,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 
         if (paths.Count > capabilities.MaxFiles)
         {
-            throw new BusinessException($"Es lassen sich höchstens {capabilities.MaxFiles} Dateien auf einmal senden.");
+            throw new BusinessException(F("Es lassen sich höchstens {0} Dateien auf einmal senden.", "At most {0} files can be sent at once.", capabilities.MaxFiles));
         }
 
         var files = new List<FileInfo>();
@@ -542,18 +542,19 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         {
             if (Directory.Exists(path))
             {
-                throw new BusinessException($"„{Path.GetFileName(path.TrimEnd('/', '\\'))}“ ist ein Ordner – Ordner lassen sich nicht senden (bitte Dateien wählen oder den Ordner packen).");
+                throw new BusinessException(F("„{0}“ ist ein Ordner – Ordner lassen sich nicht senden (bitte Dateien wählen oder den Ordner packen).",
+                    "“{0}” is a folder – folders cannot be sent (please choose files or zip the folder).", Path.GetFileName(path.TrimEnd('/', '\\'))));
             }
 
             var file = new FileInfo(path);
             if (!file.Exists)
             {
-                throw new BusinessException($"„{file.Name}“ gibt es nicht mehr.");
+                throw new BusinessException(F("„{0}“ gibt es nicht mehr.", "“{0}” no longer exists.", file.Name));
             }
 
             if (file.Length > capabilities.MaxFileBytes)
             {
-                throw new BusinessException($"„{file.Name}“ ist zu groß (höchstens {FormatSize(capabilities.MaxFileBytes)} je Datei).");
+                throw new BusinessException(F("„{0}“ ist zu groß (höchstens {1} je Datei).", "“{0}” is too large (at most {1} per file).", file.Name, FormatSize(capabilities.MaxFileBytes)));
             }
 
             files.Add(file);
@@ -561,7 +562,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 
         if (!_sendingFiles.Wait(0, CancellationToken.None))
         {
-            throw new BusinessException("Es läuft schon eine Übertragung – bitte warten, bis sie fertig ist.");
+            throw new BusinessException(T("Es läuft schon eine Übertragung – bitte warten, bis sie fertig ist.", "A transfer is already running – please wait until it has finished."));
         }
 
         var transfer = new PendingTransfer(Guid.NewGuid().ToString("N"), files.Count);
@@ -585,7 +586,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         }
         catch (TimeoutException)
         {
-            throw new BusinessException("Der andere PC hat den Empfang nicht bestätigt.");
+            throw new BusinessException(T("Der andere PC hat den Empfang nicht bestätigt.", "The other PC did not confirm receipt."));
         }
         finally
         {
@@ -616,7 +617,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
             cancellationToken.ThrowIfCancellationRequested();
             if (_ended.Task.IsCompleted && !transfer.Done.Task.IsCompleted)
             {
-                throw new BusinessException("Die Sitzung ist beendet – die Dateien sind nicht angekommen.");
+                throw new BusinessException(T("Die Sitzung ist beendet – die Dateien sind nicht angekommen.", "The session has ended – the files did not arrive."));
             }
 
             if (transfer.Done.Task.IsCompleted)
@@ -629,7 +630,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
             var read = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, total - sent)), cancellationToken);
             if (read == 0)
             {
-                throw new BusinessException($"„{file.Name}“ hat sich beim Senden verändert.");
+                throw new BusinessException(F("„{0}“ hat sich beim Senden verändert.", "“{0}” changed while it was being sent.", file.Name));
             }
 
             // The write can block for good when the other side has stopped reading (the socket's buffers are full: smaller ones on macOS than elsewhere): the end of the session or the
@@ -640,7 +641,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
             {
                 if (_ended.Task.IsCompleted && !transfer.Done.Task.IsCompleted)
                 {
-                    throw new BusinessException("Die Sitzung ist beendet – die Dateien sind nicht angekommen.");
+                    throw new BusinessException(T("Die Sitzung ist beendet – die Dateien sind nicht angekommen.", "The session has ended – the files did not arrive."));
                 }
 
                 await transfer.Done.Task;
@@ -656,11 +657,11 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     /// <summary>What a refusal of the other computer means for the user (the reasons of <see cref="DeskFileRefusals"/>).</summary>
     public static string FileRefusalText(string? reason, string? message) => reason switch
     {
-        DeskFileRefusals.Off => "Der andere PC nimmt gerade keine Dateien an – dort ist es abgeschaltet.",
-        DeskFileRefusals.TooLarge => "Eine Datei ist für den anderen PC zu groß.",
-        DeskFileRefusals.TooMany => "Das sind für den anderen PC zu viele Dateien auf einmal.",
-        DeskFileRefusals.Failed => "Der andere PC konnte die Datei nicht speichern" + (message is { Length: > 0 } ? $" ({message})." : "."),
-        _ => "Der andere PC hat die Datei nicht angenommen" + (message is { Length: > 0 } ? $" ({message})." : "."),
+        DeskFileRefusals.Off => T("Der andere PC nimmt gerade keine Dateien an – dort ist es abgeschaltet.", "The other PC is not accepting files right now – it is switched off there."),
+        DeskFileRefusals.TooLarge => T("Eine Datei ist für den anderen PC zu groß.", "A file is too large for the other PC."),
+        DeskFileRefusals.TooMany => T("Das sind für den anderen PC zu viele Dateien auf einmal.", "These are too many files at once for the other PC."),
+        DeskFileRefusals.Failed => T("Der andere PC konnte die Datei nicht speichern", "The other PC could not save the file") + (message is { Length: > 0 } ? $" ({message})." : "."),
+        _ => T("Der andere PC hat die Datei nicht angenommen", "The other PC did not accept the file") + (message is { Length: > 0 } ? $" ({message})." : "."),
     };
 
     private static string FormatSize(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.#} GB" : $"{bytes / (double)(1L << 20):0.#} MB";
@@ -705,7 +706,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 
     private async Task ReadAsync()
     {
-        string? reason = $"„{_target.ServerName}“ hat die Sitzung beendet.";
+        string? reason = F("„{0}“ hat die Sitzung beendet.", "“{0}” ended the session.", _target.ServerName);
         try
         {
             while (!_stop.IsCancellationRequested)
@@ -726,13 +727,13 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
                             ? DeskAnonymousWords.TimeLimitEnded
                             : Text(data, "message") ?? EndReason switch
                             {
-                                "taken" => "Die Sitzung wird jetzt an anderer Stelle angezeigt.",
-                                ScreenEnded.Admin => $"Ein Administrator von „{_target.ServerName}“ hat die Sitzung beendet.",
+                                "taken" => T("Die Sitzung wird jetzt an anderer Stelle angezeigt.", "The session is now shown somewhere else."),
+                                ScreenEnded.Admin => F("Ein Administrator von „{0}“ hat die Sitzung beendet.", "An administrator of “{0}” ended the session.", _target.ServerName),
                                 _ => null,
                             };
                         goto ended;
                     case "screen.error":
-                        reason = Text(data, "message") ?? $"„{_target.ServerName}“ konnte die Sitzung nicht öffnen.";
+                        reason = Text(data, "message") ?? F("„{0}“ konnte die Sitzung nicht öffnen.", "“{0}” could not open the session.", _target.ServerName);
                         _ready.TrySetException(new ScreenException(reason));
                         goto ended;
                     case DeskOps.Denied:
@@ -750,15 +751,15 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
             if (!_stop.IsCancellationRequested)
             {
                 Log.Warning($"Desk session {_target.DeskId}: {exception.GetType().Name}: {exception.Message}");
-                reason = $"Die Verbindung zu „{_target.ServerName}“ ist abgerissen.";
+                reason = F("Die Verbindung zu „{0}“ ist abgerissen.", "The connection to “{0}” was lost.", _target.ServerName);
             }
         }
 
     ended:
         EndUsb();
         EndLan();
-        _transfer?.Done.TrySetException(new BusinessException($"Die Sitzung ist beendet – die Dateien sind nicht angekommen."));
-        _ready.TrySetException(new ScreenException(reason ?? $"„{_target.ServerName}“ hat die Sitzung beendet."));
+        _transfer?.Done.TrySetException(new BusinessException(T("Die Sitzung ist beendet – die Dateien sind nicht angekommen.", "The session has ended – the files did not arrive.")));
+        _ready.TrySetException(new ScreenException(reason ?? F("„{0}“ hat die Sitzung beendet.", "“{0}” ended the session.", _target.ServerName)));
         _ended.TrySetResult(reason);
     }
 
@@ -1177,7 +1178,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 
         if (made == DeskApi.PictureTiles)
         {
-            _pictureNote ??= "der andere PC hat keinen H.264-Encoder";
+            _pictureNote ??= T("der andere PC hat keinen H.264-Encoder", "the other PC has no H.264 encoder");
             LeaveH264();
         }
 
@@ -1270,7 +1271,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         if (_decodeFailures >= DecodeFailuresBeforeTiles)
         {
             Log.Warning($"Desk session {_target.DeskId}: {_decodeFailures} pictures in a row could not be decoded - back to tiles.");
-            _pictureNote = "das H.264-Bild ließ sich nicht dekodieren";
+            _pictureNote = T("das H.264-Bild ließ sich nicht dekodieren", "the H.264 picture could not be decoded");
             LeaveH264();
             Post("screen.config", new JsonObject { ["picture"] = DeskApi.PictureTiles });
             return;
@@ -1362,25 +1363,27 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 
     private string RefusalText(HttpStatusCode status) => status switch
     {
-        HttpStatusCode.Unauthorized => $"Dieser Computer ist bei „{_target.ServerName}“ nicht mehr angemeldet – bitte neu anmelden (Einstellungen › Server).",
-        HttpStatusCode.Forbidden => $"Du darfst den PC {_target.FormattedId} auf „{_target.ServerName}“ nicht steuern.",
-        HttpStatusCode.NotFound => $"Die ID {_target.FormattedId} gibt es auf „{_target.ServerName}“ nicht (mehr). Ist der andere PC noch mit dem Server verbunden?",
-        HttpStatusCode.BadGateway => $"„{_target.ServerName}“ erreicht den PC {_target.FormattedId} gerade nicht.",
-        HttpStatusCode.TooManyRequests => $"„{_target.ServerName}“ nimmt gerade keine weitere Verbindung an – bitte gleich noch einmal.",
-        0 => $"„{_target.ServerName}“ ist nicht erreichbar.",
-        _ => $"„{_target.ServerName}“ hat die Verbindung abgelehnt ({(int)status}).",
+        HttpStatusCode.Unauthorized => F("Dieser Computer ist bei „{0}“ nicht mehr angemeldet – bitte neu anmelden (Einstellungen › Server).",
+            "This computer is no longer signed in to “{0}” – please sign in again (Settings › Server).", _target.ServerName),
+        HttpStatusCode.Forbidden => F("Du darfst den PC {0} auf „{1}“ nicht steuern.", "You may not control the PC {0} on “{1}”.", _target.FormattedId, _target.ServerName),
+        HttpStatusCode.NotFound => F("Die ID {0} gibt es auf „{1}“ nicht (mehr). Ist der andere PC noch mit dem Server verbunden?",
+            "The ID {0} does not exist (any more) on “{1}”. Is the other PC still connected to the server?", _target.FormattedId, _target.ServerName),
+        HttpStatusCode.BadGateway => F("„{0}“ erreicht den PC {1} gerade nicht.", "“{0}” cannot reach the PC {1} right now.", _target.ServerName, _target.FormattedId),
+        HttpStatusCode.TooManyRequests => F("„{0}“ nimmt gerade keine weitere Verbindung an – bitte gleich noch einmal.", "“{0}” is not accepting another connection right now – please try again shortly.", _target.ServerName),
+        0 => F("„{0}“ ist nicht erreichbar.", "“{0}” cannot be reached.", _target.ServerName),
+        _ => F("„{0}“ hat die Verbindung abgelehnt ({1}).", "“{0}” refused the connection ({1}).", _target.ServerName, (int)status),
     };
 
     /// <summary>What a reason of <see cref="DeskDeniedReasons"/> means for the user.</summary>
     public static string DeniedText(string reason) => reason switch
     {
-        DeskDeniedReasons.Password => "Das Kennwort war falsch. Nach drei Fehlversuchen sperrt der andere PC für 30 Sekunden.",
-        DeskDeniedReasons.Declined => "Der Zugriff wurde am anderen PC abgelehnt.",
-        DeskDeniedReasons.Busy => "Dieser PC wird gerade von jemand anderem gesteuert.",
-        DeskDeniedReasons.Gone => "Der andere PC ist nicht mehr mit dem Server verbunden.",
-        DeskDeniedReasons.Timeout => "Am anderen PC hat niemand geantwortet.",
+        DeskDeniedReasons.Password => T("Das Kennwort war falsch. Nach drei Fehlversuchen sperrt der andere PC für 30 Sekunden.", "The password was wrong. After three failed attempts the other PC locks for 30 seconds."),
+        DeskDeniedReasons.Declined => T("Der Zugriff wurde am anderen PC abgelehnt.", "Access was declined on the other PC."),
+        DeskDeniedReasons.Busy => T("Dieser PC wird gerade von jemand anderem gesteuert.", "This PC is being controlled by someone else right now."),
+        DeskDeniedReasons.Gone => T("Der andere PC ist nicht mehr mit dem Server verbunden.", "The other PC is no longer connected to the server."),
+        DeskDeniedReasons.Timeout => T("Am anderen PC hat niemand geantwortet.", "Nobody answered on the other PC."),
         DeskDeniedReasons.ViewUnsupported => DeskModeWords.HostCannotView,
-        _ => "Der Zugriff wurde abgelehnt.",
+        _ => T("Der Zugriff wurde abgelehnt.", "Access was declined."),
     };
 
     private static int Number(JsonObject data, string name) =>
@@ -1445,31 +1448,33 @@ public sealed record DeskModeChange(string Mode, string Reason)
     public bool IsView => Mode == DeskModes.View;
 }
 
-/// <summary>What the viewer says about the modes, in the words of the user (German).</summary>
+/// <summary>What the viewer says about the modes, in the words of the user (German and English).</summary>
 public static class DeskModeWords
 {
-    public const string HostCannotView = "Dieser PC kann „Nur ansehen“ nicht (sein Programm ist zu alt, um den Modus zu halten). Sie können ihn nur steuern – oder die Person dort bitten, das Programm zu erneuern.";
+    public static string HostCannotView => T("Dieser PC kann „Nur ansehen“ nicht (sein Programm ist zu alt, um den Modus zu halten). Sie können ihn nur steuern – oder die Person dort bitten, das Programm zu erneuern.",
+        "This PC cannot do “View only” (its program is too old to keep the mode). You can only control it – or ask the person there to update the program.");
 
-    public const string NoFilesWhileViewing = "Im Modus „Nur ansehen“ lassen sich keine Dateien senden.";
+    public static string NoFilesWhileViewing => T("Im Modus „Nur ansehen“ lassen sich keine Dateien senden.", "Files cannot be sent in “View only” mode.");
 
     public static string ServerHasNoViewMode(string server) =>
-        $"„{server}“ kennt „Nur ansehen“ nicht (der Server ist zu alt). Verbinden Sie stattdessen mit „Steuern“ oder erneuern Sie den Server.";
+        F("„{0}“ kennt „Nur ansehen“ nicht (der Server ist zu alt). Verbinden Sie stattdessen mit „Steuern“ oder erneuern Sie den Server.",
+            "“{0}” does not know “View only” (the server is too old). Connect with “Control” instead or update the server.", server);
 
     /// <summary>"Sie sehen X" / "Sie steuern X" - the direction of a session that goes out from this computer.</summary>
-    public static string Outgoing(string mode, string name) => mode == DeskModes.View ? $"Sie sehen {name}" : $"Sie steuern {name}";
+    public static string Outgoing(string mode, string name) => mode == DeskModes.View ? F("Sie sehen {0}", "You are viewing {0}", name) : F("Sie steuern {0}", "You are controlling {0}", name);
 
     /// <summary>The badge: "Nur ansehen" or "Steuern".</summary>
-    public static string Badge(string mode) => mode == DeskModes.View ? "Nur ansehen" : "Steuern";
+    public static string Badge(string mode) => mode == DeskModes.View ? T("Nur ansehen", "View only") : T("Steuern", "Control");
 
     /// <summary>What to tell the user about an answer or a change of mode (null: nothing to say, the badge says it).</summary>
     public static string? Message(DeskModeChange change, string name) => change.Reason switch
     {
-        DeskModeReasons.Granted => $"{name} hat die Steuerung erlaubt – Sie steuern jetzt.",
-        DeskModeReasons.Revoked => $"{name} hat die Steuerung zurückgenommen – Sie sehen nur noch zu. Die Verbindung bleibt.",
-        DeskModeReasons.Declined => $"{name} hat die Steuerung abgelehnt. Sie sehen weiter zu.",
-        DeskModeReasons.Timeout => $"{name} hat nicht rechtzeitig geantwortet. Sie sehen weiter zu – Sie können es noch einmal versuchen.",
-        DeskModeReasons.Unsupported => $"{name} kann nicht gefragt werden (ältere Version): Steuerung ist hier nicht möglich.",
-        DeskModeReasons.NotAllowed => "Sie dürfen diesen PC nur ansehen, nicht steuern.",
+        DeskModeReasons.Granted => F("{0} hat die Steuerung erlaubt – Sie steuern jetzt.", "{0} allowed control – you are controlling now.", name),
+        DeskModeReasons.Revoked => F("{0} hat die Steuerung zurückgenommen – Sie sehen nur noch zu. Die Verbindung bleibt.", "{0} took control back – you are only watching now. The connection stays.", name),
+        DeskModeReasons.Declined => F("{0} hat die Steuerung abgelehnt. Sie sehen weiter zu.", "{0} declined control. You keep watching.", name),
+        DeskModeReasons.Timeout => F("{0} hat nicht rechtzeitig geantwortet. Sie sehen weiter zu – Sie können es noch einmal versuchen.", "{0} did not answer in time. You keep watching – you can try again.", name),
+        DeskModeReasons.Unsupported => F("{0} kann nicht gefragt werden (ältere Version): Steuerung ist hier nicht möglich.", "{0} cannot be asked (older version): control is not possible here.", name),
+        DeskModeReasons.NotAllowed => T("Sie dürfen diesen PC nur ansehen, nicht steuern.", "You may only view this PC, not control it."),
         _ => null,
     };
 }

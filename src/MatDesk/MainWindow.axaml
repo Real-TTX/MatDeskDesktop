@@ -19,7 +19,7 @@
       <mat:MatTitleBar.Center>
         <!-- The open sessions: always in sight (a click brings the first one to the front) -->
         <Button x:Name="SessionStatus" Theme="{StaticResource MatButton.Ghost}" IsVisible="False" HorizontalAlignment="Center"
-                AutomationProperties.Name="Offene Sitzungen">
+                AutomationProperties.Name="{mat:T 'Offene Sitzungen', 'Open sessions'}">
           <StackPanel Orientation="Horizontal" Spacing="10">
             <mat:MatIcon x:Name="SessionIcon" Icon="monitor" Size="16" VerticalAlignment="Center" />
             <TextBlock x:Name="SessionText" VerticalAlignment="Center" MaxWidth="460" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Mat.Text}" />

@@ -24,9 +24,9 @@ public sealed partial class SessionView
     private readonly StatePill _badge = new();
     private readonly StatePill _fullBadge = new();
     private readonly TextBlock _direction = new() { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly Button _requestControl = Ui.Button("key", "Steuerung anfordern");
+    private readonly Button _requestControl = Ui.Button("key", T("Steuerung anfordern", "Request control"));
     private readonly Button _fullRequestControl = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _controlInstead = Ui.Button("play", "Stattdessen steuern", "MatButton.Primary");
+    private readonly Button _controlInstead = Ui.Button("play", T("Stattdessen steuern", "Control instead"), "MatButton.Primary");
     private readonly InfoBar _modeMessage = new() { Margin = new Thickness(12, 8, 12, 0) };
     private readonly DispatcherTimer _requestGiveUp = new() { Interval = TimeSpan.FromSeconds(90) };
     private string _mode = DeskModes.Control;
@@ -62,11 +62,11 @@ public sealed partial class SessionView
         _mode = _target.WantsView ? DeskModes.View : DeskModes.Control;
         _direction.Use(TextBlock.ForegroundProperty, "Mat.Text");
         _requestControl.Click += (_, _) => RequestControl();
-        ToolTip.SetTip(_requestControl, "Fragt die Person am anderen PC, ob Sie jetzt steuern dürfen. Sie entscheidet jedes Mal.");
-        AutomationProperties.SetName(_requestControl, "Steuerung anfordern");
+        ToolTip.SetTip(_requestControl, T("Fragt die Person am anderen PC, ob Sie jetzt steuern dürfen. Sie entscheidet jedes Mal.", "Asks the person at the other PC whether you may take control now. They decide every time."));
+        AutomationProperties.SetName(_requestControl, T("Steuerung anfordern", "Request control"));
         _fullRequestControl.Content = new IconLabel { Icon = "key" };
-        ToolTip.SetTip(_fullRequestControl, "Steuerung anfordern");
-        AutomationProperties.SetName(_fullRequestControl, "Steuerung anfordern");
+        ToolTip.SetTip(_fullRequestControl, T("Steuerung anfordern", "Request control"));
+        AutomationProperties.SetName(_fullRequestControl, T("Steuerung anfordern", "Request control"));
         _fullRequestControl.Click += (_, _) => RequestControl();
         _controlInstead.IsVisible = false;
         _controlInstead.Click += (_, _) => ControlInstead();
@@ -77,7 +77,7 @@ public sealed partial class SessionView
             {
                 // The host answers within a minute; this is for a connection that dropped the answer.
                 EndRequest();
-                _modeMessage.Show("Keine Antwort auf die Anfrage. Sie sehen weiter zu – Sie können es noch einmal versuchen.", InfoSeverity.Warning);
+                _modeMessage.Show(T("Keine Antwort auf die Anfrage. Sie sehen weiter zu – Sie können es noch einmal versuchen.", "No answer to the request. You keep watching – you can try again."), InfoSeverity.Warning);
             }
         };
         _modeMessage.IsVisible = false;
@@ -124,8 +124,8 @@ public sealed partial class SessionView
         {
             badge.Show(DeskModeWords.Badge(_mode), view ? "eye" : "keyboard", view ? Tone.Warning : Tone.Success);
             ToolTip.SetTip(badge, view
-                ? "Nur ansehen: Sie sehen den Bildschirm und hören den Ton. Maus, Tastatur, Zwischenablage und Dateien erreichen den anderen PC nicht."
-                : "Steuern: Maus, Tastatur und – wenn erlaubt – Zwischenablage und Dateien gehen zum anderen PC.");
+                ? T("Nur ansehen: Sie sehen den Bildschirm und hören den Ton. Maus, Tastatur, Zwischenablage und Dateien erreichen den anderen PC nicht.", "View only: you see the screen and hear the sound. Mouse, keyboard, clipboard and files do not reach the other PC.")
+                : T("Steuern: Maus, Tastatur und – wenn erlaubt – Zwischenablage und Dateien gehen zum anderen PC.", "Control: mouse, keyboard and – where allowed – clipboard and files go to the other PC."));
         }
 
         UpdateModeButtons();
@@ -147,7 +147,7 @@ public sealed partial class SessionView
 
     private void ShowRequestState()
     {
-        _requestControl.Content = new IconLabel { Icon = _requesting ? "clock" : "key", Text = _requesting ? "Warte auf Antwort …" : "Steuerung anfordern" };
+        _requestControl.Content = new IconLabel { Icon = _requesting ? "clock" : "key", Text = _requesting ? T("Warte auf Antwort …", "Waiting for an answer…") : T("Steuerung anfordern", "Request control") };
         _requestControl.IsEnabled = _fullRequestControl.IsEnabled = !_requesting;
     }
 
@@ -160,7 +160,7 @@ public sealed partial class SessionView
         }
 
         _requesting = true;
-        _modeMessage.Show($"{_target.Title} wird gefragt, ob Sie steuern dürfen. Sie sehen so lange weiter zu.", InfoSeverity.Info);
+        _modeMessage.Show(F("{0} wird gefragt, ob Sie steuern dürfen. Sie sehen so lange weiter zu.", "Asking {0} whether you may take control. You keep watching meanwhile.", _target.Title), InfoSeverity.Info);
         _requestGiveUp.Stop();
         _requestGiveUp.Start();
         ShowRequestState();

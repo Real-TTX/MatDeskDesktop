@@ -94,26 +94,26 @@ public static class InstallService
     {
         var isUpdate = IsInstalled;
         var wanted = (choices ?? new InstallChoices()).Over(isUpdate ? InstallerOptions.Current() : InstallerOptions.Defaults);
-        log(isUpdate ? $"Aktualisiere {AppInfo.DisplayName} in {ProgramFolder}" : $"Installiere {AppInfo.DisplayName} nach {ProgramFolder}");
+        log(isUpdate ? F("Aktualisiere {0} in {1}", "Updating {0} in {1}", AppInfo.DisplayName, ProgramFolder) : F("Installiere {0} nach {1}", "Installing {0} to {1}", AppInfo.DisplayName, ProgramFolder));
         StopRunningInstances(log);
 
         Directory.CreateDirectory(ProgramFolder);
         if (!IsInstalledExecutable(sourceExecutable))
         {
             CopyWithRetry(sourceExecutable, InstalledExecutable);
-            log("Programmdatei kopiert");
+            log(T("Programmdatei kopiert", "Program file copied"));
         }
 
         ExtractCli(log);
-        CreateShortcut(StartMenuShortcut, "Fernwartung: einen anderen PC sehen und steuern");
-        log("Startmenü-Eintrag angelegt");
+        CreateShortcut(StartMenuShortcut, T("Fernwartung: einen anderen PC sehen und steuern", "Remote support: see and control another PC"));
+        log(T("Startmenü-Eintrag angelegt", "Start menu entry created"));
 
         // also an update writes them again: the autostart points at the installed file
         InstallerOptions.Apply(wanted, InstalledExecutable, log);
 
         WriteUninstallEntry();
-        log("Eintrag unter „Installierte Apps“ geschrieben");
-        log(isUpdate ? "Update abgeschlossen" : "Installation abgeschlossen");
+        log(T("Eintrag unter „Installierte Apps“ geschrieben", "Entry under “Installed apps” written"));
+        log(isUpdate ? T("Update abgeschlossen", "Update complete") : T("Installation abgeschlossen", "Installation complete"));
     }
 
     /// <summary>
@@ -123,38 +123,38 @@ public static class InstallService
     /// </summary>
     public static bool Uninstall(bool deleteUserData, Action<string> log)
     {
-        log($"Entferne {AppInfo.DisplayName}");
+        log(F("Entferne {0}", "Removing {0}", AppInfo.DisplayName));
         StopRunningInstances(log);
 
         AutostartService.RemoveEntry();
-        log("Autostart entfernt");
+        log(T("Autostart entfernt", "Autostart removed"));
 
         DeleteFile(StartMenuShortcut);
         DeleteFile(DesktopShortcut);
-        log("Verknüpfungen entfernt");
+        log(T("Verknüpfungen entfernt", "Shortcuts removed"));
         if (RemoveFromUserPath(ProgramFolder))
         {
-            log("Befehlszeile matdesk-cli aus dem PATH entfernt");
+            log(T("Befehlszeile matdesk-cli aus dem PATH entfernt", "Command line matdesk-cli removed from the PATH"));
         }
 
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKeyPath, throwOnMissingSubKey: false);
-        log("Eintrag unter „Installierte Apps“ entfernt");
+        log(T("Eintrag unter „Installierte Apps“ entfernt", "Entry under “Installed apps” removed"));
 
         if (deleteUserData)
         {
             DeleteFolder(AppPaths.DataDirectory);
-            log("Einstellungen und Server gelöscht");
+            log(T("Einstellungen und Server gelöscht", "Settings and servers deleted"));
         }
 
         var runsFromProgramFolder = (Environment.ProcessPath ?? "").StartsWith(ProgramFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
         if (runsFromProgramFolder)
         {
-            log("Programmordner wird nach dem Schließen gelöscht");
+            log(T("Programmordner wird nach dem Schließen gelöscht", "Program folder will be deleted after closing"));
             return true;
         }
 
         DeleteFolder(ProgramFolder);
-        log("Programmordner gelöscht");
+        log(T("Programmordner gelöscht", "Program folder deleted"));
         return false;
     }
 
@@ -213,14 +213,14 @@ public static class InstallService
 
             File.Move(fresh, InstalledCli);
             DeleteFile(aside);
-            log("Befehlszeile matdesk-cli eingerichtet");
+            log(T("Befehlszeile matdesk-cli eingerichtet", "Command line matdesk-cli set up"));
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             Log.Warning($"Could not place the command line: {exception.Message}");
             DeleteFile(fresh);
-            log("Die Befehlszeile matdesk-cli konnte nicht ersetzt werden");
+            log(T("Die Befehlszeile matdesk-cli konnte nicht ersetzt werden", "The command line matdesk-cli couldn’t be replaced"));
             return File.Exists(InstalledCli);
         }
     }
@@ -230,16 +230,16 @@ public static class InstallService
     {
         if (!wanted)
         {
-            return RemoveFromUserPath(ProgramFolder) ? "Befehlszeile matdesk-cli aus dem PATH entfernt" : "Befehlszeile matdesk-cli nicht im PATH";
+            return RemoveFromUserPath(ProgramFolder) ? T("Befehlszeile matdesk-cli aus dem PATH entfernt", "Command line matdesk-cli removed from the PATH") : T("Befehlszeile matdesk-cli nicht im PATH", "Command line matdesk-cli not on the PATH");
         }
 
         if (!File.Exists(InstalledCli))
         {
-            return "Dieser Build enthält keine Befehlszeile (matdesk-cli)";
+            return T("Dieser Build enthält keine Befehlszeile (matdesk-cli)", "This build contains no command line (matdesk-cli)");
         }
 
         AddToUserPath(ProgramFolder);
-        return "Befehlszeile matdesk-cli im PATH (in neu geöffneten Terminals)";
+        return T("Befehlszeile matdesk-cli im PATH (in neu geöffneten Terminals)", "Command line matdesk-cli on the PATH (in newly opened terminals)");
     }
 
     /// <summary>Adds a folder to the user's PATH (HKCU\Environment) once and tells the running programs. Returns whether it was added.</summary>
@@ -342,7 +342,7 @@ public static class InstallService
             return;
         }
 
-        log($"Beende das laufende {AppInfo.DisplayName}");
+        log(F("Beende das laufende {0}", "Closing the running {0}", AppInfo.DisplayName));
         if (_testLocations is null && EventWaitHandle.TryOpenExisting(ExitSignalName, out var exitSignal))
         {
             exitSignal.Set();
@@ -404,7 +404,7 @@ public static class InstallService
     {
         if (wanted)
         {
-            CreateShortcut(DesktopShortcut, "Fernwartung: einen anderen PC sehen und steuern");
+            CreateShortcut(DesktopShortcut, T("Fernwartung: einen anderen PC sehen und steuern", "Remote support: see and control another PC"));
         }
         else
         {

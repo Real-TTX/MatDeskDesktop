@@ -20,6 +20,8 @@ internal static class SelfTest
 
     public static async Task<int> RunAsync(string reportPath)
     {
+        // the checks read German texts, also on an English runner of CI
+        MatDesktop.MatLanguage.Apply(MatDesktop.MatLanguage.German);
         var report = new StringBuilder($"QuickDesk {QuickDeskInfo.Version} self test{Environment.NewLine}");
         var failures = 0;
 

@@ -83,11 +83,11 @@ public static class H264Codec
     /// <summary>What the settings say about it, in a line.</summary>
     public static string StateText => State switch
     {
-        H264State.Unsupported => "Für dieses System gibt es keinen H.264-Decoder von Cisco – das Bild kommt als Kacheln.",
-        H264State.Off => "Aus – das Bild kommt als verlustfreie Kacheln.",
-        H264State.NotFetched => "Der Decoder wird beim ersten Mal von Cisco geladen (etwa 0,5 MB).",
-        H264State.Ready => $"Der Decoder von Cisco (OpenH264 {OpenH264Binary.Version}) ist geladen.",
-        _ => $"Der Decoder konnte nicht geladen werden ({_problem}) – das Bild kommt als Kacheln. Die App versucht es später wieder.",
+        H264State.Unsupported => T("Für dieses System gibt es keinen H.264-Decoder von Cisco – das Bild kommt als Kacheln.", "There is no H.264 decoder from Cisco for this system – the picture comes as tiles."),
+        H264State.Off => T("Aus – das Bild kommt als verlustfreie Kacheln.", "Off – the picture comes as lossless tiles."),
+        H264State.NotFetched => T("Der Decoder wird beim ersten Mal von Cisco geladen (etwa 0,5 MB).", "The decoder is downloaded from Cisco the first time (about 0.5 MB)."),
+        H264State.Ready => F("Der Decoder von Cisco (OpenH264 {0}) ist geladen.", "The decoder from Cisco (OpenH264 {0}) is loaded.", OpenH264Binary.Version),
+        _ => F("Der Decoder konnte nicht geladen werden ({0}) – das Bild kommt als Kacheln. Die App versucht es später wieder.", "The decoder couldn’t be loaded ({0}) – the picture comes as tiles. The app will try again later.", _problem),
     };
 
     /// <summary>Whether <see cref="PrepareAsync"/> would have to fetch the decoder first (the session says so while it waits).</summary>
@@ -149,7 +149,7 @@ public static class H264Codec
                 return null;
             }
 
-            _problem = exception is OperationCanceledException ? "keine Antwort von Ciscos Server" : exception.Message;
+            _problem = exception is OperationCanceledException ? T("keine Antwort von Ciscos Server", "no answer from Cisco’s server") : exception.Message;
             _failedAt = DateTime.UtcNow;
             Log.Warning($"H.264: the decoder could not be fetched: {exception.GetType().Name}: {exception.Message}");
             return null;

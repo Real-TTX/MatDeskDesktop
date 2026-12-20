@@ -74,7 +74,7 @@ public sealed class SessionOverlay
     private bool _setting;
     private bool _hiding;
     private string _mode = DeskModes.Control;
-    private string _who = "Jemand";
+    private string _who = T("Jemand", "Someone");
     private bool _controlRequested;
     private OverlayRect? _captured;
     private string? _fingerprint;
@@ -95,7 +95,7 @@ public sealed class SessionOverlay
         Action end,
         Action<ShareSwitches>? shareChanged = null,
         string product = "QuickDesk",
-        string endDescription = "Sitzung beenden und QuickDesk schließen",
+        string? endDescription = null,
         Action? revoke = null,
         Action<string>? detachUsb = null)
     {
@@ -106,7 +106,7 @@ public sealed class SessionOverlay
         _end = end;
         _shareChanged = shareChanged;
         _product = product;
-        _endDescription = endDescription;
+        _endDescription = endDescription ?? T("Sitzung beenden und QuickDesk schließen", "End the session and close QuickDesk");
         _relayout = new DispatcherTimer { Interval = Settle };
         _relayout.Tick += (_, _) =>
         {
@@ -142,8 +142,8 @@ public sealed class SessionOverlay
     /// <summary>What the bar says: "Anna sieht Ihren Bildschirm" or "Anna steuert Ihren PC" (and "Steuerung angefragt" while the watcher asked to steer).</summary>
     public static string Describe(string who, string mode, bool controlRequested) =>
         mode == DeskModes.View
-            ? $"{who} sieht Ihren Bildschirm" + (controlRequested ? " – Steuerung angefragt" : "")
-            : $"{who} steuert Ihren PC";
+            ? F("{0} sieht Ihren Bildschirm", "{0} is viewing your screen", who) + (controlRequested ? T(" – Steuerung angefragt", " – control requested") : "")
+            : F("{0} steuert Ihren PC", "{0} is controlling your PC", who);
 
     /// <summary>
     /// The same for an anonymous viewer (step 13): the banner and the time that is left come FIRST - "ANONYME VERBINDUNG · noch 12:41 – Anonym steuert Ihren PC" (English banner, name and time on an
@@ -273,7 +273,7 @@ public sealed class SessionOverlay
     private ToggleButton Switch(string icon, string name, bool on)
     {
         var button = new ToggleButton { Content = new MatIcon { Icon = icon, Size = 16 }, IsChecked = on, Height = 32, MinHeight = 0, MinWidth = 36, VerticalAlignment = VerticalAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
-        ToolTip.SetTip(button, name + " – ein oder aus");
+        ToolTip.SetTip(button, name + T(" – ein oder aus", " – on or off"));
         AutomationProperties.SetName(button, name);
         button.IsCheckedChanged += (_, _) =>
         {
@@ -584,11 +584,11 @@ public sealed class SessionOverlay
         DockPanel.SetDock(_headline, Dock.Left);
         _notice = new TextBlock { Text = _noticeText, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = _noticeText.Length > 0 };
         _notice.Use(TextBlock.ForegroundProperty, "Mat.OnDanger");
-        var end = ShareUi.Button("power", "Beenden", MatDesk.Look.DeskLook.OnDangerButton);
+        var end = ShareUi.Button("power", T("Beenden", "End"), MatDesk.Look.DeskLook.OnDangerButton);
         end.Click += (_, _) => _end();
-        _revokeButton = ShareUi.Button("eye", "Nur noch ansehen lassen", MatDesk.Look.DeskLook.OnDangerButton);
+        _revokeButton = ShareUi.Button("eye", T("Nur noch ansehen lassen", "Switch to view only"), MatDesk.Look.DeskLook.OnDangerButton);
         _revokeButton.Click += (_, _) => _revoke?.Invoke();
-        ToolTip.SetTip(_revokeButton, "Nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.");
+        ToolTip.SetTip(_revokeButton, T("Nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.", "Takes back the mouse and keyboard – they keep watching, the session stays."));
         AutomationProperties.SetName(end, _endDescription);
 
         // A narrow bar (40 % of a small or highly scaled monitor) has the two buttons as icons only - their words stay the tip and what a screen reader says - so the text keeps room.
@@ -598,21 +598,21 @@ public sealed class SessionOverlay
             IconOnly(end);
             ToolTip.SetTip(end, _endDescription);
             IconOnly(_revokeButton);
-            ToolTip.SetTip(_revokeButton, "Nur noch ansehen lassen: nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.");
+            ToolTip.SetTip(_revokeButton, T("Nur noch ansehen lassen: nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.", "Switch to view only: takes back the mouse and keyboard – they keep watching, the session stays."));
         }
         else if (_anonymous)
         {
             // step 13: "ANONYME VERBINDUNG · noch 12:41" needs its room - "Nur noch ansehen lassen" is an icon (its words stay tip and automation name), "Beenden" keeps its word
             IconOnly(_revokeButton);
-            ToolTip.SetTip(_revokeButton, "Nur noch ansehen lassen: nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.");
+            ToolTip.SetTip(_revokeButton, T("Nur noch ansehen lassen: nimmt Maus und Tastatur zurück – er sieht weiter zu, die Sitzung bleibt.", "Switch to view only: takes back the mouse and keyboard – they keep watching, the session stays."));
         }
 
         var content = new DockPanel { Margin = new Thickness(16, 0, 8, 0), LastChildFill = true };
         DockPanel.SetDock(end, Dock.Right);
         content.Children.Add(end);
-        _clipboard = Switch("clipboard", "Zwischenablage", _share.Clipboard);
-        _files = Switch("upload", "Dateien empfangen", _share.Files);
-        _audio = Switch("bell", "Ton", _share.Audio);
+        _clipboard = Switch("clipboard", T("Zwischenablage", "Clipboard"), _share.Clipboard);
+        _files = Switch("upload", T("Dateien empfangen", "Receive files"), _share.Files);
+        _audio = Switch("bell", T("Ton", "Sound"), _share.Audio);
         _usb = Switch("plug", UsbHostWords.Switch, _share.Usb);
         _usb.IsVisible = _usbOffered;
         var switches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center, Children = { _clipboard, _files, _audio, _usb } };

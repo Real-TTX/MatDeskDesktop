@@ -54,21 +54,21 @@ public sealed class SharePanel : UserControl
     private readonly TextBlock _id = new() { FontSize = IdSize, FontWeight = FontWeight.Bold, LetterSpacing = 0.5, FontFeatures = new FontFeatureCollection { FontFeature.Parse("tnum") }, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _password = new() { FontSize = PasswordSize, FontFamily = Mono, LetterSpacing = 3, VerticalAlignment = VerticalAlignment.Center };
     private readonly MatIcon _idInfo = new() { Icon = "info", Size = 13, IsVisible = false, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _copy = Menus.IconButton("copy", "Kopieren", "Kopieren: ID und Kennwort, oder nur eins davon");
+    private readonly Button _copy = Menus.IconButton("copy", T("Kopieren", "Copy"), T("Kopieren: ID und Kennwort, oder nur eins davon", "Copy: ID and password, or just one of them"));
     private readonly Flyout _copyMenu;
     private readonly Button _copyBoth;
     private readonly Button _copyId;
     private readonly Button _copyPassword;
-    private readonly Button _newPassword = Menus.IconButton("refresh", "Neues Kennwort", "Neues Kennwort würfeln: das alte öffnet nichts mehr. Eine laufende Sitzung bleibt.");
-    private readonly Button _options = Menus.Small("sliders", "Optionen");
+    private readonly Button _newPassword = Menus.IconButton("refresh", T("Neues Kennwort", "New password"), T("Neues Kennwort würfeln: das alte öffnet nichts mehr. Eine laufende Sitzung bleibt.", "Roll a new password: the old one no longer opens anything. A running session stays."));
+    private readonly Button _options = Menus.Small("sliders", T("Optionen", "Options"));
     private readonly WrapPanel _facts = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _problems = new() { Spacing = 2, IsVisible = false };
     private readonly Border _incoming = new() { Padding = new Thickness(14, 8), CornerRadius = new CornerRadius(DeskLook.CardRadius), IsVisible = false, Margin = new Thickness(0, 12, 0, 0) };
     private readonly TextBlock _incomingText = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _incomingNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, IsVisible = false };
     private readonly StatePill _incomingMode = new();
-    private readonly Button _revoke = Menus.Small("eye", "Nur noch ansehen lassen");
-    private readonly Button _endSession = Menus.Small("power", "Beenden", "MatButton.Danger");
+    private readonly Button _revoke = Menus.Small("eye", T("Nur noch ansehen lassen", "Allow viewing only"));
+    private readonly Button _endSession = Menus.Small("power", T("Beenden", "End"), "MatButton.Danger");
     private Border _head = new();
     private Border _mark = new();
     private TextBlock _title = new();
@@ -82,7 +82,7 @@ public sealed class SharePanel : UserControl
     private readonly StackPanel _shareColumn = new() { Spacing = 10 };
     private readonly StackPanel _unattendedColumn = new() { Spacing = 8 };
     private readonly ComboBox _server = new() { MinWidth = 240 };
-    private readonly TextBlock _serverLabel = Ui.Colored("Über welchen Server", "Mat.TextMuted", 12);
+    private readonly TextBlock _serverLabel = Ui.Colored(T("Über welchen Server", "Through which server"), "Mat.TextMuted", 12);
     private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ToggleSwitch _allowClipboard = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _allowFiles = new() { OnContent = "", OffContent = "" };
@@ -93,7 +93,7 @@ public sealed class SharePanel : UserControl
     private readonly TextBlock _allowanceOff = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private readonly StackPanel _notices = new() { Spacing = 2 };
     private readonly InfoBar _orphan = new() { Margin = new Thickness(0) };
-    private readonly Button _removeOrphan = Ui.Button("trash", "Agent entfernen");
+    private readonly Button _removeOrphan = Ui.Button("trash", T("Agent entfernen", "Remove agent"));
     private readonly ToggleSwitch _unattended = new() { OnContent = "", OffContent = "" };
     private readonly StatePill _unattendedState = new();
     private readonly ComboBox _group = new() { MinWidth = 240 };
@@ -111,7 +111,7 @@ public sealed class SharePanel : UserControl
     private string _shareProblem = "";
     private string _shareProblemShort = "";
     private string _switchError = "";
-    private string _unattendedShort = "aus";
+    private string _unattendedShort = T("aus", "off");
     private Tone _unattendedTone = Tone.Muted;
     private bool _updating;
     private bool _busy;
@@ -119,19 +119,19 @@ public sealed class SharePanel : UserControl
 
     public SharePanel()
     {
-        AutomationProperties.SetName(_server, "Server für die Freigabe");
-        AutomationProperties.SetName(_share, "Diesen PC freigeben");
-        ToolTip.SetTip(_share, "Diesen PC freigeben");
-        AutomationProperties.SetName(_unattended, "Unbeaufsichtigter Zugriff");
-        AutomationProperties.SetName(_group, "Das Gerät gehört");
-        AutomationProperties.SetName(_id, "Deine Desk-ID");
-        AutomationProperties.SetName(_password, "Dein Kennwort");
-        AutomationProperties.SetName(_allowClipboard, "Zwischenablage für den, der zusieht");
-        AutomationProperties.SetName(_allowFiles, "Dateien von dem, der zusieht, empfangen");
-        AutomationProperties.SetName(_allowAudio, "Ton für den, der zusieht");
-        AutomationProperties.SetName(_allowUsb, "USB-Geräte dessen, der steuert");
-        AutomationProperties.SetName(_options, "Optionen");
-        ToolTip.SetTip(_options, "Server, Zwischenablage, Dateien, Ton und der unbeaufsichtigte Zugriff");
+        AutomationProperties.SetName(_server, T("Server für die Freigabe", "Server for sharing"));
+        AutomationProperties.SetName(_share, T("Diesen PC freigeben", "Share this PC"));
+        ToolTip.SetTip(_share, T("Diesen PC freigeben", "Share this PC"));
+        AutomationProperties.SetName(_unattended, T("Unbeaufsichtigter Zugriff", "Unattended access"));
+        AutomationProperties.SetName(_group, T("Das Gerät gehört", "The device belongs to"));
+        AutomationProperties.SetName(_id, T("Deine Desk-ID", "Your Desk ID"));
+        AutomationProperties.SetName(_password, T("Dein Kennwort", "Your password"));
+        AutomationProperties.SetName(_allowClipboard, T("Zwischenablage für den, der zusieht", "Clipboard for the one watching"));
+        AutomationProperties.SetName(_allowFiles, T("Dateien von dem, der zusieht, empfangen", "Receive files from the one watching"));
+        AutomationProperties.SetName(_allowAudio, T("Ton für den, der zusieht", "Sound for the one watching"));
+        AutomationProperties.SetName(_allowUsb, T("USB-Geräte dessen, der steuert", "USB devices of the one controlling"));
+        AutomationProperties.SetName(_options, T("Optionen", "Options"));
+        ToolTip.SetTip(_options, T("Server, Zwischenablage, Dateien, Ton und der unbeaufsichtigte Zugriff", "Server, clipboard, files, sound and unattended access"));
         _server.DisplayMemberBinding = new Avalonia.Data.Binding(nameof(DeskServerAccount.Name));
         foreach (var toggle in new[] { _allowClipboard, _allowFiles, _allowAudio, _allowUsb })
         {
@@ -146,9 +146,9 @@ public sealed class SharePanel : UserControl
 
         var copyPanel = Menus.Panel(220);
         _copyMenu = Menus.Flyout(copyPanel);
-        _copyBoth = Menus.Entry(_copyMenu, "copy", "ID und Kennwort kopieren", async () => await Ui.CopyTextAsync(this, $"ID: {ShareThisPc.State.FormattedId}\nKennwort: {ShareThisPc.State.Password}"));
-        _copyId = Menus.Entry(_copyMenu, "copy", "Nur die ID kopieren", async () => await Ui.CopyTextAsync(this, ShareThisPc.State.DeskId ?? ""));
-        _copyPassword = Menus.Entry(_copyMenu, "key", "Nur das Kennwort kopieren", async () => await Ui.CopyTextAsync(this, ShareThisPc.State.Password));
+        _copyBoth = Menus.Entry(_copyMenu, "copy", T("ID und Kennwort kopieren", "Copy ID and password"), async () => await Ui.CopyTextAsync(this, F("ID: {0}\nKennwort: {1}", "ID: {0}\nPassword: {1}", ShareThisPc.State.FormattedId, ShareThisPc.State.Password)));
+        _copyId = Menus.Entry(_copyMenu, "copy", T("Nur die ID kopieren", "Copy ID only"), async () => await Ui.CopyTextAsync(this, ShareThisPc.State.DeskId ?? ""));
+        _copyPassword = Menus.Entry(_copyMenu, "key", T("Nur das Kennwort kopieren", "Copy password only"), async () => await Ui.CopyTextAsync(this, ShareThisPc.State.Password));
         copyPanel.Children.Add(_copyBoth);
         copyPanel.Children.Add(_copyId);
         copyPanel.Children.Add(_copyPassword);
@@ -157,9 +157,9 @@ public sealed class SharePanel : UserControl
         _removeOrphan.Click += async (_, _) => await RemoveOrphanAsync();
         _revoke.Click += async (_, _) => await ShareThisPc.RevokeControlAsync();
         _endSession.Click += async (_, _) => await ShareThisPc.EndSessionAsync();
-        ToolTip.SetTip(_revoke, "Nimmt Maus und Tastatur zurück – der andere sieht weiter zu, die Sitzung bleibt.");
+        ToolTip.SetTip(_revoke, T("Nimmt Maus und Tastatur zurück – der andere sieht weiter zu, die Sitzung bleibt.", "Takes back mouse and keyboard – the other person keeps watching, the session stays."));
         _incomingNote.Use(TextBlock.ForegroundProperty, "Mat.Text");
-        AutomationProperties.SetName(_incoming, "Eingehende Sitzung");
+        AutomationProperties.SetName(_incoming, T("Eingehende Sitzung", "Incoming session"));
         _hint.Themed("MatText.Muted");
         _unattendedHint.Themed("MatText.Muted");
         _progress.Themed("MatText.Muted");
@@ -234,7 +234,7 @@ public sealed class SharePanel : UserControl
 
     // The tip of the state while somebody is in: the sentence of the bar ("ANONYME VERBINDUNG · noch 12:41 – Anonym steuert Ihren PC" for an anonymous viewer).
     private void ShowWatchingTip(ShareState state) =>
-        ToolTip.SetTip(_state, SessionOverlay.Describe(state.Viewer ?? "Jemand", state.IsViewing ? DeskModes.View : DeskModes.Control, false, state.Anonymous, state.Until));
+        ToolTip.SetTip(_state, SessionOverlay.Describe(state.Viewer ?? T("Jemand", "Somebody"), state.IsViewing ? DeskModes.View : DeskModes.Control, false, state.Anonymous, state.Until));
 
     /// <summary>The options of this side ("Optionen"): the page puts them under both tiles, over the whole width. Hidden until opened.</summary>
     public Control OptionsArea => _optionsArea;
@@ -371,9 +371,9 @@ public sealed class SharePanel : UserControl
     private Control Build()
     {
         // row 2: the ID (with the "i" that says what it is) and the password, the tools at the right
-        var idLabel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { DeskLook.Label("Ihre ID"), _idInfo } };
+        var idLabel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { DeskLook.Label(T("Ihre ID", "Your ID")), _idInfo } };
         var idBlock = new StackPanel { Spacing = 0, Margin = new Thickness(0, 0, 12, 0), Children = { idLabel, _id } };
-        var passwordBlock = new StackPanel { Spacing = 0, Children = { DeskLook.Label("Kennwort"), new Border { MinHeight = 32, Child = _password } } };
+        var passwordBlock = new StackPanel { Spacing = 0, Children = { DeskLook.Label(T("Kennwort", "Password")), new Border { MinHeight = 32, Child = _password } } };
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom, Children = { _copy, _newPassword, _toolsGap, _options } };
         // ID and password always side by side; where the tile is narrow "Optionen" and what is allowed show only their icons (the words are their tips) and the heading is smaller - the tools go under
         // the codes only when even that does not fit
@@ -381,7 +381,7 @@ public sealed class SharePanel : UserControl
         _codesRow = new SplitRow(codes, tools) { Gap = 8, Shorten = SetNarrow };
 
         // row 3: what is allowed besides, and the unattended access
-        ToolTip.SetTip(_facts, "Was der, der zusieht, zusätzlich darf, und ob der unbeaufsichtigte Zugriff an ist – ändern unter „Optionen“.");
+        ToolTip.SetTip(_facts, T("Was der, der zusieht, zusätzlich darf, und ob der unbeaufsichtigte Zugriff an ist – ändern unter „Optionen“.", "What the one watching may do besides, and whether unattended access is on – change it under “Options”."));
 
         BuildIncoming();
         return DirectionCard.Build(Direction.Incoming,
@@ -418,7 +418,7 @@ public sealed class SharePanel : UserControl
     {
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Children = { _revoke, _endSession } };
         var arrow = new MatIcon { Icon = "arrow-down", Size = 15, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }.Use(MatIcon.ForegroundProperty, "Mat.DangerText");
-        ToolTip.SetTip(arrow, "Anderer PC → Dieser PC");
+        ToolTip.SetTip(arrow, T("Anderer PC → Dieser PC", "Other PC → This PC"));
         _incomingText.TextWrapping = TextWrapping.NoWrap;
         _incomingText.TextTrimming = TextTrimming.CharacterEllipsis;
         _incomingText.Margin = new Thickness(0, 0, 8, 0);
@@ -439,8 +439,8 @@ public sealed class SharePanel : UserControl
     {
         _optionsArea.Themed(DeskLook.CardTheme);
         _optionsArea.Padding = new Thickness(18, 12, 18, 18);
-        AutomationProperties.SetName(_optionsArea, "Optionen: Zugriff auf diesen PC");
-        var close = Menus.IconButton("x", "Optionen schließen");
+        AutomationProperties.SetName(_optionsArea, T("Optionen: Zugriff auf diesen PC", "Options: Access to this PC"));
+        var close = Menus.IconButton("x", T("Optionen schließen", "Close options"));
         close.Click += (_, _) => OptionsOpen = false;
         var title = new StackPanel
         {
@@ -450,37 +450,37 @@ public sealed class SharePanel : UserControl
             Children =
             {
                 Ui.IconTile("sliders", 26, 14, Tones.Background(Tone.Info), Tones.Text(Tone.Info)),
-                Ui.Colored("Optionen – Zugriff auf diesen PC", "Mat.Text", DeskLook.Type.Card, FontWeight.SemiBold),
+                Ui.Colored(T("Optionen – Zugriff auf diesen PC", "Options – Access to this PC"), "Mat.Text", DeskLook.Type.Card, FontWeight.SemiBold),
             },
         };
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10), Children = { Ui.Docked(close, Dock.Right), title } };
 
         // the share: the server, what the one who watches may do besides, the last uses, the hint
-        _allowance.Children.Add(Ui.Colored("Das darf, wer zusieht, zusätzlich", "Mat.TextMuted", 12));
-        _allowance.Children.Add(AllowRow("clipboard", "Zwischenablage", "Text und Bilder, die du oder der andere kopiert, werden ausgetauscht.", _allowClipboard));
-        _allowance.Children.Add(AllowRow("download", "Dateien empfangen", "Er kann dir Dateien schicken – sie landen nur im Ordner Downloads.", _allowFiles));
-        _allowance.Children.Add(AllowRow("bell", "Ton", "Er hört den Ton dieses PCs mit.", _allowAudio));
-        _allowUsbRow = AllowRow("plug", "USB-Geräte", "Wer steuert, darf USB-Geräte seines PCs hier anschließen – jedes Gerät wird einzeln gefragt, Tastaturen und Mäuse nie.", _allowUsb);
+        _allowance.Children.Add(Ui.Colored(T("Das darf, wer zusieht, zusätzlich", "What the one watching may also do"), "Mat.TextMuted", 12));
+        _allowance.Children.Add(AllowRow("clipboard", T("Zwischenablage", "Clipboard"), T("Text und Bilder, die du oder der andere kopiert, werden ausgetauscht.", "Text and pictures that you or the other person copy are exchanged."), _allowClipboard));
+        _allowance.Children.Add(AllowRow("download", T("Dateien empfangen", "Receive files"), T("Er kann dir Dateien schicken – sie landen nur im Ordner Downloads.", "They can send you files – they only land in the Downloads folder."), _allowFiles));
+        _allowance.Children.Add(AllowRow("bell", T("Ton", "Sound"), T("Er hört den Ton dieses PCs mit.", "They hear the sound of this PC."), _allowAudio));
+        _allowUsbRow = AllowRow("plug", T("USB-Geräte", "USB devices"), T("Wer steuert, darf USB-Geräte seines PCs hier anschließen – jedes Gerät wird einzeln gefragt, Tastaturen und Mäuse nie.", "The one controlling may attach USB devices of their PC here – you are asked for each device, never for keyboards and mice."), _allowUsb);
         _allowUsbRow.IsVisible = OperatingSystem.IsWindows();
         _allowance.Children.Add(_allowUsbRow);
         _allowance.Children.Add(_notices);
-        _shareColumn.Children.Add(ColumnTitle("Freigabe"));
+        _shareColumn.Children.Add(ColumnTitle(T("Freigabe", "Sharing")));
         _shareColumn.Children.Add(new StackPanel { Spacing = 4, Children = { _serverLabel, _server } });
         _shareColumn.Children.Add(_allowance);
         _shareColumn.Children.Add(_allowanceOff);
         _shareColumn.Children.Add(_hint);
 
         // the unattended access: the switch with its state, what it does, the group, the ID, progress and problems, an agent nobody knows
-        _groupRow.Children.Add(Ui.Colored("Das Gerät gehört", "Mat.TextMuted", 12));
+        _groupRow.Children.Add(Ui.Colored(T("Das Gerät gehört", "The device belongs to"), "Mat.TextMuted", 12));
         _groupRow.Children.Add(_group);
-        _unattendedId.Children.Add(Ui.Colored("ID dieses PCs für den unbeaufsichtigten Zugriff", "Mat.TextMuted", 12));
+        _unattendedId.Children.Add(Ui.Colored(T("ID dieses PCs für den unbeaufsichtigten Zugriff", "ID of this PC for unattended access"), "Mat.TextMuted", 12));
         _unattendedId.Children.Add(_unattendedIdText);
         var unattendedRow = new DockPanel
         {
             Children =
             {
                 Ui.Docked(_unattended, Dock.Right),
-                new WrapPanel { Children = { new Border { Margin = new Thickness(0, 0, 10, 0), Child = ColumnTitle("Unbeaufsichtigter Zugriff") }, _unattendedState } },
+                new WrapPanel { Children = { new Border { Margin = new Thickness(0, 0, 10, 0), Child = ColumnTitle(T("Unbeaufsichtigter Zugriff", "Unattended access")) }, _unattendedState } },
             },
         };
         _unattendedColumn.Children.Add(unattendedRow);
@@ -653,13 +653,13 @@ public sealed class SharePanel : UserControl
         var showCode = state.IsOn && state.DeskId is not null;
         var agent = state.Phase == SharePhase.Agent;
         _id.Text = showCode ? state.FormattedId : "––– ––– –––";
-        _password.Text = showCode && !agent ? state.Password : agent ? "kein Kennwort" : "––––––";
+        _password.Text = showCode && !agent ? state.Password : agent ? T("kein Kennwort", "no password") : "––––––";
         _password.FontSize = agent ? 14 : _narrow ? PasswordSizeNarrow : PasswordSize;
         _password.LetterSpacing = agent ? 0 : 3;
         _fixedNote = agent
-            ? "Diese ID gehört dem unbeaufsichtigten Zugriff dieses PCs: sein Agent läuft und hält sie."
+            ? T("Diese ID gehört dem unbeaufsichtigten Zugriff dieses PCs: sein Agent läuft und hält sie.", "This ID belongs to the unattended access of this PC: its agent is running and holds it.")
             : state.FixedIdBusy ? ShareThisPc.FixedIdBusyText
-            : state.IdIsFixed ? $"Das ist die ID dieses PCs: bei jedem Start dieselbe, solange {state.IdKeptDays ?? 90} Tage nicht ohne Nutzung vergehen. Das Kennwort ist bei jedem Start neu." : "";
+            : state.IdIsFixed ? F("Das ist die ID dieses PCs: bei jedem Start dieselbe, solange {0} Tage nicht ohne Nutzung vergehen. Das Kennwort ist bei jedem Start neu.", "This is the ID of this PC: the same at every start, as long as {0} days don’t pass without use. The password is new at every start.", state.IdKeptDays ?? 90) : "";
         _idInfo.IsVisible = showCode && _fixedNote.Length > 0;
         ToolTip.SetTip(_idInfo, _fixedNote);
         AutomationProperties.SetHelpText(_id, _fixedNote);
@@ -684,8 +684,8 @@ public sealed class SharePanel : UserControl
         _allowance.IsVisible = state.IsOn && !agent;
         _allowanceOff.IsVisible = !_allowance.IsVisible;
         _allowanceOff.Text = agent
-            ? "Solange der Agent die ID hält, gelten die Regeln des unbeaufsichtigten Zugriffs."
-            : "Zwischenablage, Dateien und Ton für den, der zusieht, stellst du hier ein, sobald die Freigabe an ist.";
+            ? T("Solange der Agent die ID hält, gelten die Regeln des unbeaufsichtigten Zugriffs.", "As long as the agent holds the ID, the rules of unattended access apply.")
+            : T("Zwischenablage, Dateien und Ton für den, der zusieht, stellst du hier ein, sobald die Freigabe an ist.", "You set clipboard, files and sound for the one watching here once sharing is on.");
         var notices = ShareThisPc.RecentNotices
             .Select(entry => (entry.Time, Line: ShareNotices.Describe(entry.Notice, entry.Anonymous ? AnonymousWords.Name : entry.Viewer)))
             .Where(entry => entry.Line.Length > 0)
@@ -704,60 +704,62 @@ public sealed class SharePanel : UserControl
         switch (state.Phase)
         {
             case SharePhase.Off:
-                _state.Show("Aus", "lock", Tone.Muted);
+                _state.Show(T("Aus", "Off"), "lock", Tone.Muted);
                 ToolTip.SetTip(_state, null);
                 _hint.Text = !allowed
-                    ? "Ein Administrator hat das Freigeben dieses PCs ausgeschaltet."
+                    ? T("Ein Administrator hat das Freigeben dieses PCs ausgeschaltet.", "An administrator has turned off sharing this PC.")
                     : !any
-                        ? "Diese App braucht einen Server (MatGate oder MatDesk), über den sie freigibt – trag ihn unter Einstellungen › Server ein."
-                        : "Solange der Schalter an ist und MatDesk läuft, steht oben die ID dieses PCs mit einem Kennwort. Wer beides kennt, kann fragen – und bekommt erst nach deinem Ja etwas zu sehen.";
-                (_shareProblemShort, _shareProblem) = !allowed ? ("Vom Administrator gesperrt", _hint.Text) : !any ? ("Erst einen Server einrichten (Einstellungen › Server)", _hint.Text) : ("", "");
+                        ? T("Diese App braucht einen Server (MatGate oder MatDesk), über den sie freigibt – trag ihn unter Einstellungen › Server ein.", "This app needs a server (MatGate or MatDesk) to share through – add it under Settings › Server.")
+                        : T("Solange der Schalter an ist und MatDesk läuft, steht oben die ID dieses PCs mit einem Kennwort. Wer beides kennt, kann fragen – und bekommt erst nach deinem Ja etwas zu sehen.", "As long as the switch is on and MatDesk is running, the ID of this PC and a password are shown above. Whoever knows both can ask – and sees nothing until you say yes.");
+                (_shareProblemShort, _shareProblem) = !allowed ? (T("Vom Administrator gesperrt", "Blocked by the administrator"), _hint.Text) : !any ? (T("Erst einen Server einrichten (Einstellungen › Server)", "Set up a server first (Settings › Server)"), _hint.Text) : ("", "");
                 break;
             case SharePhase.Connecting:
-                _state.Show("Verbinde …", "refresh", Tone.Info);
+                _state.Show(T("Verbinde …", "Connecting …"), "refresh", Tone.Info);
                 ToolTip.SetTip(_state, null);
                 _hint.Text = state.Problem ?? "";
                 (_shareProblemShort, _shareProblem) = (Shortened(state.Problem ?? ""), state.Problem ?? "");
                 break;
             case SharePhase.Online:
-                _state.Show("Bereit", "check", Tone.Success);
-                ToolTip.SetTip(_state, "Bereit – wartet auf jemanden");
-                _hint.Text = "Gib die ID und das Kennwort nur weiter, wenn du den anderen kennst. Jeder Zugriff wird bei dir erfragt; mit „Beenden“ in der roten Leiste beendest du eine Sitzung.";
+                _state.Show(T("Bereit", "Ready"), "check", Tone.Success);
+                ToolTip.SetTip(_state, T("Bereit – wartet auf jemanden", "Ready – waiting for somebody"));
+                _hint.Text = T("Gib die ID und das Kennwort nur weiter, wenn du den anderen kennst. Jeder Zugriff wird bei dir erfragt; mit „Beenden“ in der roten Leiste beendest du eine Sitzung.", "Only pass on the ID and password if you know the other person. You are asked before every access; “End” in the red bar ends a session.");
                 break;
             case SharePhase.Asking:
                 // short: who asks and for what is in the box under the tiles (and the tip)
-                _state.Show("Anfrage", "alert", Tone.Warning);
-                ToolTip.SetTip(_state, (state.Anonymous ? AnonymousWords.Banner + " – " : "") + $"{AnonymousWords.Who(state.Viewer, state.Anonymous)} möchte Ihren {(state.AskedMode == DeskModes.View ? "Bildschirm ansehen" : "PC steuern")}");
+                _state.Show(T("Anfrage", "Request"), "alert", Tone.Warning);
+                ToolTip.SetTip(_state, (state.Anonymous ? AnonymousWords.Banner + " – " : "") + (state.AskedMode == DeskModes.View
+                    ? F("{0} möchte Ihren Bildschirm ansehen", "{0} wants to view your screen", AnonymousWords.Who(state.Viewer, state.Anonymous))
+                    : F("{0} möchte Ihren PC steuern", "{0} wants to control your PC", AnonymousWords.Who(state.Viewer, state.Anonymous))));
                 _hint.Text = "";
                 break;
             case SharePhase.Watching:
-                _state.Show(state.IsViewing ? "Wird angesehen" : "Wird gesteuert", state.IsViewing ? "eye" : "keyboard", Tone.Danger);
+                _state.Show(state.IsViewing ? T("Wird angesehen", "Being viewed") : T("Wird gesteuert", "Being controlled"), state.IsViewing ? "eye" : "keyboard", Tone.Danger);
                 ShowWatchingTip(state);
-                _hint.Text = "Ein roter Rahmen und eine Leiste zeigen das auf jedem Bildschirm. „Beenden“ in der Leiste beendet die Sitzung" + (state.IsViewing ? "." : "; „Nur noch ansehen lassen“ nimmt ihm Maus und Tastatur wieder weg.");
+                _hint.Text = T("Ein roter Rahmen und eine Leiste zeigen das auf jedem Bildschirm. „Beenden“ in der Leiste beendet die Sitzung", "A red frame and a bar show this on every screen. “End” in the bar ends the session") + (state.IsViewing ? "." : T("; „Nur noch ansehen lassen“ nimmt ihm Maus und Tastatur wieder weg.", "; “Allow viewing only” takes mouse and keyboard away from them again."));
                 break;
             case SharePhase.Agent:
-                _state.Show("Über den Agent erreichbar", "check", Tone.Success);
-                ToolTip.SetTip(_state, "Erreichbar über den unbeaufsichtigten Zugriff");
-                _hint.Text = $"Der Agent dieses PCs ist mit „{state.ServerName}“ verbunden und hält diese ID – diese App meldet keinen zweiten Host mit derselben ID an. Wer zugreifen darf, steht beim unbeaufsichtigten Zugriff (dein Konto, die Gruppe). Ein Kennwort gibt es dafür nicht. Geht der Agent weg, übernimmt die App die ID.";
+                _state.Show(T("Über den Agent erreichbar", "Reachable through the agent"), "check", Tone.Success);
+                ToolTip.SetTip(_state, T("Erreichbar über den unbeaufsichtigten Zugriff", "Reachable through unattended access"));
+                _hint.Text = F("Der Agent dieses PCs ist mit „{0}“ verbunden und hält diese ID – diese App meldet keinen zweiten Host mit derselben ID an. Wer zugreifen darf, steht beim unbeaufsichtigten Zugriff (dein Konto, die Gruppe). Ein Kennwort gibt es dafür nicht. Geht der Agent weg, übernimmt die App die ID.", "The agent of this PC is connected to “{0}” and holds this ID – this app does not register a second host with the same ID. Who may access it is set under unattended access (your account, the group). There is no password for it. If the agent goes away, the app takes over the ID.", state.ServerName);
                 break;
             case SharePhase.Reconnecting when state.DeskId is null:
                 // MatDesk started with the switch on and the server was not there (yet): it keeps trying.
-                _state.Show("Wartet auf den Server", "refresh", Tone.Warning);
+                _state.Show(T("Wartet auf den Server", "Waiting for the server"), "refresh", Tone.Warning);
                 ToolTip.SetTip(_state, null);
-                _hint.Text = $"{state.Problem} Die App versucht es weiter; der Schalter bleibt an.";
-                (_shareProblemShort, _shareProblem) = ("Server antwortet nicht – wird weiter versucht", _hint.Text);
+                _hint.Text = F("{0} Die App versucht es weiter; der Schalter bleibt an.", "{0} The app keeps trying; the switch stays on.", state.Problem);
+                (_shareProblemShort, _shareProblem) = (T("Server antwortet nicht – wird weiter versucht", "Server not responding – still trying"), _hint.Text);
                 break;
             case SharePhase.Reconnecting:
-                _state.Show("Verbindung unterbrochen", "refresh", Tone.Warning);
+                _state.Show(T("Verbindung unterbrochen", "Connection interrupted"), "refresh", Tone.Warning);
                 ToolTip.SetTip(_state, null);
-                _hint.Text = "Die App verbindet sich wieder; die ID bleibt zwei Minuten deine.";
-                (_shareProblemShort, _shareProblem) = ("Verbindet sich wieder – die ID bleibt zwei Minuten", _hint.Text);
+                _hint.Text = T("Die App verbindet sich wieder; die ID bleibt zwei Minuten deine.", "The app is reconnecting; the ID stays yours for two minutes.");
+                (_shareProblemShort, _shareProblem) = (T("Verbindet sich wieder – die ID bleibt zwei Minuten", "Reconnecting – the ID stays for two minutes"), _hint.Text);
                 break;
             default:
-                _state.Show("Nicht möglich", "x-circle", Tone.Danger);
+                _state.Show(T("Nicht möglich", "Not possible"), "x-circle", Tone.Danger);
                 ToolTip.SetTip(_state, null);
-                _hint.Text = state.Problem ?? "Der Server hat diesen PC abgewiesen.";
-                (_shareProblemShort, _shareProblem) = ("Der Server lässt die Freigabe nicht zu", _hint.Text);
+                _hint.Text = state.Problem ?? T("Der Server hat diesen PC abgewiesen.", "The server refused this PC.");
+                (_shareProblemShort, _shareProblem) = (T("Der Server lässt die Freigabe nicht zu", "The server does not allow sharing"), _hint.Text);
                 break;
         }
 
@@ -790,10 +792,10 @@ public sealed class SharePanel : UserControl
         if (asking)
         {
             var view = state.AskedMode == DeskModes.View;
-            _incomingText.Text = (state.Anonymous ? AnonymousWords.Banner + " – " : "") + (view ? $"{who} möchte Ihren Bildschirm ansehen" : $"{who} möchte Ihren PC steuern");
+            _incomingText.Text = (state.Anonymous ? AnonymousWords.Banner + " – " : "") + (view ? F("{0} möchte Ihren Bildschirm ansehen", "{0} wants to view your screen", who) : F("{0} möchte Ihren PC steuern", "{0} wants to control your PC", who));
             ToolTip.SetTip(_incomingText, _incomingText.Text);
-            _incomingMode.Show(view ? "Nur ansehen" : "Steuern", view ? "eye" : "keyboard", Tone.Muted);
-            _incomingNote.Text = "Die Frage steht auf dem Bildschirm: „Zulassen“ oder „Ablehnen“.";
+            _incomingMode.Show(view ? T("Nur ansehen", "View only") : T("Steuern", "Control"), view ? "eye" : "keyboard", Tone.Muted);
+            _incomingNote.Text = T("Die Frage steht auf dem Bildschirm: „Zulassen“ oder „Ablehnen“.", "The question is on the screen: “Allow” or “Decline”.");
             _incomingNote.IsVisible = true;
             _revoke.IsVisible = false;
             _endSession.IsVisible = false;
@@ -807,8 +809,8 @@ public sealed class SharePanel : UserControl
         {
             _countdown.Start();
         }
-        _incomingMode.Show(viewing ? "Nur ansehen" : "Steuert", viewing ? "eye" : "keyboard", Tone.Muted);
-        _incomingNote.Text = state.ControlRequested ? $"{who} möchte jetzt steuern – die Frage steht auf dem Bildschirm (ohne Antwort gilt: nein)." : "";
+        _incomingMode.Show(viewing ? T("Nur ansehen", "View only") : T("Steuert", "Controlling"), viewing ? "eye" : "keyboard", Tone.Muted);
+        _incomingNote.Text = state.ControlRequested ? F("{0} möchte jetzt steuern – die Frage steht auf dem Bildschirm (ohne Antwort gilt: nein).", "{0} wants to take control now – the question is on the screen (no answer means no).", who) : "";
         _incomingNote.IsVisible = _incomingNote.Text.Length > 0;
         _revoke.IsVisible = state.IsSteered;
         _endSession.IsVisible = true;
@@ -831,23 +833,23 @@ public sealed class SharePanel : UserControl
             var parts = new List<(string Icon, string Text)>();
             if (allowed.Clipboard)
             {
-                parts.Add(("clipboard", "Zwischenablage"));
+                parts.Add(("clipboard", T("Zwischenablage", "Clipboard")));
             }
 
             if (allowed.Files)
             {
-                parts.Add(("download", "Dateien"));
+                parts.Add(("download", T("Dateien", "Files")));
             }
 
             if (allowed.Audio)
             {
-                parts.Add(("bell", "Ton"));
+                parts.Add(("bell", T("Ton", "Sound")));
             }
 
-            _facts.Children.Add(Fact(null, "Erlaubt:", "Mat.TextMuted"));
+            _facts.Children.Add(Fact(null, T("Erlaubt:", "Allowed:"), "Mat.TextMuted"));
             if (parts.Count == 0)
             {
-                _facts.Children.Add(Fact("eye", "nur das Bild", "Mat.Text"));
+                _facts.Children.Add(Fact("eye", T("nur das Bild", "picture only"), "Mat.Text"));
             }
 
             foreach (var (icon, text) in parts)
@@ -859,7 +861,7 @@ public sealed class SharePanel : UserControl
             _facts.Children.Add(Fact(null, "·", "Mat.TextFaint"));
         }
 
-        _facts.Children.Add(Fact("shield", $"Unbeaufsichtigt: {_unattendedShort}", _unattendedTone == Tone.Muted ? "Mat.TextMuted" : Tones.Text(_unattendedTone)));
+        _facts.Children.Add(Fact("shield", F("Unbeaufsichtigt: {0}", "Unattended: {0}", _unattendedShort), _unattendedTone == Tone.Muted ? "Mat.TextMuted" : Tones.Text(_unattendedTone)));
     }
 
     private static StackPanel Fact(string? icon, string text, string colour, bool wordShown = true)
@@ -887,7 +889,7 @@ public sealed class SharePanel : UserControl
         var state = ShareThisPc.State;
         if (state.IsOn && state.DeskId is not null && state.FixedIdBusy && state.Phase != SharePhase.Agent)
         {
-            lines.Add(("Feste ID belegt – diese ID gilt nur für diesen Start", ShareThisPc.FixedIdBusyText, Tone.Warning));
+            lines.Add((T("Feste ID belegt – diese ID gilt nur für diesen Start", "Fixed ID in use – this ID is for this start only"), ShareThisPc.FixedIdBusyText, Tone.Warning));
         }
 
         if (_shareProblem.Length > 0)
@@ -897,12 +899,12 @@ public sealed class SharePanel : UserControl
 
         if (_switchError.Length > 0)
         {
-            lines.Add(("Nicht freigegeben: " + Shortened(_switchError), _switchError, Tone.Danger));
+            lines.Add((T("Nicht freigegeben: ", "Not shared: ") + Shortened(_switchError), _switchError, Tone.Danger));
         }
 
         if (UnattendedAccess.HasUnknownAgent && !AccessPolicy.IsUnattendedDisabled)
         {
-            lines.Add(("Unbekannter MatGate-Agent auf diesem PC – „Optionen“", _orphan.Text ?? "", Tone.Warning));
+            lines.Add((T("Unbekannter MatGate-Agent auf diesem PC – „Optionen“", "Unknown MatGate agent on this PC – “Options”"), _orphan.Text ?? "", Tone.Warning));
         }
 
         if (!Unchanged(ref _problemsKey, string.Join("\n", lines.Select(line => $"{line.Tone}|{line.Text}|{line.Whole}"))))
@@ -967,39 +969,42 @@ public sealed class SharePanel : UserControl
         _unattendedIdText.Text = state is null ? "" : DeskApi.FormatId(state.DeskId);
         if (!available)
         {
-            ShowUnattendedState("Nicht verfügbar", "x-circle", Tone.Muted, "nicht verfügbar");
-            _unattendedHint.Text = "Den unbeaufsichtigten Zugriff gibt es für Windows (x64) und macOS.";
+            ShowUnattendedState(T("Nicht verfügbar", "Not available"), "x-circle", Tone.Muted, T("nicht verfügbar", "not available"));
+            _unattendedHint.Text = T("Den unbeaufsichtigten Zugriff gibt es für Windows (x64) und macOS.", "Unattended access is available for Windows (x64) and macOS.");
             return;
         }
 
         if (!allowed)
         {
-            ShowUnattendedState("Gesperrt", "lock", Tone.Muted, "gesperrt");
-            _unattendedHint.Text = "Ein Administrator hat den unbeaufsichtigten Zugriff ausgeschaltet.";
+            ShowUnattendedState(T("Gesperrt", "Blocked"), "lock", Tone.Muted, T("gesperrt", "blocked"));
+            _unattendedHint.Text = T("Ein Administrator hat den unbeaufsichtigten Zugriff ausgeschaltet.", "An administrator has turned off unattended access.");
             return;
         }
 
         if (state is { ServerRemovalPending: true })
         {
-            ShowUnattendedState("Wird abgebaut", "refresh", Tone.Warning, "wird abgebaut");
-            _unattendedHint.Text = "Der Agent ist entfernt; der Server wurde nicht erreicht. Die App versucht es beim nächsten Start noch einmal.";
+            ShowUnattendedState(T("Wird abgebaut", "Being removed"), "refresh", Tone.Warning, T("wird abgebaut", "being removed"));
+            _unattendedHint.Text = T("Der Agent ist entfernt; der Server wurde nicht erreicht. Die App versucht es beim nächsten Start noch einmal.", "The agent has been removed; the server could not be reached. The app will try again at the next start.");
             return;
         }
 
         if (on && state is not null)
         {
             var server = DeskServers.Find(state.ServerId);
-            ShowUnattendedState("Eingerichtet", "check", Tone.Success, "an");
-            _unattendedHint.Text = $"Dieser PC ist über „{server?.Name ?? "den Server"}“ jederzeit erreichbar – ohne dass jemand davor sitzt: {(state.Assigned == DeviceAssignment.Group ? $"für die Mitglieder der Gruppe „{state.GroupName}“" : "mit deinem Konto")} – und für die Administratoren des Servers, die dort jede Verbindung benutzen dürfen. Der Agent läuft als Dienst; sein Symbol im Infobereich zeigt, wenn jemand zusieht. Ausschalten entfernt ihn wieder.";
+            ShowUnattendedState(T("Eingerichtet", "Set up"), "check", Tone.Success, T("an", "on"));
+            _unattendedHint.Text = F("Dieser PC ist über „{0}“ jederzeit erreichbar – ohne dass jemand davor sitzt: {1} – und für die Administratoren des Servers, die dort jede Verbindung benutzen dürfen. Der Agent läuft als Dienst; sein Symbol im Infobereich zeigt, wenn jemand zusieht. Ausschalten entfernt ihn wieder.",
+                "This PC can be reached through “{0}” at any time – without anybody sitting in front of it: {1} – and for the administrators of the server, who may use every connection there. The agent runs as a service; its icon in the notification area shows when somebody is watching. Turning it off removes it again.",
+                server?.Name ?? T("den Server", "the server"),
+                state.Assigned == DeviceAssignment.Group ? F("für die Mitglieder der Gruppe „{0}“", "for the members of the group “{0}”", state.GroupName) : T("mit deinem Konto", "with your account"));
             return;
         }
 
-        ShowUnattendedState("Aus", "lock", Tone.Muted, "aus");
+        ShowUnattendedState(T("Aus", "Off"), "lock", Tone.Muted, T("aus", "off"));
         _unattendedHint.Text = account is null
-            ? "Zuerst einen Server einrichten."
+            ? T("Zuerst einen Server einrichten.", "Set up a server first.")
             : !account.IsSignedIn
-                ? $"Zuerst bei „{account.Name}“ anmelden: Der PC wird auf dem Server deinem Konto zugeordnet."
-                : "Dieser PC lässt sich dann von deinem Konto aus steuern, ohne dass jemand davor sitzt: auch bei gesperrtem Bildschirm und nach einem Neustart. Dazu richtet die App den MatGate-Agent als Dienst ein – das braucht Administratorrechte (Windows fragt, macOS fragt nach dem Kennwort).";
+                ? F("Zuerst bei „{0}“ anmelden: Der PC wird auf dem Server deinem Konto zugeordnet.", "Sign in to “{0}” first: the PC is assigned to your account on the server.", account.Name)
+                : T("Dieser PC lässt sich dann von deinem Konto aus steuern, ohne dass jemand davor sitzt: auch bei gesperrtem Bildschirm und nach einem Neustart. Dazu richtet die App den MatGate-Agent als Dienst ein – das braucht Administratorrechte (Windows fragt, macOS fragt nach dem Kennwort).", "This PC can then be controlled from your account without anybody sitting in front of it: even with a locked screen and after a restart. For this the app sets up the MatGate agent as a service – that needs administrator rights (Windows asks, macOS asks for the password).");
     }
 
     // The pill in the options and the short word in the tile ("Unbeaufsichtigt: an").
@@ -1018,9 +1023,9 @@ public sealed class SharePanel : UserControl
         _removeOrphan.IsVisible = unknown;
         if (unknown)
         {
-            _orphan.Show("Auf diesem PC läuft ein MatGate-Agent, von dem diese App nichts mehr weiß (die Einstellungen sind verloren oder ein Einrichten wurde unterbrochen). Wurde er von dieser App eingerichtet, kann er so entfernt werden; ein von Hand installierter bleibt.", InfoSeverity.Warning);
+            _orphan.Show(T("Auf diesem PC läuft ein MatGate-Agent, von dem diese App nichts mehr weiß (die Einstellungen sind verloren oder ein Einrichten wurde unterbrochen). Wurde er von dieser App eingerichtet, kann er so entfernt werden; ein von Hand installierter bleibt.", "A MatGate agent is running on this PC that this app no longer knows about (the settings were lost or a setup was interrupted). If this app set it up, it can be removed here; one installed by hand stays."), InfoSeverity.Warning);
         }
-        else if (_orphan.IsVisible && _orphan.Text?.StartsWith("Auf diesem PC läuft", StringComparison.Ordinal) == true)
+        else if (_orphan.IsVisible && _orphan.Text?.StartsWith(T("Auf diesem PC läuft", "A MatGate agent is running on this PC"), StringComparison.Ordinal) == true)
         {
             _orphan.Hide();
         }
@@ -1071,18 +1076,18 @@ public sealed class SharePanel : UserControl
 
             if (status.Problem is not null)
             {
-                ShowUnattendedState("Eingerichtet", "alert", Tone.Warning, "an – mit Problem");
+                ShowUnattendedState(T("Eingerichtet", "Set up"), "alert", Tone.Warning, T("an – mit Problem", "on – with a problem"));
                 _unattendedMessage.Show(status.Problem, InfoSeverity.Warning);
             }
             else if (status.Online == true)
             {
-                ShowUnattendedState("Eingerichtet – der Agent ist verbunden", "check", Tone.Success, "an");
+                ShowUnattendedState(T("Eingerichtet – der Agent ist verbunden", "Set up – the agent is connected"), "check", Tone.Success, T("an", "on"));
                 _unattendedMessage.Hide();
             }
             else if (status.Online == false)
             {
-                ShowUnattendedState("Eingerichtet – der Agent ist nicht verbunden", "alert", Tone.Warning, "an – Agent nicht verbunden");
-                _unattendedMessage.Show("Der Server sieht den Agent im Moment nicht. Ist dieser PC aus oder offline? Läuft der Dienst „Matgate Agent“?", InfoSeverity.Warning);
+                ShowUnattendedState(T("Eingerichtet – der Agent ist nicht verbunden", "Set up – the agent is not connected"), "alert", Tone.Warning, T("an – Agent nicht verbunden", "on – agent not connected"));
+                _unattendedMessage.Show(T("Der Server sieht den Agent im Moment nicht. Ist dieser PC aus oder offline? Läuft der Dienst „Matgate Agent“?", "The server does not see the agent right now. Is this PC off or offline? Is the “Matgate Agent” service running?"), InfoSeverity.Warning);
             }
         }
         catch (OperationCanceledException)
@@ -1093,12 +1098,12 @@ public sealed class SharePanel : UserControl
     private async Task LoadGroupsAsync()
     {
         var account = Server;
-        var choices = new List<GroupItem> { new(null, "Nur meinem Konto") };
+        var choices = new List<GroupItem> { new(null, T("Nur meinem Konto", "Only my account")) };
         if (account is { IsSignedIn: true } && UnattendedAccess.IsAvailableHere && UnattendedAccess.Current is null)
         {
             try
             {
-                choices.AddRange((await UnattendedAccess.GroupsAsync(account.Id)).Select(group => new GroupItem(group.Id, $"Der Gruppe „{group.Name}“", group.Name)));
+                choices.AddRange((await UnattendedAccess.GroupsAsync(account.Id)).Select(group => new GroupItem(group.Id, F("Der Gruppe „{0}“", "The group “{0}”", group.Name), group.Name)));
             }
             catch (BusinessException)
             {
@@ -1132,7 +1137,7 @@ public sealed class SharePanel : UserControl
             {
                 if ((Server ?? DeskServers.Default()) is not { } account)
                 {
-                    throw new BusinessException("Zuerst einen Server einrichten (Einstellungen › Server).");
+                    throw new BusinessException(T("Zuerst einen Server einrichten (Einstellungen › Server).", "Set up a server first (Settings › Server)."));
                 }
 
                 _busy = true;
@@ -1167,14 +1172,16 @@ public sealed class SharePanel : UserControl
             {
                 if (Server is not { } account)
                 {
-                    throw new BusinessException("Zuerst einen Server einrichten (Einstellungen › Server).");
+                    throw new BusinessException(T("Zuerst einen Server einrichten (Einstellungen › Server).", "Set up a server first (Settings › Server)."));
                 }
 
                 var group = ChosenGroup;
-                var who = group is null ? $"„{account.DisplayName.NullIfEmpty() ?? account.UserName.NullIfEmpty() ?? "dein Konto"}“" : $"die Mitglieder der Gruppe „{(_group.SelectedItem as GroupItem)?.GroupName}“";
-                var agreed = await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Unbeaufsichtigten Zugriff einrichten?",
-                    $"Dieser PC ist danach über „{account.Name}“ jederzeit erreichbar, auch ohne dass jemand davor sitzt – für {who} und für die Administratoren dieses Servers (sie dürfen dort jede Verbindung benutzen). Diese App richtet dafür den MatGate-Agent als Dienst ein und fragt dazu nach Administratorrechten. Der Agent zeigt nur den Bildschirm und nimmt keine Programme vom Server an. Mit dem Schalter lässt es sich wieder ausschalten.",
-                    "Einrichten");
+                var who = group is null ? T("„", "“") + (account.DisplayName.NullIfEmpty() ?? account.UserName.NullIfEmpty() ?? T("dein Konto", "your account")) + T("“", "”") : F("die Mitglieder der Gruppe „{0}“", "the members of the group “{0}”", (_group.SelectedItem as GroupItem)?.GroupName);
+                var agreed = await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Unbeaufsichtigten Zugriff einrichten?", "Set up unattended access?"),
+                    F("Dieser PC ist danach über „{0}“ jederzeit erreichbar, auch ohne dass jemand davor sitzt – für {1} und für die Administratoren dieses Servers (sie dürfen dort jede Verbindung benutzen). Diese App richtet dafür den MatGate-Agent als Dienst ein und fragt dazu nach Administratorrechten. Der Agent zeigt nur den Bildschirm und nimmt keine Programme vom Server an. Mit dem Schalter lässt es sich wieder ausschalten.",
+                        "This PC can then be reached through “{0}” at any time, even without anybody sitting in front of it – for {1} and for the administrators of this server (they may use every connection there). For this the app sets up the MatGate agent as a service and asks for administrator rights. The agent only shows the screen and takes no programs from the server. The switch turns it off again.",
+                        account.Name, who),
+                    T("Einrichten", "Set up"));
                 if (!agreed)
                 {
                     return;
@@ -1187,12 +1194,14 @@ public sealed class SharePanel : UserControl
                 catch (ReplacementNeededException needed)
                 {
                     // The agent on this PC is somebody else's (a supporter's permanent access, another server): it said so and changed nothing. Only the user's yes repeats the setup with --replace.
-                    var replace = await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Bestehende Fernwartung ersetzen?",
-                        $"Auf diesem PC ist schon {needed.Existing ?? "eine andere Fernwartung"} eingerichtet (MatGate-Agent). Wenn Sie fortfahren, wird sie durch den unbeaufsichtigten Zugriff über „{account.Name}“ ersetzt. Die bisherige Person kann dann nicht mehr auf diesen PC zugreifen; ihr Eintrag bleibt auf deren Server stehen, sie kann ihn dort entfernen.",
-                        "Ersetzen");
+                    var replace = await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Bestehende Fernwartung ersetzen?", "Replace existing remote support?"),
+                        F("Auf diesem PC ist schon {0} eingerichtet (MatGate-Agent). Wenn Sie fortfahren, wird sie durch den unbeaufsichtigten Zugriff über „{1}“ ersetzt. Die bisherige Person kann dann nicht mehr auf diesen PC zugreifen; ihr Eintrag bleibt auf deren Server stehen, sie kann ihn dort entfernen.",
+                            "{0} is already set up on this PC (MatGate agent). If you continue, it is replaced by unattended access through “{1}”. The previous person can then no longer access this PC; their entry stays on their server, they can remove it there.",
+                            needed.Existing ?? T("eine andere Fernwartung", "Another remote support"), account.Name),
+                        T("Ersetzen", "Replace"));
                     if (!replace)
                     {
-                        _unattendedMessage.Show("Nichts geändert: die bestehende Fernwartung bleibt.", InfoSeverity.Info);
+                        _unattendedMessage.Show(T("Nichts geändert: die bestehende Fernwartung bleibt.", "Nothing changed: the existing remote support stays."), InfoSeverity.Info);
                         return;
                     }
 

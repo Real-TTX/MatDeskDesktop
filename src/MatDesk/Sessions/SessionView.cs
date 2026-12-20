@@ -40,11 +40,11 @@ public sealed partial class SessionView : UserControl, IScreenHost
     private readonly TextBlock _overlayTitle = new() { HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, FontSize = MatTokens.Type.FsXl, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _overlayText = new() { HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 460 };
     private readonly Border _overlay = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(28, 22), CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1), MaxWidth = 540 };
-    private readonly Button _reconnect = Ui.Button("refresh", "Neu verbinden", "MatButton.Primary");
-    private readonly Button _secureAttention = Ui.Button("keyboard", "Strg+Alt+Entf");
-    private readonly Button _fullScreen = Ui.Button("zoom-in", "Vollbild");
+    private readonly Button _reconnect = Ui.Button("refresh", T("Neu verbinden", "Reconnect"), "MatButton.Primary");
+    private readonly Button _secureAttention = Ui.Button("keyboard", T("Strg+Alt+Entf", "Ctrl+Alt+Del"));
+    private readonly Button _fullScreen = Ui.Button("zoom-in", T("Vollbild", "Full screen"));
     private readonly Button _dock = new();
-    private readonly Button _disconnect = Ui.Button("power", "Trennen", Look.DeskLook.DangerButton);
+    private readonly Button _disconnect = Ui.Button("power", T("Trennen", "Disconnect"), Look.DeskLook.DangerButton);
     private readonly HashSet<PhysicalKey> _keysDown = [];
     private WriteableBitmap? _bitmap;
     private DeskScreen? _backend;
@@ -65,7 +65,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         TakeWish();
         this.Use(BackgroundProperty, "Mat.Surface");
 
-        _state.Text = $"{target.FormattedId} über „{target.ServerName}“";
+        _state.Text = F("{0} über „{1}“", "{0} via “{1}”", target.FormattedId, target.ServerName);
         _state.Themed("MatText.Muted");
         _reconnect.IsVisible = false;
         _reconnect.Click += (_, _) => Start();
@@ -76,9 +76,9 @@ public sealed partial class SessionView : UserControl, IScreenHost
         };
         _fullScreen.Click += (_, _) => ToggleFullScreen();
         _dock.Click += (_, _) => DockRequested?.Invoke(this, EventArgs.Empty);
-        _disconnect.Click += (_, _) => Stop("Getrennt.");
+        _disconnect.Click += (_, _) => Stop(T("Getrennt.", "Disconnected."));
         IsDocked = false;
-        AutomationProperties.SetName(_surface, $"Bildschirm von {target.Title}");
+        AutomationProperties.SetName(_surface, F("Bildschirm von {0}", "Screen of {0}", target.Title));
 
         // The bar above the session: state, the name of the other computer and the server it goes through; Strg+Alt+Entf, Vollbild,
         // Abdocken, Trennen. Below it the status bar (SessionView.Status).
@@ -195,8 +195,8 @@ public sealed partial class SessionView : UserControl, IScreenHost
         set
         {
             _isDocked = value;
-            _dock.Content = new IconLabel { Icon = value ? "external" : "sidebar", Text = value ? "Abdocken" : "Andocken" };
-            ToolTip.SetTip(_dock, value ? "In einem eigenen Fenster zeigen" : "Als Tab ins Hauptfenster");
+            _dock.Content = new IconLabel { Icon = value ? "external" : "sidebar", Text = value ? T("Abdocken", "Undock") : T("Andocken", "Dock") };
+            ToolTip.SetTip(_dock, value ? T("In einem eigenen Fenster zeigen", "Show in a window of its own") : T("Als Tab ins Hauptfenster", "Move to a tab of the main window"));
         }
     }
 
@@ -223,7 +223,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
     public PixelSize PictureSize => _bitmap?.PixelSize ?? default;
 
     /// <summary>The way the session goes, in words (the tip of the name, the status).</summary>
-    internal string RouteText() => $"Über „{_target.ServerName}“ – der Server reicht Bild, Maus und Tastatur zwischen den beiden PCs durch";
+    internal string RouteText() => F("Über „{0}“ – der Server reicht Bild, Maus und Tastatur zwischen den beiden PCs durch", "Via “{0}” – the server passes picture, mouse and keyboard between the two PCs", _target.ServerName);
 
     /// <summary>Asks (when the setting says so) before a connected session is closed; true: close it.</summary>
     public async Task<bool> ConfirmCloseAsync()
@@ -233,7 +233,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
             return true;
         }
 
-        return await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Sitzung trennen?", $"Die Verbindung zu „{_target.Title}“ wird getrennt. Auf dem anderen PC läuft alles weiter.", "Trennen");
+        return await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Sitzung trennen?", "Disconnect the session?"), F("Die Verbindung zu „{0}“ wird getrennt. Auf dem anderen PC läuft alles weiter.", "The connection to “{0}” will be closed. Everything keeps running on the other PC.", _target.Title), T("Trennen", "Disconnect"));
     }
 
     /// <summary>Ends the session for good (its tab or window closes).</summary>
@@ -249,7 +249,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _run?.Cancel();
         _run = new CancellationTokenSource();
         var token = _run.Token;
-        ShowState("Verbinde …", "refresh", Tone.Accent, "Verbinde …", $"Verbinde mit {_target.FormattedId} über „{_target.ServerName}“.", "refresh");
+        ShowState(T("Verbinde …", "Connecting…"), "refresh", Tone.Accent, T("Verbinde …", "Connecting…"), F("Verbinde mit {0} über „{1}“.", "Connecting to {0} via “{1}”.", _target.FormattedId, _target.ServerName), "refresh");
         _reconnect.IsVisible = false;
         _ = Task.Run(() => RunAsync(token), token);
     }
@@ -262,7 +262,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
             // H.264 when switched on and the decoder is there - fetched from Cisco's server the first time; tiles when that does not work.
             if (H264Codec.NeedsFetch)
             {
-                Ui.Post(() => ShowState("Verbinde …", "refresh", Tone.Accent, "Lade den H.264-Decoder …", "Beim ersten Mal lädt die App den Decoder (OpenH264) von Cisco. Das dauert einen Moment.", "refresh"));
+                Ui.Post(() => ShowState(T("Verbinde …", "Connecting…"), "refresh", Tone.Accent, T("Lade den H.264-Decoder …", "Loading the H.264 decoder…"), T("Beim ersten Mal lädt die App den Decoder (OpenH264) von Cisco. Das dauert einen Moment.", "The first time, the app downloads the decoder (OpenH264) from Cisco. This takes a moment."), "refresh"));
             }
 
             // step 14 A: the computer's settings may ask for the lossless tiles - then the decoder is not even fetched
@@ -295,7 +295,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
             RequestDraw();
             Ui.Post(() =>
             {
-                ShowState("Verbunden", "check", Tone.Success, null);
+                ShowState(T("Verbunden", "Connected"), "check", Tone.Success, null);
                 StartStatus();
                 _surface.Focus();
                 ApplyCapabilities(backend.Capabilities);
@@ -311,14 +311,14 @@ public sealed partial class SessionView : UserControl, IScreenHost
             }
             else
             {
-                Ui.Post(() => Ended(reason is { Length: > 0 } ? $"Die Sitzung wurde beendet: {reason}" : "Die Sitzung wurde beendet."));
+                Ui.Post(() => Ended(reason is { Length: > 0 } ? F("Die Sitzung wurde beendet: {0}", "The session was ended: {0}", reason) : T("Die Sitzung wurde beendet.", "The session was ended.")));
             }
         }
         catch (OperationCanceledException)
         {
             if (!token.IsCancellationRequested)
             {
-                Ui.Post(() => Ended("Abgebrochen."));
+                Ui.Post(() => Ended(T("Abgebrochen.", "Canceled.")));
             }
         }
         catch (DeskDeniedException exception)
@@ -335,7 +335,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         {
             // Whatever else goes wrong (a time-out, a bug): the session says so instead of staying on "Verbinde …" for ever.
             Log.Error($"Desk session {_target.DeskId}: {exception.GetType().Name}", exception);
-            Ui.Post(() => Ended($"Die Verbindung ist fehlgeschlagen: {exception.Message}"));
+            Ui.Post(() => Ended(F("Die Verbindung ist fehlgeschlagen: {0}", "The connection failed: {0}", exception.Message)));
         }
         finally
         {
@@ -395,7 +395,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         ResetScreens();
         ResetLimit();
         OfferRemember();
-        ShowState("Getrennt", "x-circle", Tone.Muted, "Getrennt", message, "x-circle");
+        ShowState(T("Getrennt", "Disconnected"), "x-circle", Tone.Muted, T("Getrennt", "Disconnected"), message, "x-circle");
         _reconnect.IsVisible = true;
     }
 
@@ -404,7 +404,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
     {
         Ended(DeskAnonymousWords.TimeLimitEnded);
         EndedByTimeLimit = true;
-        ShowState(DeskAnonymousWords.TimeLimitTitle, "clock", Tone.Warning, DeskAnonymousWords.TimeLimitTitle, DeskAnonymousWords.TimeLimitEnded + " Mit „Neu verbinden“ beginnt eine neue – mit Kennwort und Nachfrage am anderen PC.", "clock");
+        ShowState(DeskAnonymousWords.TimeLimitTitle, "clock", Tone.Warning, DeskAnonymousWords.TimeLimitTitle, DeskAnonymousWords.TimeLimitEnded + T(" Mit „Neu verbinden“ beginnt eine neue – mit Kennwort und Nachfrage am anderen PC.", " “Reconnect” starts a new one – with the password and the question at the other PC again."), "clock");
         _reconnect.IsVisible = true;
     }
 
@@ -420,13 +420,13 @@ public sealed partial class SessionView : UserControl, IScreenHost
         ResetLimit();
         var (word, title) = exception.Reason switch
         {
-            DeskDeniedReasons.ViewUnsupported => ("Nur ansehen nicht möglich", "„Nur ansehen“ geht hier nicht"),
-            DeskDeniedReasons.Declined => ("Abgelehnt", "Abgelehnt"),
-            DeskDeniedReasons.Password => ("Kennwort falsch", "Kennwort falsch"),
-            DeskDeniedReasons.Busy => ("Besetzt", "Der PC ist besetzt"),
-            DeskDeniedReasons.Gone => ("Nicht erreichbar", "Der PC ist nicht mehr da"),
-            DeskDeniedReasons.Timeout => ("Keine Antwort", "Niemand hat geantwortet"),
-            _ => ("Abgelehnt", "Abgelehnt"),
+            DeskDeniedReasons.ViewUnsupported => (T("Nur ansehen nicht möglich", "View only not possible"), T("„Nur ansehen“ geht hier nicht", "“View only” is not possible here")),
+            DeskDeniedReasons.Declined => (T("Abgelehnt", "Declined"), T("Abgelehnt", "Declined")),
+            DeskDeniedReasons.Password => (T("Kennwort falsch", "Wrong password"), T("Kennwort falsch", "Wrong password")),
+            DeskDeniedReasons.Busy => (T("Besetzt", "Busy"), T("Der PC ist besetzt", "The PC is busy")),
+            DeskDeniedReasons.Gone => (T("Nicht erreichbar", "Not reachable"), T("Der PC ist nicht mehr da", "The PC is no longer there")),
+            DeskDeniedReasons.Timeout => (T("Keine Antwort", "No answer"), T("Niemand hat geantwortet", "Nobody answered")),
+            _ => (T("Abgelehnt", "Declined"), T("Abgelehnt", "Declined")),
         };
         ShowState(word, "x-circle", Tone.Danger, title, exception.Message, "shield");
         _reconnect.IsVisible = true;
@@ -444,19 +444,19 @@ public sealed partial class SessionView : UserControl, IScreenHost
         switch (phase)
         {
             case DeskPhase.Connecting:
-                ShowState("Verbinde …", "refresh", Tone.Accent, "Verbinde …", $"Verbinde mit {_target.FormattedId} über „{_target.ServerName}“.", "refresh");
+                ShowState(T("Verbinde …", "Connecting…"), "refresh", Tone.Accent, T("Verbinde …", "Connecting…"), F("Verbinde mit {0} über „{1}“.", "Connecting to {0} via “{1}”.", _target.FormattedId, _target.ServerName), "refresh");
                 break;
             case DeskPhase.Greeting:
-                ShowState("Verbinde …", "refresh", Tone.Accent, "Verbinde …", $"Der andere PC {_target.FormattedId} wird gefragt.", "refresh");
+                ShowState(T("Verbinde …", "Connecting…"), "refresh", Tone.Accent, T("Verbinde …", "Connecting…"), F("Der andere PC {0} wird gefragt.", "Asking the other PC {0}.", _target.FormattedId), "refresh");
                 break;
             case DeskPhase.PasswordNeeded:
-                ShowState("Kennwort", "key", Tone.Accent, "Kennwort nötig", "Das Kennwort steht auf dem Bildschirm des anderen PCs.", "key");
+                ShowState(T("Kennwort", "Password"), "key", Tone.Accent, T("Kennwort nötig", "Password needed"), T("Das Kennwort steht auf dem Bildschirm des anderen PCs.", "The password is shown on the screen of the other PC."), "key");
                 break;
             case DeskPhase.WaitingForConfirmation:
-                ShowState("Warte auf Bestätigung", "clock", Tone.Warning, "Warte auf Bestätigung am anderen PC …", IsViewOnly ? "Die Person am anderen PC muss zulassen, dass Sie den Bildschirm ansehen. Das kann einen Moment dauern." : "Die Person am anderen PC muss den Zugriff zulassen. Das kann einen Moment dauern.", "clock");
+                ShowState(T("Warte auf Bestätigung", "Waiting for confirmation"), "clock", Tone.Warning, T("Warte auf Bestätigung am anderen PC …", "Waiting for confirmation at the other PC…"), IsViewOnly ? T("Die Person am anderen PC muss zulassen, dass Sie den Bildschirm ansehen. Das kann einen Moment dauern.", "The person at the other PC has to allow you to view the screen. This can take a moment.") : T("Die Person am anderen PC muss den Zugriff zulassen. Das kann einen Moment dauern.", "The person at the other PC has to allow the access. This can take a moment."), "clock");
                 break;
             case DeskPhase.Opening:
-                ShowState("Öffne Bild", "refresh", Tone.Accent, "Zugelassen", "Das Bild wird geöffnet …", "check");
+                ShowState(T("Öffne Bild", "Opening picture"), "refresh", Tone.Accent, T("Zugelassen", "Allowed"), T("Das Bild wird geöffnet …", "Opening the picture…"), "check");
                 break;
         }
     }

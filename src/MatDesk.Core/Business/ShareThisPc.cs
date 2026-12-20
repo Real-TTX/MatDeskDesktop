@@ -261,7 +261,7 @@ public static class ShareThisPc
         {
             if (_waiting is { Phase: SharePhase.Agent })
             {
-                throw new BusinessException("Dieser PC ist schon freigegeben (über den unbeaufsichtigten Zugriff).");
+                throw new BusinessException(T("Dieser PC ist schon freigegeben (über den unbeaufsichtigten Zugriff).", "This PC is already shared (through the unattended access)."));
             }
         }
 
@@ -580,7 +580,7 @@ public static class ShareThisPc
         {
             if (_running is not null)
             {
-                throw new BusinessException("Dieser PC ist schon freigegeben.");
+                throw new BusinessException(T("Dieser PC ist schon freigegeben.", "This PC is already shared."));
             }
         }
 
@@ -592,7 +592,7 @@ public static class ShareThisPc
 
         if (!info.QuickDesk || info.QuickDeskMode == DeskApi.QuickOff)
         {
-            throw new BusinessException($"„{account.Name}“ erlaubt es nicht, dass sich ein PC selbst anmeldet (QuickDesk ist dort ausgeschaltet) – dieser PC kann dort nicht freigegeben werden.");
+            throw new BusinessException(F("„{0}“ erlaubt es nicht, dass sich ein PC selbst anmeldet (QuickDesk ist dort ausgeschaltet) – dieser PC kann dort nicht freigegeben werden.", "“{0}” doesn’t let a PC register itself (QuickDesk is turned off there) – this PC can’t be shared there.", account.Name));
         }
 
         string? invite = null;
@@ -601,7 +601,7 @@ public static class ShareThisPc
             // The server only takes hosts with an invitation: the user makes one for this computer (they are the supporter, and for their own invitation there is no password - the question stays).
             if (!account.IsSignedIn)
             {
-                throw new BusinessException($"„{account.Name}“ nimmt nur PCs mit einer Einladung an – bitte erst dort anmelden (Einstellungen › Server).");
+                throw new BusinessException(F("„{0}“ nimmt nur PCs mit einer Einladung an – bitte erst dort anmelden (Einstellungen › Server).", "“{0}” only accepts PCs with an invitation – please sign in there first (Settings › Server).", account.Name));
             }
 
             // The one made before is used again while it lasts (the server keeps one for a week): not a new one at every start. One that the server no longer knows is replaced (RenewInviteAsync).
@@ -931,16 +931,16 @@ public static class ShareThisPc
         Uri.TryCreate(serverUrl, UriKind.Absolute, out var uri) ? (uri.IsDefaultPort ? uri.IdnHost : $"{uri.IdnHost}:{uri.Port}") : serverUrl;
 
     /// <summary>What to say under the ID when the PC's fixed ID is held by another connection (<c>409 id_in_use</c>) and this start took a random one (<see cref="ShareState.FixedIdBusy"/>).</summary>
-    public const string FixedIdBusyText = "Die feste ID dieses PCs ist gerade belegt (anderes Programm, anderer Benutzer oder der installierte Agent) – diese ID gilt nur für diesen Start.";
+    public static string FixedIdBusyText => T("Die feste ID dieses PCs ist gerade belegt (anderes Programm, anderer Benutzer oder der installierte Agent) – diese ID gilt nur für diesen Start.", "This PC’s fixed ID is in use right now (another program, another user or the installed agent) – this ID only applies to this start.");
 
     /// <summary>The server's word for why it turned this computer away, in the person's words.</summary>
     internal static string? ProblemText(string? problem) => problem switch
     {
         null or "" => null,
-        "quickdesk_off" => "Der Server erlaubt es nicht, dass sich ein PC selbst anmeldet (QuickDesk ist dort ausgeschaltet).",
-        "invite_required" => "Der Server nimmt nur PCs mit einer Einladung an.",
-        "invite_unknown" => "Die Einladung dieses PCs ist abgelaufen oder dem Server unbekannt.",
-        QuickErrors.BadPcKey => "Der Server hat den Schlüssel dieses PCs nicht angenommen; die App versucht es weiter.",
+        "quickdesk_off" => T("Der Server erlaubt es nicht, dass sich ein PC selbst anmeldet (QuickDesk ist dort ausgeschaltet).", "The server doesn’t let a PC register itself (QuickDesk is turned off there)."),
+        "invite_required" => T("Der Server nimmt nur PCs mit einer Einladung an.", "The server only accepts PCs with an invitation."),
+        "invite_unknown" => T("Die Einladung dieses PCs ist abgelaufen oder dem Server unbekannt.", "This PC’s invitation has expired or is unknown to the server."),
+        QuickErrors.BadPcKey => T("Der Server hat den Schlüssel dieses PCs nicht angenommen; die App versucht es weiter.", "The server didn’t accept this PC’s key; the app keeps trying."),
         _ => problem,
     };
 }

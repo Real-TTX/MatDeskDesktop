@@ -44,7 +44,7 @@ public static class DeskComputers
     public static DeskGroup RenameGroup(Guid id, string name)
     {
         AccessPolicy.EnsureConfigurationEditable();
-        var group = FindGroup(id) ?? throw new BusinessException("Diese Gruppe gibt es nicht (mehr).");
+        var group = FindGroup(id) ?? throw new BusinessException(T("Diese Gruppe gibt es nicht (mehr).", "This group doesn’t exist (any more)."));
         name = CheckGroupName(name, id);
         var renamed = group with { Name = name, UpdateDate = SyncLedger.NextStamp(group.UpdateDate) };
         ReplaceGroup(renamed);
@@ -114,7 +114,7 @@ public static class DeskComputers
     {
         if (groupId is { } id && FindGroup(id) is null)
         {
-            throw new BusinessException("Diese Gruppe gibt es nicht (mehr).");
+            throw new BusinessException(T("Diese Gruppe gibt es nicht (mehr).", "This group doesn’t exist (any more)."));
         }
 
         Change(favoriteId, computer => computer.GroupId == groupId ? computer : computer with { GroupId = groupId });
@@ -126,7 +126,7 @@ public static class DeskComputers
         note = note?.Trim();
         if (note is { Length: > MaxNoteLength })
         {
-            throw new BusinessException($"Die Notiz ist zu lang (höchstens {MaxNoteLength} Zeichen).", nameof(DeskComputer.Note));
+            throw new BusinessException(F("Die Notiz ist zu lang (höchstens {0} Zeichen).", "The note is too long (at most {0} characters).", MaxNoteLength), nameof(DeskComputer.Note));
         }
 
         var kept = string.IsNullOrEmpty(note) ? null : note;
@@ -213,7 +213,7 @@ public static class DeskComputers
     {
         AccessPolicy.EnsureConfigurationEditable();
         var favorite = SettingsService.Get().Favorites.FirstOrDefault(item => item.Id == favoriteId)
-            ?? throw new BusinessException("Dieser Computer ist nicht gemerkt.");
+            ?? throw new BusinessException(T("Dieser Computer ist nicht gemerkt.", "This computer isn’t remembered."));
         SettingsService.UpdateServers(settings =>
         {
             var computer = settings.Computers.FirstOrDefault(item => item.Id == favoriteId) ?? Fresh(settings, favorite);
@@ -247,17 +247,17 @@ public static class DeskComputers
         name = name.Trim();
         if (name.Length == 0)
         {
-            throw new BusinessException("Bitte einen Namen für die Gruppe angeben.", nameof(DeskGroup.Name));
+            throw new BusinessException(T("Bitte einen Namen für die Gruppe angeben.", "Please enter a name for the group."), nameof(DeskGroup.Name));
         }
 
         if (name.Length > MaxGroupNameLength)
         {
-            throw new BusinessException($"Der Name der Gruppe ist zu lang (höchstens {MaxGroupNameLength} Zeichen).", nameof(DeskGroup.Name));
+            throw new BusinessException(F("Der Name der Gruppe ist zu lang (höchstens {0} Zeichen).", "The group name is too long (at most {0} characters).", MaxGroupNameLength), nameof(DeskGroup.Name));
         }
 
         if (SettingsService.Get().Groups.Any(group => group.Id != except && string.Equals(group.Name, name, StringComparison.CurrentCultureIgnoreCase)))
         {
-            throw new BusinessException("Eine Gruppe mit diesem Namen gibt es schon.", nameof(DeskGroup.Name));
+            throw new BusinessException(T("Eine Gruppe mit diesem Namen gibt es schon.", "A group with this name already exists."), nameof(DeskGroup.Name));
         }
 
         return name;

@@ -30,10 +30,13 @@ public sealed class App : Application
         _brand = brand;
     }
 
+    /// <summary>The language the tests run in (else the system decides).</summary>
+    internal static string? LanguageForTests { get; set; }
+
     public override void Initialize()
     {
-        // QuickDesk speaks German, the texts of MatDesktop too.
-        MatText.Language = "de";
+        // German or English by the system (QuickDesk has no settings): its windows, the share's notice and MatDesktop's texts follow this one choice.
+        MatLanguage.Apply(LanguageForTests);
         MatTheme.Install(this, new MatThemeOptions(Accent) { Icon = Ui.AppIcon });
         // MatDesk's own layer over it: cards with a shadow instead of lines, rows that answer the pointer, quiet buttons (src/Shared/Look)
         MatDesk.Look.DeskLook.Install(this);

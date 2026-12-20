@@ -23,6 +23,9 @@ internal static class Snapshot
 {
     public const string Argument = "--snapshot";
 
+    /// <summary>"--language en" draws the pictures in English (German without it).</summary>
+    public const string LanguageArgument = "--language";
+
     /// <summary>What every picture shows as version, channel and computer.</summary>
     public const string Version = "1.0.0";
 
@@ -70,11 +73,14 @@ internal static class Snapshot
         }
 
         var folder = Path.GetFullPath(args[index + 1]);
+        // the pictures are German (docs/images) unless "--language en" asks for the English ones, whatever the language of the machine
+        var language = Array.IndexOf(args, LanguageArgument) is var at and >= 0 && at + 1 < args.Length ? MatDesktop.MatLanguage.Normalize(args[at + 1]) ?? MatDesktop.MatLanguage.German : MatDesktop.MatLanguage.German;
         AppBuilder.Configure<App>()
             .UseSkia()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
             .SetupWithoutStarting();
         AvaloniaSynchronizationContext.InstallIfNeeded();
+        App.ApplyLanguage(language);
 
         int exitCode;
         try
@@ -123,6 +129,8 @@ internal static class Snapshot
         using (Isolate())
         {
             SettingsStore.Reset();
+            // the setting Language is the one the pictures are drawn in (the row shows it chosen, without "Restart now")
+            SettingsService.Update(settings => settings with { Language = MatDesktop.MatLanguage.Setting });
             SampleData.Create();
             foreach (var theme in Themes)
             {
@@ -327,7 +335,7 @@ internal static class Snapshot
 #pragma warning disable CS0618 // Avalonia marks the constructor of Screen as one for platforms: the picture is one.
             var screen = new Avalonia.Platform.Screen(1.0, new PixelRect(0, 0, 1920, 1080), new PixelRect(0, 0, 1920, 1080), true);
 #pragma warning restore CS0618
-            var overlay = new Share.SessionOverlay(() => [screen], () => { }, product: AppInfo.DisplayName, endDescription: "Sitzung beenden", revoke: () => { });
+            var overlay = new Share.SessionOverlay(() => [screen], () => { }, product: AppInfo.DisplayName, endDescription: T("Sitzung beenden", "End session"), revoke: () => { });
             overlay.Show(DeskApi.AnonymousViewer, DeskModes.Control, anonymous: true, until: until);
             Settle(overlay.Bar!);
             Save(overlay.Bar!, folder, $"share-bar-anonymous-{theme}.png", report);

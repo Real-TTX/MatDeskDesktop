@@ -20,7 +20,7 @@ public sealed class UsbSettingsPanel : UserControl
 {
     private readonly TextBlock _state = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
     private readonly TextBlock _reach = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
-    private readonly Button _install = Ui.Button("download", "USB-Weiterleitung einrichten", "MatButton.Primary");
+    private readonly Button _install = Ui.Button("download", T("USB-Weiterleitung einrichten", "Set up USB forwarding"), "MatButton.Primary");
     private readonly Button _secure = Ui.Button("shield", UsbWords.Secure, "MatButton.Primary");
     private readonly StackPanel _shared = new() { Spacing = 6, IsVisible = false };
     private readonly InfoBar _message = new() { IsVisible = false };
@@ -29,18 +29,24 @@ public sealed class UsbSettingsPanel : UserControl
     public UsbSettingsPanel()
     {
         _state.Use(TextBlock.ForegroundProperty, "Mat.Text");
-        AutomationProperties.SetName(_install, "USB-Weiterleitung einrichten");
+        AutomationProperties.SetName(_install, T("USB-Weiterleitung einrichten", "Set up USB forwarding"));
         AutomationProperties.SetName(_secure, UsbWords.Secure);
         _install.Click += (_, _) => _ = RunAsync(InstallAsync);
         _secure.Click += (_, _) => _ = RunAsync(SecureAsync);
         _secure.IsVisible = false;
         _secure.HorizontalAlignment = HorizontalAlignment.Left;
-        var description = Ui.Colored(
+        var description = Ui.Colored(F(
             "USB-Geräte dieses PCs (Lizenz-Dongle, Speicherstick, Seriell-Adapter, Drucker, Kartenleser, Sicherheitsschlüssel) lassen sich in einer Sitzung am anderen PC anschließen, als wären sie " +
             "dort eingesteckt – mit „USB“ in der Leiste der Sitzung. Dafür braucht dieser PC usbipd-win: ein eigenes, freies Programm, das hier unverändert von seinem GitHub-Release installiert wird " +
-            $"(Version {UsbipdWin.Version}, Größe und Prüfsumme fest, Administratorrechte). Ein Gerät wird beim ersten Anschließen einmal freigegeben (eine Rückfrage nach Administratorrechten) " +
+            "(Version {0}, Größe und Prüfsumme fest, Administratorrechte). Ein Gerät wird beim ersten Anschließen einmal freigegeben (eine Rückfrage nach Administratorrechten) " +
             "und bleibt es: hier weiter nutzbar, solange es nicht angeschlossen ist, und nur von diesem PC aus erreichbar – MatDesk schaltet die Firewall-Regel des Installationspakets aus, " +
             "usbipd wird nur über 127.0.0.1 angesprochen. Die Person am anderen PC wird für jedes Gerät gefragt. Tastaturen, Mäuse, Hubs, Kameras und Ton werden nicht weitergeleitet.",
+            "USB devices of this PC (license dongle, memory stick, serial adapter, printer, card reader, security key) can be attached to the other PC in a session as if they were " +
+            "plugged in there – with “USB” in the session bar. For this, this PC needs usbipd-win: a separate, free program that is installed here unchanged from its GitHub release " +
+            "(version {0}, size and checksum fixed, administrator rights). A device is shared once when it is first attached (one question for administrator rights) " +
+            "and stays so: still usable here as long as it is not attached, and reachable only from this PC – MatDesk turns off the firewall rule of the installation package, " +
+            "usbipd is only addressed through 127.0.0.1. The person at the other PC is asked for each device. Keyboards, mice, hubs, cameras and sound are not forwarded.",
+            UsbipdWin.Version),
             "Mat.TextMuted", 12.5);
         var licence = Ui.Colored(UsbipdWin.Notice, "Mat.TextFaint", 11.5);
         Content = new StackPanel
@@ -50,7 +56,7 @@ public sealed class UsbSettingsPanel : UserControl
             HorizontalAlignment = HorizontalAlignment.Left,
             Children =
             {
-                new TextBlock { Text = "USB-Geräte weiterleiten", FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
+                new TextBlock { Text = T("USB-Geräte weiterleiten", "Forward USB devices"), FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
                 description,
                 _state,
                 _install,
@@ -88,9 +94,9 @@ public sealed class UsbSettingsPanel : UserControl
         var status = await UsbipdWin.StatusAsync();
         _state.Text = status.State switch
         {
-            UsbipdState.Unsupported => "USB-Weiterleitung gibt es nur unter Windows.",
-            UsbipdState.Missing => "usbipd-win ist nicht installiert.",
-            _ => status.Version is { } version ? $"usbipd-win {version} ist installiert." : "usbipd-win ist installiert.",
+            UsbipdState.Unsupported => T("USB-Weiterleitung gibt es nur unter Windows.", "USB forwarding is only available on Windows."),
+            UsbipdState.Missing => T("usbipd-win ist nicht installiert.", "usbipd-win is not installed."),
+            _ => status.Version is { } version ? F("usbipd-win {0} ist installiert.", "usbipd-win {0} is installed.", version) : T("usbipd-win ist installiert.", "usbipd-win is installed."),
         };
         _install.IsVisible = status.State == UsbipdState.Missing;
         _install.IsEnabled = !_busy;
@@ -102,7 +108,7 @@ public sealed class UsbSettingsPanel : UserControl
         _reach.Use(TextBlock.ForegroundProperty, exposure.Reach == UsbipdReach.ThisPcOnly ? "Mat.SuccessText" : "Mat.WarningText");
         _secure.IsVisible = installed && exposure.NeedsSecuring;
         _secure.IsEnabled = !_busy;
-        ToolTip.SetTip(_secure, $"Schaltet die Firewall-Regel „{UsbipdFirewall.RuleName}“ aus (Administratorrechte). MatDesk spricht usbipd nur über 127.0.0.1 an.");
+        ToolTip.SetTip(_secure, F("Schaltet die Firewall-Regel „{0}“ aus (Administratorrechte). MatDesk spricht usbipd nur über 127.0.0.1 an.", "Turns off the firewall rule “{0}” (administrator rights). MatDesk addresses usbipd only through 127.0.0.1.", UsbipdFirewall.RuleName));
 
         await RenderSharedAsync(installed);
     }
@@ -193,9 +199,9 @@ public sealed class UsbSettingsPanel : UserControl
 
     private async Task InstallAsync()
     {
-        _message.Show("usbipd-win wird geladen und installiert – bitte die Rückfrage nach Administratorrechten bestätigen …", InfoSeverity.Info);
+        _message.Show(T("usbipd-win wird geladen und installiert – bitte die Rückfrage nach Administratorrechten bestätigen …", "usbipd-win is being downloaded and installed – please confirm the question for administrator rights …"), InfoSeverity.Info);
         await UsbipdWin.InstallAsync();
-        _message.Show("usbipd-win ist eingerichtet und nur von diesem PC erreichbar. In einer Sitzung lassen sich USB-Geräte jetzt mit „USB“ anschließen.", InfoSeverity.Success);
+        _message.Show(T("usbipd-win ist eingerichtet und nur von diesem PC erreichbar. In einer Sitzung lassen sich USB-Geräte jetzt mit „USB“ anschließen.", "usbipd-win is set up and reachable only from this PC. In a session, USB devices can now be attached with “USB”."), InfoSeverity.Success);
     }
 
     private async Task SecureAsync()

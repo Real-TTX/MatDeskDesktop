@@ -51,7 +51,7 @@ public static class AccessPolicy
     {
         if (AreServersDisabled)
         {
-            throw new BusinessException("Server einzurichten und sich anzumelden wurde von einem Administrator deaktiviert (Richtlinie DisableServers).");
+            throw new BusinessException(T("Server einzurichten und sich anzumelden wurde von einem Administrator deaktiviert (Richtlinie DisableServers).", "An administrator has turned off setting up servers and signing in (policy DisableServers)."));
         }
     }
 
@@ -59,7 +59,7 @@ public static class AccessPolicy
     {
         if (IsSharingDisabled)
         {
-            throw new BusinessException("Diesen PC freizugeben wurde von einem Administrator deaktiviert (Richtlinie DisableSharing).");
+            throw new BusinessException(T("Diesen PC freizugeben wurde von einem Administrator deaktiviert (Richtlinie DisableSharing).", "An administrator has turned off sharing this PC (policy DisableSharing)."));
         }
     }
 
@@ -68,7 +68,7 @@ public static class AccessPolicy
         EnsureSharingAllowed();
         if (IsUnattendedDisabled)
         {
-            throw new BusinessException("Unbeaufsichtigten Zugriff einzurichten wurde von einem Administrator deaktiviert (Richtlinie DisableUnattended).");
+            throw new BusinessException(T("Unbeaufsichtigten Zugriff einzurichten wurde von einem Administrator deaktiviert (Richtlinie DisableUnattended).", "An administrator has turned off setting up unattended access (policy DisableUnattended)."));
         }
     }
 
@@ -76,7 +76,7 @@ public static class AccessPolicy
     {
         if (IsCloudDisabled)
         {
-            throw new BusinessException("Der Abgleich mit der MatCloud wurde von einem Administrator deaktiviert (Richtlinie DisableCloud).");
+            throw new BusinessException(T("Der Abgleich mit der MatCloud wurde von einem Administrator deaktiviert (Richtlinie DisableCloud).", "An administrator has turned off syncing with MatCloud (policy DisableCloud)."));
         }
     }
 
@@ -84,7 +84,7 @@ public static class AccessPolicy
     {
         if (IsConfigurationLocked)
         {
-            throw new BusinessException("Die Einstellungen wurden von einem Administrator gesperrt (Richtlinie LockConfiguration).");
+            throw new BusinessException(T("Die Einstellungen wurden von einem Administrator gesperrt (Richtlinie LockConfiguration).", "An administrator has locked the settings (policy LockConfiguration)."));
         }
     }
 
@@ -92,7 +92,7 @@ public static class AccessPolicy
     {
         if (AreUpdatesDisabled)
         {
-            throw new BusinessException("Updates wurden von einem Administrator deaktiviert (Richtlinie DisableUpdates).");
+            throw new BusinessException(T("Updates wurden von einem Administrator deaktiviert (Richtlinie DisableUpdates).", "An administrator has turned off updates (policy DisableUpdates)."));
         }
     }
 
