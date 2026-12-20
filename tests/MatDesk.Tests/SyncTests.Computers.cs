@@ -324,6 +324,28 @@ public sealed partial class SyncTests
     }
 
     [Fact]
+    public void A_deletion_in_the_same_millisecond_as_the_last_sync_of_the_item_still_goes_up()
+    {
+        var now = DateTimeOffset.FromUnixTimeMilliseconds(1_797_000_000_000);
+        AppClock.Pin(now);
+        try
+        {
+            var id = Guid.NewGuid();
+            var key = SyncLedger.KeyOf(SyncCollections.Computers, id);
+            var settings = new AppSettings { Sync = new SyncBook { Marks = new() { [key] = new SyncMark(now, SyncState.Synced) } } };
+
+            var deleted = SyncLedger.WithTombstone(settings, SyncCollections.Computers, id).Sync.Tombstones.Single();
+
+            // the cloud has the item from this very millisecond: the deletion must be newer, else Pending never sends it (once seen on the macOS runner)
+            Assert.True(deleted.DeletedAt > now);
+        }
+        finally
+        {
+            AppClock.Pin(null);
+        }
+    }
+
+    [Fact]
     public async Task The_loser_of_a_duplicate_hands_its_group_note_and_mode_to_the_winner_where_it_has_none()
     {
         _anna.Use();
