@@ -56,8 +56,8 @@ public sealed partial class LanguageTests : IDisposable
         var data = new HashSet<string>(StringComparer.Ordinal);
         Collect(SettingsService.Get(), data, 0, new HashSet<object>(ReferenceEqualityComparer.Instance));
         data.RemoveWhere(text => text.Length < 4);
-        // the devices and waiting hosts the sample server lists are its data too
-        data.UnionWith(["MacBook Frau Müller"]);
+        // the devices, waiting hosts and notes of invitations the sample server lists are its data too
+        data.UnionWith(["MacBook Frau Müller", "Frau Müller", "Praxis Dr. Klein"]);
 
         var found = new SortedSet<string>(StringComparer.Ordinal);
         var window = new MainWindow { Width = 1360, Height = 860 };
