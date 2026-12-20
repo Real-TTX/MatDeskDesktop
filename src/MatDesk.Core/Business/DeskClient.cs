@@ -50,6 +50,47 @@ public static class DeskClient
     }
 
     /// <summary>
+    /// The user's own invitations on a server that still count, newest first (<c>GET /app/api/desk/invites</c>, feature "invites"; a server without it is not asked: empty).
+    /// </summary>
+    public static async Task<IReadOnlyList<InviteResponse>> InvitesAsync(Guid serverId, CancellationToken cancellationToken = default)
+    {
+        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        if (!DeskServers.Carries(await DeskServers.InfoAsync(account, cancellationToken), DeskApi.FeatureInvites))
+        {
+            return [];
+        }
+
+        var invites = await CallAsync(account, token, http => http.GetFromJsonAsync<List<InviteResponse>>(account.ServerUrl + DeskApi.InvitesPath, DeskApi.Json, cancellationToken), cancellationToken);
+        return [.. (invites ?? []).Where(invite => invite is { Code.Length: > 0 }).OrderByDescending(invite => invite.Created ?? invite.Expires)];
+    }
+
+    /// <summary>
+    /// Takes one of the user's own invitations back before it runs out (<c>DELETE /app/api/desk/invites/{code}</c>, feature "invites"): its code and its QuickDesk links stop working;
+    /// a PC that already waits with it stays in the list. False when the server knows no valid invitation of this user with this code (run out, or deleted elsewhere).
+    /// </summary>
+    public static async Task<bool> DeleteInviteAsync(Guid serverId, string code, CancellationToken cancellationToken = default)
+    {
+        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var clean = new string(code.Where(char.IsAsciiLetterOrDigit).ToArray());
+        if (clean.Length == 0)
+        {
+            return false;
+        }
+
+        return await CallAsync(account, token, async http =>
+        {
+            using var response = await http.DeleteAsync(account.ServerUrl + DeskApi.InvitesPath + "/" + Uri.EscapeDataString(clean), cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return false;
+            }
+
+            response.EnsureSuccessStatusCode();
+            return true;
+        }, cancellationToken);
+    }
+
+    /// <summary>
     /// Step 16: the designs the signed-in person may give an invitation (<c>GET /app/api/desk/designs</c>, feature "brand"): ids checked (<see cref="DeskApi.IsDesignId"/>), names cleaned like a
     /// design's name, at most <see cref="DeskApi.MaxDesignChoices"/>, the default first. Empty on a server without designs; a 401 signs this computer out (as every Desk call).
     /// </summary>
