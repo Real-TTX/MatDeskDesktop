@@ -22,7 +22,9 @@ internal static class SyncLedger
     public static AppSettings WithTombstone(AppSettings settings, string collection, Guid id)
     {
         var tombstones = settings.Sync.Tombstones.Where(entry => entry.Collection != collection || entry.Id != id).ToList();
-        tombstones.Add(new Tombstone(collection, id, NextStamp(null)));
+        // after the state the cloud has of the item: a deletion in the same millisecond as its last pull or push would not count as newer (Pending) and never go up
+        var known = settings.Sync.Marks.GetValueOrDefault(KeyOf(collection, id))?.UpdateDate;
+        tombstones.Add(new Tombstone(collection, id, NextStamp(known)));
         return settings with { Sync = settings.Sync with { Tombstones = tombstones } };
     }
 
