@@ -9,6 +9,8 @@
     <TargetFramework>$(DesktopTargetFramework)</TargetFramework>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- a hung test is stopped after 20 minutes in every run (MemoryGuard.cs stops a host that grows beyond 8 GB) -->
+    <RunSettingsFilePath>$(MSBuildThisFileDirectory)MatDesk.UiTests.runsettings</RunSettingsFilePath>
     <SupportedOSPlatformVersion Condition="'$(OS)' == 'Windows_NT'">10.0.17763.0</SupportedOSPlatformVersion>
   </PropertyGroup>
 

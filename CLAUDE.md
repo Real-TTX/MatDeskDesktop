@@ -132,6 +132,7 @@ session view cut down to what the "tiles" picture needs.
 - Clone with the submodule: `git clone --recurse-submodules ...` (or `git submodule update --init`).
 - `dotnet build MatDesk.slnx` - expected: 0 warnings, 0 errors. On Windows the projects target `net10.0-windows10.0.19041.0`, elsewhere `net10.0`
   (`DesktopTargetFramework`); `Mat.Remote.Contracts` and `Mat.Remote.Screen` stay `net10.0`.
+- **Running the UI tests on a PC: in chunks, never all in one host, never two test runs at once.** `dotnet test MatDesk.slnx` (or `tests/MatDesk.UiTests`) runs every UI test in ONE test host, which grew to over 20 GB of RAM within minutes and hung there for hours, filling the developer PC (20.12.2026). Run `tests/MatDesk.Tests` and `tests/QuickDesk.Tests` with `dotnet test`, the UI tests with `TEST_CONFIGURATION=Debug bash scripts/test-ui-in-chunks.sh tests/MatDesk.UiTests 12 TestResults --blame-hang-timeout 20m` (as CI does: a fresh host per 12 tests), or one area with `--filter`. Safety nets in every run: `MemoryGuard.cs` stops a host above 8 GB (`MATDESK_TEST_MEMORY_LIMIT_GB`, `0` = off) with a message, `MatDesk.UiTests.runsettings` stops a test hanging for 20 minutes.
 - `dotnet test MatDesk.slnx`:
   - `tests/MatDesk.Tests` (no UI): `DeskTests` - the servers against a fake (`FakeDeskServer`: info, a server without `api >= 1`, PKCE sign-in, sessions,
     invitations, a signed-out device) and the screen socket with its handshake (`FakeDeskScreenServer` plays Matgate's `DeskRelay`: password wrong then right,
