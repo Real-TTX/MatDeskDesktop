@@ -503,27 +503,33 @@ public sealed class MyComputersPanel : UserControl
     private Control Row(MyComputer computer)
     {
         var details = new List<string> { computer.FormattedId };
-        if (computer.OsName.Length > 0)
+        if (computer.SystemText.Length > 0)
         {
-            details.Add(computer.OsName);
+            details.Add(computer.SystemText);
         }
 
         details.Add(computer.ServerName);
         details.Add(KindText(computer));
+        if (computer.ViewOnly)
+        {
+            details.Add(DeskHosts.ViewOnlyTip);
+        }
+
         details.AddRange(SeenParts(computer));
 
         var name = new TextBlock { Text = computer.Name, FontWeight = FontWeight.SemiBold, FontSize = 14.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 280, Margin = new Thickness(12, 0, 10, 0) };
         name.Use(TextBlock.ForegroundProperty, "Mat.Text");
         var id = DeskLook.Chip(computer.FormattedId, mono: true);
         id.Margin = new Thickness(0, 0, 10, 0);
-        var where = computer.OsName.Length > 0 ? $"{computer.OsName} · {computer.ServerName}" : computer.ServerName;
+        var where = computer.SystemText.Length > 0 ? $"{computer.SystemText} · {computer.ServerName}" : computer.ServerName;
         var line = new TextBlock { Text = where, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = DeskLook.Type.Small, VerticalAlignment = VerticalAlignment.Center };
         line.Use(TextBlock.ForegroundProperty, "Mat.TextFaint");
         line.TextWrapping = TextWrapping.NoWrap;
 
-        var mode = EffectiveMode(computer);
+        // step 17: a host that can only be watched is connected in "view", whatever its standard mode or the page's choice
+        var mode = DeskHosts.ModeFor(EffectiveMode(computer), computer.ViewOnly);
         var viewing = mode == DeskModes.View;
-        var connect = RowAction(viewing ? "eye" : "play", viewing ? T("Ansehen", "View") : T("Verbinden", "Connect"), _narrowRows);
+        var connect = RowAction(viewing ? "eye" : "play", viewing ? DeskHosts.ViewAction : T("Verbinden", "Connect"), _narrowRows);
         connect.IsEnabled = !computer.Busy;
         connect.Tag = "connect";
         AutomationProperties.SetName(connect, viewing ? F("{0} ansehen", "View {0}", computer.Name) : F("Mit {0} verbinden", "Connect to {0}", computer.Name));
@@ -538,6 +544,11 @@ public sealed class MyComputersPanel : UserControl
         menu.Flyout = flyout;
 
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        if (computer.ViewOnly)
+        {
+            right.Children.Add(ViewOnlyPill(_narrowRows));
+        }
+
         if (computer.Busy)
         {
             right.Children.Add(new StatePill(computer.ActiveMode == DeskModes.View ? T("Wird angesehen", "Being viewed") : computer.ActiveMode == DeskModes.Control ? T("Wird gesteuert", "Being controlled") : T("Besetzt", "Busy"), "users", Tone.Warning));
@@ -548,9 +559,7 @@ public sealed class MyComputersPanel : UserControl
         right.Children.Add(menu);
 
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), RowDefinitions = new RowDefinitions(computer.Note is { Length: > 0 } ? "Auto,Auto" : "*"), Tag = computer };
-        var icon = Ui.IconTile("monitor", 32, 16, "Mat.Surface2", "Mat.TextMuted");
-        icon.CornerRadius = new CornerRadius(9);
-        icon.VerticalAlignment = VerticalAlignment.Center;
+        var icon = HostIcon(computer.Device, "Mat.TextMuted");
         Grid.SetRowSpan(icon, 2);
         row.Children.Add(icon);
         // the name takes what it needs and gives way (trimmed) where the row is narrow; the chip and the muted words after it take the rest
@@ -571,9 +580,43 @@ public sealed class MyComputersPanel : UserControl
         ToolTip.SetTip(frame, string.Join("\n", details.Prepend(computer.Name)));
         // what the tip says, also for the keyboard and a screen reader; the actions have their own tips (the tip of the row stays off them)
         AutomationProperties.SetHelpText(frame, string.Join(", ", details));
-        ToolTip.SetTip(connect, AutomationProperties.GetName(connect));
+        ToolTip.SetTip(connect, computer.ViewOnly ? $"{AutomationProperties.GetName(connect)} – {DeskHosts.ViewOnlyTip}" : AutomationProperties.GetName(connect));
         ToolTip.SetPlacement(frame, PlacementMode.Pointer);
         return frame;
+    }
+
+    /// <summary>
+    /// The tile at the start of a row (step 17): a PC's monitor, the phone for a phone or a tablet (MatDesktop's icons have no tablet of its own; the words of the row tell the two apart) - what the host is
+    /// is its automation name and its tip.
+    /// </summary>
+    internal static Border HostIcon(string device, string foreground)
+    {
+        var mobile = DeskHosts.IsMobile(device);
+        var icon = Ui.IconTile(mobile ? "smartphone" : "monitor", 32, 16, "Mat.Surface2", foreground);
+        icon.CornerRadius = new CornerRadius(9);
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        icon.Tag = mobile ? "host-mobile" : "host-pc";
+        AutomationProperties.SetName(icon, DeskHosts.DeviceName(device));
+        if (mobile)
+        {
+            ToolTip.SetTip(icon, DeskHosts.DeviceName(device));
+        }
+
+        return icon;
+    }
+
+    /// <summary>The badge of a host that can only be watched (step 17): "Nur ansehen" with the eye, why in its tip; where the rows are narrow the eye alone.</summary>
+    internal static StatePill ViewOnlyPill(bool narrow)
+    {
+        var pill = new StatePill(narrow ? "" : DeskHosts.ViewOnlyBadge, "eye", Tone.Info) { Tag = "view-only" };
+        if (narrow)
+        {
+            pill.Padding = new Thickness(8, 5, 1, 5);
+        }
+
+        ToolTip.SetTip(pill, DeskHosts.ViewOnlyTip);
+        AutomationProperties.SetName(pill, DeskHosts.ViewOnlyBadge);
+        return pill;
     }
 
     /// <summary>The action of a row: soft in the accent's tint at rest, filled with the accent while its row is under the pointer or holds the keyboard.</summary>
@@ -658,15 +701,26 @@ public sealed class MyComputersPanel : UserControl
         var panel = flyout.Content as StackPanel ?? Menus.Panel();
         flyout.Content = panel;
         panel.Children.Clear();
-        panel.Children.Add(Menus.Entry(flyout, "play", T("Steuern", "Control"), () => Connect(computer, DeskModes.Control)));
-        var view = Menus.Entry(flyout, "eye", T("Nur ansehen", "View only"), () => Connect(computer, DeskModes.View));
-        view.IsEnabled = computer.ViewMode;
-        if (!computer.ViewMode)
+        if (computer.Modes is [DeskModes.View])
         {
-            ToolTip.SetTip(view, DeskModeWords.HostCannotView);
+            // step 17: a host that can only be watched has no choice - "Ansehen" alone
+            var only = Menus.Entry(flyout, "eye", DeskHosts.ViewAction, () => Connect(computer, DeskModes.View));
+            ToolTip.SetTip(only, DeskHosts.ViewOnlyTip);
+            panel.Children.Add(only);
+        }
+        else
+        {
+            panel.Children.Add(Menus.Entry(flyout, "play", T("Steuern", "Control"), () => Connect(computer, DeskModes.Control)));
+            var view = Menus.Entry(flyout, "eye", T("Nur ansehen", "View only"), () => Connect(computer, DeskModes.View));
+            view.IsEnabled = computer.Modes.Contains(DeskModes.View);
+            if (!view.IsEnabled)
+            {
+                ToolTip.SetTip(view, DeskModeWords.HostCannotView);
+            }
+
+            panel.Children.Add(view);
         }
 
-        panel.Children.Add(view);
         panel.Children.Add(Menus.Entry(flyout, "edit", T("Umbenennen …", "Rename …"), async () => await RenameAsync(computer)));
         panel.Children.Add(Menus.Entry(flyout, "folder", T("In Gruppe …", "To group …"), async () => await MoveToGroupAsync(computer)));
         panel.Children.Add(Menus.Entry(flyout, "file-text", T("Notiz …", "Note …"), async () => await NoteAsync(computer)));

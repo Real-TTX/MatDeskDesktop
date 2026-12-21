@@ -43,11 +43,12 @@ public sealed partial class DeskTests
     }
 
     // A session that is wanted in a mode: the hello is read (and handed back), the host asks for no password and says yes with the mode the test chooses (null: no mode, as an older host does).
-    private static async Task<(ModeSession Session, JsonObject Hello)> OpenInModeAsync(DeskServerAccount account, FakeDeskScreenServer screenServer, string wanted, string? accepted)
+    private static async Task<(ModeSession Session, JsonObject Hello)> OpenInModeAsync(DeskServerAccount account, FakeDeskScreenServer screenServer, string wanted, string? accepted, Func<DeskTarget, DeskTarget>? shape = null)
     {
         var changes = new List<DeskModeChange>();
         var (callbacks, _, _) = Callbacks(_ => null);
-        var screen = DeskScreen.For(TargetOf(account) with { Mode = wanted }, 0, 0, new RecordingHost(), new DeskScreenCallbacks
+        var target = TargetOf(account) with { Mode = wanted };
+        var screen = DeskScreen.For(shape is null ? target : shape(target), 0, 0, new RecordingHost(), new DeskScreenCallbacks
         {
             AskPassword = callbacks.AskPassword,
             PhaseChanged = callbacks.PhaseChanged,
@@ -158,7 +159,8 @@ public sealed partial class DeskTests
         var words = session.Changes.Skip(1).Select(change => DeskModeWords.Message(change, "MUELLER-PC")).ToList();
         Assert.Equal("MUELLER-PC hat die Steuerung abgelehnt. Sie sehen weiter zu.", words[0]);
         Assert.Contains("nicht rechtzeitig geantwortet", words[1]);
-        Assert.Contains("ältere Version", words[2]);
+        // step 17: the server says "unsupported" for a host that can only be watched - a plain sentence, no error
+        Assert.Equal("Dieses Gerät kann man nur ansehen.", words[2]);
         Assert.Equal("Sie dürfen diesen PC nur ansehen, nicht steuern.", words[3]);
         Assert.Contains("hat die Steuerung zurückgenommen", DeskModeWords.Message(new DeskModeChange(DeskModes.View, DeskModeReasons.Revoked), "MUELLER-PC"));
         Assert.Contains("hat die Steuerung erlaubt", DeskModeWords.Message(new DeskModeChange(DeskModes.Control, DeskModeReasons.Granted), "MUELLER-PC"));
