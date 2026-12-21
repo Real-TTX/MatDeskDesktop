@@ -56,6 +56,12 @@ public sealed partial class SessionView
     /// <summary>"Stattdessen steuern": offered when the other computer cannot be watched without steering (tests).</summary>
     public Button ControlInsteadButton => _controlInstead;
 
+    /// <summary>
+    /// Step 17: the other side can only be watched (QuickDesk on an iPhone or iPad) - the list said so (<see cref="DeskTarget.HostViewOnly"/>) or the server answered "Steuerung anfordern" with "unsupported":
+    /// no "Steuerung anfordern" (<see cref="DeskHosts.CanRequestControl"/>).
+    /// </summary>
+    public bool HostViewOnly => _target.HostViewOnly || _backend?.HostViewOnly == true;
+
     /// <summary>The badge, the direction, the button for the request and the message - put into the bar and under it.</summary>
     private (Control Direction, Control Badge, Button Request, Control Message) BuildMode()
     {
@@ -90,12 +96,24 @@ public sealed partial class SessionView
     {
         var before = _mode;
         _mode = change.Mode;
+        if (DeskHosts.ShowsViewOnly(change))
+        {
+            // step 17: the server says this host can only be watched - kept for "Neu verbinden" too, so the request is not offered again
+            _target = _target with { HostViewOnly = true };
+        }
+
         if (change.Reason != DeskModeReasons.Start)
         {
             EndRequest();
             if (DeskModeWords.Message(change, _target.Title) is { } message)
             {
-                _modeMessage.Show(message, change.Reason == DeskModeReasons.Granted ? InfoSeverity.Success : InfoSeverity.Warning);
+                _modeMessage.Show(message, change.Reason switch
+                {
+                    DeskModeReasons.Granted => InfoSeverity.Success,
+                    // "Dieses Gerät kann man nur ansehen." is what it is, not a failure
+                    DeskModeReasons.Unsupported => InfoSeverity.Info,
+                    _ => InfoSeverity.Warning,
+                });
             }
         }
         else
@@ -123,7 +141,9 @@ public sealed partial class SessionView
         foreach (var badge in new[] { _badge, _fullBadge })
         {
             badge.Show(DeskModeWords.Badge(_mode), view ? "eye" : "keyboard", view ? Tone.Warning : Tone.Success);
-            ToolTip.SetTip(badge, view
+            ToolTip.SetTip(badge, view && HostViewOnly
+                ? DeskHosts.ViewOnlyTip
+                : view
                 ? T("Nur ansehen: Sie sehen den Bildschirm und hören den Ton. Maus, Tastatur, Zwischenablage und Dateien erreichen den anderen PC nicht.", "View only: you see the screen and hear the sound. Mouse, keyboard, clipboard and files do not reach the other PC.")
                 : T("Steuern: Maus, Tastatur und – wenn erlaubt – Zwischenablage und Dateien gehen zum anderen PC.", "Control: mouse, keyboard and – where allowed – clipboard and files go to the other PC."));
         }
@@ -138,7 +158,8 @@ public sealed partial class SessionView
     {
         var running = _isConnected && !_overlay.IsVisible;
         var view = IsViewOnly;
-        _requestControl.IsVisible = _fullRequestControl.IsVisible = view && running;
+        // step 17: a host that can only be watched is never asked
+        _requestControl.IsVisible = _fullRequestControl.IsVisible = view && running && DeskHosts.CanRequestControl(HostViewOnly);
         // Sitting at the very PC (a self view, step 12): Strg+Alt+Entf would go to this PC - it waits for "Trotzdem steuern" like the mouse and the keys.
         _secureAttention.IsVisible = _fullSecureAttention.IsVisible = !view && running && !_selfView.Locked;
         _selfControl.IsVisible = !view;

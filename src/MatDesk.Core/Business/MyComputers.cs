@@ -41,8 +41,20 @@ public sealed record MyComputer
     /// <summary>The name the server knows (device or host name), empty when it said nothing.</summary>
     public string ServerSideName { get; init; } = "";
 
-    /// <summary>"windows", "macos" or empty.</summary>
+    /// <summary>"windows", "macos", "linux", "ios", "android" (what the server said) or empty.</summary>
     public string Os { get; init; } = "";
+
+    /// <summary>Step 17: what the host is - <see cref="DeskDevices.Pc"/> (also when nothing is known), <see cref="DeskDevices.Phone"/> or <see cref="DeskDevices.Tablet"/> (only from the waiting list).</summary>
+    public string Device { get; init; } = DeskDevices.Pc;
+
+    /// <summary>Step 17: the host can only be watched (QuickDesk on an iPhone or iPad; from the waiting list while it is online): only "Ansehen" is offered.</summary>
+    public bool ViewOnly { get; init; }
+
+    /// <summary>A phone or a tablet.</summary>
+    public bool IsMobile => DeskHosts.IsMobile(Device);
+
+    /// <summary>The modes the row offers (<see cref="DeskHosts.Modes"/>).</summary>
+    public IReadOnlyList<string> Modes => DeskHosts.Modes(ViewOnly, ViewMode);
 
     /// <summary>True online, false offline, null unknown (nothing from the server: not signed in, not reachable, or not a device it lists).</summary>
     public bool? Online { get; init; }
@@ -92,8 +104,11 @@ public sealed record MyComputer
 
     public string FormattedId => DeskApi.FormatId(DeskId);
 
-    /// <summary>"Windows", "macOS" or what the server said.</summary>
-    public string OsName => Os switch { "windows" => "Windows", "macos" => "macOS", _ => Os };
+    /// <summary>"Windows", "macOS", "Linux", "iOS", "Android" or what the server said (<see cref="DeskHosts.OsName"/>).</summary>
+    public string OsName => DeskHosts.OsName(Os);
+
+    /// <summary>What the row says about the system: "Windows", "Handy · iOS" (<see cref="DeskHosts.Describe"/>).</summary>
+    public string SystemText => DeskHosts.Describe(Os, Device);
 }
 
 /// <summary>What one server said (or why it said nothing) when "Meine Computer" was loaded.</summary>
@@ -236,6 +251,8 @@ public static class MyComputers
                         Busy = entry.Busy,
                         ActiveMode = entry.ActiveMode,
                         ViewMode = entry.ViewMode,
+                        Device = DeskHosts.DeviceOf(entry),
+                        ViewOnly = entry.ViewOnly,
                     };
                 }
                 else
@@ -261,17 +278,7 @@ public static class MyComputers
                 if (!rows.TryGetValue(key, out var row))
                 {
                     var host = waiting.FirstOrDefault(item => item.Item1.Id == account.Id && item.Item2.DeskId == saved.DeskId).Item2;
-                    row = Base(account, saved.DeskId) with
-                    {
-                        Source = host is null ? ComputerSource.Favorite : ComputerSource.QuickHost,
-                        Online = host is null ? null : true,
-                        LastSeen = host is null ? null : AppClock.UtcNow,
-                        Os = host?.Os ?? "",
-                        ServerSideName = host?.Name ?? "",
-                        Busy = host?.Busy ?? false,
-                        ActiveMode = host?.ActiveMode,
-                        ViewMode = host?.ViewMode ?? true,
-                    };
+                    row = FromHost(Base(account, saved.DeskId), host);
                 }
 
                 var mode = book.Effective(saved).Mode;
@@ -314,17 +321,7 @@ public static class MyComputers
             {
                 // a QuickDesk host that waits for this account counts as online too
                 var host = waiting.FirstOrDefault(item => item.Item1.Id == account.Id && item.Item2.DeskId == favorite.DeskId).Item2;
-                row = Base(account, favorite.DeskId) with
-                {
-                    Source = host is null ? ComputerSource.Favorite : ComputerSource.QuickHost,
-                    Online = host is null ? null : true,
-                    LastSeen = host is null ? null : AppClock.UtcNow,
-                    Os = host?.Os ?? "",
-                    ServerSideName = host?.Name ?? "",
-                    Busy = host?.Busy ?? false,
-                    ActiveMode = host?.ActiveMode,
-                    ViewMode = host?.ViewMode ?? true,
-                };
+                row = FromHost(Base(account, favorite.DeskId), host);
             }
 
             rows[key] = row with
@@ -349,6 +346,21 @@ public static class MyComputers
         ServerUrl = account.ServerUrl,
         DeskId = deskId,
         Source = ComputerSource.Favorite,
+    };
+
+    // A remembered computer and the QuickDesk host that waits under its ID right now (null: none - only remembered, its state unknown).
+    private static MyComputer FromHost(MyComputer row, DeskSessionEntry? host) => row with
+    {
+        Source = host is null ? ComputerSource.Favorite : ComputerSource.QuickHost,
+        Online = host is null ? null : true,
+        LastSeen = host is null ? null : AppClock.UtcNow,
+        Os = host?.Os ?? "",
+        ServerSideName = host?.Name ?? "",
+        Busy = host?.Busy ?? false,
+        ActiveMode = host?.ActiveMode,
+        ViewMode = host?.ViewMode ?? true,
+        Device = host is null ? DeskDevices.Pc : DeskHosts.DeviceOf(host),
+        ViewOnly = host?.ViewOnly ?? false,
     };
 
     private static (string, string) KeyOf(DeskServerAccount account, string deskId) => (account.ServerUrl.TrimEnd('/').ToLowerInvariant(), deskId);

@@ -143,6 +143,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     private readonly SemaphoreSlim _sendingFiles = new(1, 1);
     private PendingTransfer? _transfer;
     private string _mode;
+    private bool _hostViewOnlyLearned;
     private readonly string _resolution;
     private readonly string? _pictureWish;
     private string _quality;
@@ -282,6 +283,12 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 
     /// <summary>The session only watches: mouse, keys, Strg+Alt+Entf, the clipboard and files do not leave this computer.</summary>
     public bool IsViewOnly => _mode == DeskModes.View;
+
+    /// <summary>
+    /// Step 17: the host can only be watched - the list said so (<see cref="DeskTarget.HostViewOnly"/>) or the server answered a request for control with "unsupported" (<see cref="DeskHosts.ShowsViewOnly"/>).
+    /// <see cref="RequestControl"/> sends nothing then.
+    /// </summary>
+    public bool HostViewOnly => _target.HostViewOnly || _hostViewOnlyLearned;
 
     /// <summary>Bytes of the server's messages (the picture comes compressed).</summary>
     public long BytesReceived => Interlocked.Read(ref _received);
@@ -987,7 +994,9 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     {
         var next = DeskModes.Normalize(mode);
         _mode = next;
-        _callbacks.ModeChanged?.Invoke(new DeskModeChange(next, reason));
+        var change = new DeskModeChange(next, reason);
+        _hostViewOnlyLearned |= DeskHosts.ShowsViewOnly(change);
+        _callbacks.ModeChanged?.Invoke(change);
         _callbacks.UsbChanged?.Invoke();
     }
 
@@ -997,7 +1006,8 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     /// </summary>
     public bool RequestControl()
     {
-        if (!IsViewOnly || Phase != DeskPhase.Open)
+        // step 17: a host that can only be watched is never asked (the server would answer "unsupported" itself)
+        if (!IsViewOnly || Phase != DeskPhase.Open || !DeskHosts.CanRequestControl(HostViewOnly))
         {
             return false;
         }
@@ -1473,7 +1483,8 @@ public static class DeskModeWords
         DeskModeReasons.Revoked => F("{0} hat die Steuerung zurückgenommen – Sie sehen nur noch zu. Die Verbindung bleibt.", "{0} took control back – you are only watching now. The connection stays.", name),
         DeskModeReasons.Declined => F("{0} hat die Steuerung abgelehnt. Sie sehen weiter zu.", "{0} declined control. You keep watching.", name),
         DeskModeReasons.Timeout => F("{0} hat nicht rechtzeitig geantwortet. Sie sehen weiter zu – Sie können es noch einmal versuchen.", "{0} did not answer in time. You keep watching – you can try again.", name),
-        DeskModeReasons.Unsupported => F("{0} kann nicht gefragt werden (ältere Version): Steuerung ist hier nicht möglich.", "{0} cannot be asked (older version): control is not possible here.", name),
+        // step 17: the server answers so for a host that can only be watched (QuickDesk on an iPhone or iPad) - a plain sentence, not an error
+        DeskModeReasons.Unsupported => DeskHosts.OnlyView,
         DeskModeReasons.NotAllowed => T("Sie dürfen diesen PC nur ansehen, nicht steuern.", "You may only view this PC, not control it."),
         _ => null,
     };
