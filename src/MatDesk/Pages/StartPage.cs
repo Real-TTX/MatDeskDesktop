@@ -671,7 +671,7 @@ public sealed class StartPage : UserControl
 
         // Where the server named the computer (the list), its name leads; typed by hand it is its ID.
         var known = (_sessions.ItemsSource as IEnumerable<DeskSessionEntry>)?.FirstOrDefault(entry => entry.DeskId == deskId);
-        await OpenAsync(account, deskId, name ?? known?.Name, _mode.Mode, known is null ? null : known.ViewMode, known?.Kind);
+        await OpenAsync(account, deskId, name ?? known?.Name, _mode.Mode, known is null ? null : known.ViewMode, known?.Kind, known?.ViewOnly == true, known is null ? null : DeskHosts.DeviceOf(known));
     }
 
     /// <summary>A computer of "Meine Computer": <paramref name="mode"/> null = its standard mode, else the choice of the page. The server of the entry counts, not the one chosen above.</summary>
@@ -691,11 +691,17 @@ public sealed class StartPage : UserControl
             _ => null,
         };
         // a device is known to carry the modes; a favourite that nobody listed is asked (view_unsupported says no)
-        await OpenAsync(account, computer.DeskId, computer.Name, mode ?? computer.Mode ?? _mode.Mode, computer.Source == ComputerSource.Favorite ? null : computer.ViewMode, kind);
+        await OpenAsync(account, computer.DeskId, computer.Name, mode ?? computer.Mode ?? _mode.Mode, computer.Source == ComputerSource.Favorite ? null : computer.ViewMode, kind,
+            computer.ViewOnly, computer.Source == ComputerSource.Favorite ? null : computer.Device);
     }
 
-    private async Task OpenAsync(DeskServerAccount account, string deskId, string? name, string mode, bool? hostCanView, string? hostKind)
+    /// <summary>
+    /// Opens the session (or shows the open one). <paramref name="hostViewOnly"/> (step 17, from the list): the host can only be watched - asked for in "view" whatever was chosen (<see cref="DeskHosts.ModeFor"/>);
+    /// <paramref name="hostDevice"/>: what the host is, null when not known.
+    /// </summary>
+    private async Task OpenAsync(DeskServerAccount account, string deskId, string? name, string mode, bool? hostCanView, string? hostKind, bool hostViewOnly = false, string? hostDevice = null)
     {
+        mode = DeskHosts.ModeFor(mode, hostViewOnly);
         // Step 13: without a sign-in the session runs anonymously - when the server lists "anonymous" and the computer is not a device of the unattended access (a device always needs
         // an account with a right). Signed in, everything is as before (no limit).
         var anonymous = false;
@@ -713,7 +719,7 @@ public sealed class StartPage : UserControl
         }
 
         // The list says whether a host can be watched without steering (an older program cannot): said now, instead of after a round trip. An ID without a list entry just asks (view_unsupported says no).
-        if (mode == DeskModes.View && hostCanView == false && DeskServers.Carries(await DeskServers.InfoAsync(account), DeskApi.FeatureViewMode))
+        if (DeskHosts.CannotView(mode, hostCanView, hostViewOnly) && DeskServers.Carries(await DeskServers.InfoAsync(account), DeskApi.FeatureViewMode))
         {
             _message.Show(DeskModeWords.HostCannotView, InfoSeverity.Warning);
             return;
@@ -725,39 +731,59 @@ public sealed class StartPage : UserControl
             _message.Show(F("Mit {0} besteht schon eine Sitzung ({1}) – sie wird gezeigt. Wenn Sie anders verbinden wollen, beenden Sie sie zuerst.", "There is already a session with {0} ({1}) – it is shown. If you want to connect differently, end it first.", running.Target.Title, running.DirectionText), InfoSeverity.Info);
         }
 
-        SessionHub.Open(new DeskTarget(account.Id, account.Name, deskId, name ?? "") { Mode = mode, HostKind = hostKind, Anonymous = anonymous });
+        SessionHub.Open(new DeskTarget(account.Id, account.Name, deskId, name ?? "") { Mode = mode, HostKind = hostKind, Anonymous = anonymous, HostViewOnly = hostViewOnly, HostDevice = hostDevice });
     }
 
     // A waiting host in one line, like a computer of the list: the name, the ID as a chip, what it is and since when in the muted colour, busy, Verbinden / Ansehen (soft until the row is pointed at).
     private Control Row(DeskSessionEntry entry)
     {
-        var details = new List<string> { DeskApi.FormatId(entry.DeskId), entry.Os == "macos" ? "macOS" : entry.Os == "windows" ? "Windows" : entry.Os };
+        // step 17: what the host is - a PC, or a phone or tablet (QuickDesk on the iPhone/iPad) that can only be watched
+        var device = DeskHosts.DeviceOf(entry);
+        var system = DeskHosts.Describe(entry.Os, device);
+        var kind = entry.Kind == "device" ? T("Gerät", "Device") : "QuickDesk";
+        var waitingSince = F("wartet seit {0}", "waiting since {0}", Formats.When(entry.Since));
+        var details = new List<string> { DeskApi.FormatId(entry.DeskId) };
+        if (system.Length > 0)
+        {
+            details.Add(system);
+        }
+
         if (entry.Invite is { Length: > 0 } invite)
         {
             details.Add(F("Einladung {0}", "Invitation {0}", invite));
         }
 
-        details.Add(entry.Kind == "device" ? T("Gerät", "Device") : "QuickDesk");
-        if (!entry.ViewMode)
+        details.Add(kind);
+        if (entry.ViewOnly)
+        {
+            details.Add(DeskHosts.ViewOnlyTip);
+        }
+        else if (!entry.ViewMode)
         {
             details.Add(T("nur steuern", "control only"));
         }
 
-        details.Add(F("wartet seit {0}", "waiting since {0}", Formats.When(entry.Since)));
+        details.Add(waitingSince);
         var name = new TextBlock { Text = entry.Name.Length > 0 ? entry.Name : DeskApi.FormatId(entry.DeskId), FontWeight = FontWeight.SemiBold, FontSize = 14.5, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 280, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 10, 0) };
         name.Use(TextBlock.ForegroundProperty, "Mat.Text");
         var id = DeskLook.Chip(DeskApi.FormatId(entry.DeskId), mono: true);
         id.Margin = new Thickness(0, 0, 10, 0);
-        var line = new TextBlock { Text = (entry.Kind == "device" ? T("Gerät", "Device") : "QuickDesk") + F(" · wartet seit {0}", " · waiting since {0}", Formats.When(entry.Since)), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = DeskLook.Type.Small, VerticalAlignment = VerticalAlignment.Center };
+        var line = new TextBlock { Text = string.Join(" · ", new[] { system, kind, waitingSince }.Where(part => part.Length > 0)), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = DeskLook.Type.Small, VerticalAlignment = VerticalAlignment.Center };
         line.Use(TextBlock.ForegroundProperty, "Mat.TextFaint");
         line.TextWrapping = TextWrapping.NoWrap;
         ToolTip.SetTip(line, string.Join("\n", details));
 
-        var viewing = _mode.Mode == DeskModes.View;
-        var connect = MyComputersPanel.RowAction(viewing ? "eye" : "play", viewing ? T("Ansehen", "View") : T("Verbinden", "Connect"), _computers.NarrowRows);
+        // a host that can only be watched is connected in "view", whatever the page's choice
+        var viewing = DeskHosts.ModeFor(_mode.Mode, entry.ViewOnly) == DeskModes.View;
+        var connect = MyComputersPanel.RowAction(viewing ? "eye" : "play", viewing ? DeskHosts.ViewAction : T("Verbinden", "Connect"), _computers.NarrowRows);
         connect.IsEnabled = !entry.Busy;
+        connect.Tag = "connect";
         AutomationProperties.SetName(connect, viewing ? F("{0} ansehen", "View {0}", entry.Name) : F("Mit {0} verbinden", "Connect to {0}", entry.Name));
-        if (viewing && !entry.ViewMode)
+        if (entry.ViewOnly)
+        {
+            ToolTip.SetTip(connect, DeskHosts.ViewOnlyTip);
+        }
+        else if (viewing && !entry.ViewMode)
         {
             // an older program on the other side cannot hold "Nur ansehen": the click says so in words
             ToolTip.SetTip(connect, DeskModeWords.HostCannotView);
@@ -766,6 +792,11 @@ public sealed class StartPage : UserControl
         connect.Click += async (_, _) => await ConnectAsync(entry.DeskId, entry.Name);
         // the right margin is the room of the "…" of the computers below: the buttons stand in one column
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 38, 0) };
+        if (entry.ViewOnly)
+        {
+            right.Children.Add(MyComputersPanel.ViewOnlyPill(_computers.NarrowRows));
+        }
+
         if (DeskQueueWords.TakenBy(entry) is { } taken)
         {
             // step 16: another supporter of the organisation has it (connected, or asking for at most 30 s) - so that two do not call the same customer
@@ -782,9 +813,7 @@ public sealed class StartPage : UserControl
         }
 
         right.Children.Add(connect);
-        var icon = Ui.IconTile("monitor", 32, 16, "Mat.Surface2", "Mat.AccentText");
-        icon.CornerRadius = new CornerRadius(9);
-        icon.VerticalAlignment = VerticalAlignment.Center;
+        var icon = MyComputersPanel.HostIcon(device, "Mat.AccentText");
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
         row.Children.Add(icon);
         row.Children.Add(Ui.Cell(new DockPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Docked(name, Dock.Left), Ui.Docked(id, Dock.Left), line } }, 0, 1));
