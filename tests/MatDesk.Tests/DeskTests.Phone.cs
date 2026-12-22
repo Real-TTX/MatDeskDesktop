@@ -117,6 +117,42 @@ public sealed partial class DeskTests
     }
 
     [Fact]
+    public void A_session_without_a_picture_says_what_it_waits_for()
+    {
+        // allowing the session is not enough on a phone: its person has to share the screen
+        Assert.Equal("Warte auf die Freigabe am Handy …", DeskHosts.NoPictureTitle(DeskDevices.Phone, viewOnly: true));
+        Assert.Equal("Warte auf die Freigabe am Tablet …", DeskHosts.NoPictureTitle(DeskDevices.Tablet, viewOnly: false));
+        // learned in the session (a typed ID): what it is stays unknown
+        Assert.Equal("Warte auf die Freigabe am anderen Gerät …", DeskHosts.NoPictureTitle(null, viewOnly: true));
+
+        // nothing known, or a PC: it sends its picture by itself
+        Assert.Equal("Warte auf das Bild …", DeskHosts.NoPictureTitle(null, viewOnly: false));
+        Assert.Equal("Warte auf das Bild …", DeskHosts.NoPictureTitle(DeskDevices.Pc, viewOnly: false));
+    }
+
+    [Fact]
+    public async Task An_open_session_has_no_picture_until_the_first_one_arrives()
+    {
+        using var data = new TestData();
+        using var screenServer = FakeDeskScreenServer.Install();
+        var (session, _) = await OpenInModeAsync(await SignedInAsync(new FakeDeskServer()), screenServer, DeskModes.View, accepted: DeskModes.View);
+        await using var _ = session;
+        await session.Connecting.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(DeskPhase.Open, session.Screen.Phase);
+        Assert.False(session.Screen.HasPicture);
+
+        for (var seq = 1; seq <= 2; seq++)
+        {
+            await FakeDeskScreenServer.Send(session.Far, ScreenTiles.Op, new() { ["seq"] = seq, ["format"] = ScreenTiles.Format, ["x"] = 0, ["y"] = 0, ["width"] = 2, ["height"] = 1, ["screenWidth"] = 4, ["screenHeight"] = 2 },
+                ScreenTiles.Pack(new byte[8], 8, 0, 0, 2, 1));
+            Assert.Equal("screen.ack", (await FakeDeskScreenServer.Receive(session.Far)).Op);
+        }
+
+        Assert.True(session.Screen.HasPicture);
+        Assert.Equal(1, session.PicturesStarted());
+    }
+
+    [Fact]
     public async Task A_session_with_a_host_that_can_only_be_watched_never_asks_for_control()
     {
         using var data = new TestData();

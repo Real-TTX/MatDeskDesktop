@@ -25,6 +25,9 @@ public sealed partial class DeskTests
 
         public Task Connecting { get; } = connecting;
 
+        /// <summary>How often the session reported its first picture.</summary>
+        public required Func<int> PicturesStarted { get; init; }
+
         public ValueTask DisposeAsync() => Screen.DisposeAsync();
 
         public Task Mode(string mode, string reason) =>
@@ -46,6 +49,7 @@ public sealed partial class DeskTests
     private static async Task<(ModeSession Session, JsonObject Hello)> OpenInModeAsync(DeskServerAccount account, FakeDeskScreenServer screenServer, string wanted, string? accepted, Func<DeskTarget, DeskTarget>? shape = null)
     {
         var changes = new List<DeskModeChange>();
+        var started = 0;
         var (callbacks, _, _) = Callbacks(_ => null);
         var target = TargetOf(account) with { Mode = wanted };
         var screen = DeskScreen.For(shape is null ? target : shape(target), 0, 0, new RecordingHost(), new DeskScreenCallbacks
@@ -53,6 +57,7 @@ public sealed partial class DeskTests
             AskPassword = callbacks.AskPassword,
             PhaseChanged = callbacks.PhaseChanged,
             ModeChanged = changes.Add,
+            PictureStarted = () => Interlocked.Increment(ref started),
         });
         var connecting = screen.ConnectAsync(CancellationToken.None);
         var far = await screenServer.Far;
@@ -71,7 +76,7 @@ public sealed partial class DeskTests
             await FakeDeskScreenServer.Send(far, "screen.ready", new() { ["width"] = 4, ["height"] = 2 });
         }
 
-        return (new ModeSession(screen, far, changes, id, connecting), hello.Data);
+        return (new ModeSession(screen, far, changes, id, connecting) { PicturesStarted = () => Volatile.Read(ref started) }, hello.Data);
     }
 
     private static JsonObject Move() => new() { ["t"] = "m", ["x"] = 1, ["y"] = 1 };
