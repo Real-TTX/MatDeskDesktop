@@ -233,7 +233,7 @@ public sealed partial class DeskScreen
                     var (placedWidth, placedHeight) = Place(_waved);
                     if (placedWidth > 0)
                     {
-                        _host.Dirty(0, 0, placedWidth, placedHeight);
+                        Drew(0, 0, placedWidth, placedHeight);
                     }
                 }
             }

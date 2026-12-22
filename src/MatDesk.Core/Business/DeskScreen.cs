@@ -58,6 +58,9 @@ public sealed class DeskScreenCallbacks
     /// <summary>The session moved on (any thread).</summary>
     public Action<DeskPhase>? PhaseChanged { get; init; }
 
+    /// <summary>The first picture of the session is there (any thread, once): until then the session is open but shows nothing - a phone sends its picture only after its person shared the screen.</summary>
+    public Action? PictureStarted { get; init; }
+
     /// <summary>What the other computer allows besides the picture changed (any thread): it said so when the picture opened, or its person switched something.</summary>
     public Action<DeskCapabilities>? CapabilitiesChanged { get; init; }
 
@@ -274,6 +277,21 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 
     /// <summary>Where the session is on its way to the picture.</summary>
     public DeskPhase Phase { get; private set; } = DeskPhase.Connecting;
+
+    /// <summary>A picture arrived in this session (<see cref="DeskPhase.Open"/> alone only says that the other computer opened its screen).</summary>
+    public bool HasPicture => Volatile.Read(ref _pictures) == 1;
+
+    private int _pictures;
+
+    // A part of the picture changed; the first one is reported.
+    private void Drew(int x, int y, int width, int height)
+    {
+        _host.Dirty(x, y, width, height);
+        if (Interlocked.Exchange(ref _pictures, 1) == 0)
+        {
+            _callbacks.PictureStarted?.Invoke();
+        }
+    }
 
     /// <summary>
     /// The mode that counts for this session: <see cref="DeskModes.View"/> (picture and sound only - nothing that this computer sends reaches the other one) or <see cref="DeskModes.Control"/>.
@@ -831,7 +849,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
             case ScreenTiles.Op:
                 if (Tile(data, payload) is { } changed)
                 {
-                    _host.Dirty(changed.X, changed.Y, changed.Width, changed.Height);
+                    Drew(changed.X, changed.Y, changed.Width, changed.Height);
                 }
 
                 Post("screen.ack", new JsonObject { ["seq"] = data["seq"]?.GetValue<long>() ?? 0 });
@@ -1216,7 +1234,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
                     var (width, height) = Place(_decoded);
                     if (width > 0)
                     {
-                        _host.Dirty(0, 0, width, height);
+                        Drew(0, 0, width, height);
                     }
 
                     break;

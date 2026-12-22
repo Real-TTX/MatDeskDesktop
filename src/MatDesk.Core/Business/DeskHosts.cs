@@ -91,6 +91,22 @@ public static class DeskHosts
     /// <summary>What a session says when the server answers a request for control with "unsupported" (instead of an error).</summary>
     public static string OnlyView => T("Dieses Gerät kann man nur ansehen.", "This device can only be viewed.");
 
+    /// <summary>
+    /// Whether a session without a picture is known to wait for the person at the other side: a phone or a tablet (or a host that can only be watched) sends its picture only after the person shared
+    /// the screen there - allowing the session is not enough. Any other host sends it by itself.
+    /// </summary>
+    public static bool WaitsForSharing(string? device, bool viewOnly) => IsMobile(device) || viewOnly;
+
+    /// <summary>What a session says that is open but has no picture yet (one line, owner 22.12.2026).</summary>
+    public static string NoPictureTitle(string? device, bool viewOnly) => !WaitsForSharing(device, viewOnly)
+        ? T("Warte auf das Bild …", "Waiting for the picture…")
+        : DeskDevices.Normalize(device) switch
+        {
+            DeskDevices.Phone => T("Warte auf die Freigabe am Handy …", "Waiting for the phone to share its screen…"),
+            DeskDevices.Tablet => T("Warte auf die Freigabe am Tablet …", "Waiting for the tablet to share its screen…"),
+            _ => T("Warte auf die Freigabe am anderen Gerät …", "Waiting for the other device to share its screen…"),
+        };
+
     /// <summary>The one action for such a host.</summary>
     public static string ViewAction => T("Ansehen", "View");
 }
