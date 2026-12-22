@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Used by every `dotnet test` of MatDesk.UiTests (RunSettingsFilePath in the project): a test that hangs is stopped after 20 minutes even when the
+  command line has no blame-hang-timeout, so a hung host does not keep its memory for hours (20.12.2026). The memory limit is MemoryGuard.cs.
+-->
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="blame" enabled="True">
+        <Configuration>
+          <CollectDumpOnTestSessionHang TestTimeout="20m" HangDumpType="None" />
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>
