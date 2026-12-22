@@ -108,6 +108,12 @@ for lang in de en Base; do
   printf '"CFBundleDisplayName" = "MatDesk";\n"CFBundleName" = "MatDesk";\n' > "$app/Contents/Resources/$lang.lproj/InfoPlist.strings"
 done
 
+# A UUID of its own, before signing: with the one of every .NET program macOS takes the app for another one and never asks for "Lokales Netzwerk" (Apple TN3179).
+perl "$root/scripts/macho-uuid.pl" "$app/Contents/MacOS/MatDesk" "info.schmoldt.matdesk.desktop/$rid"
+if [ -n "$cli" ]; then
+  perl "$root/scripts/macho-uuid.pl" "$app/Contents/MacOS/matdesk-cli" "info.schmoldt.matdesk.desktop.cli/$rid"
+fi
+
 # Ad-hoc signature: Apple Silicon runs only signed code. A Developer ID signature + notarization can replace it later.
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
