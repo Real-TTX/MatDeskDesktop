@@ -81,6 +81,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
+# A UUID of its own, before signing: with the one of every .NET program macOS takes the app for another one and never asks for "Lokales Netzwerk" (Apple TN3179).
+perl "$root/scripts/macho-uuid.pl" "$app/Contents/MacOS/QuickDesk" "info.schmoldt.quickdesk/$rid"
+
 codesign --force --deep --sign "$identity" "$app"
 codesign --verify --deep --strict "$app"
 
