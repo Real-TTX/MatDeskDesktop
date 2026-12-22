@@ -100,6 +100,11 @@ public sealed partial class SessionView
         {
             // step 17: the server says this host can only be watched - kept for "Neu verbinden" too, so the request is not offered again
             _target = _target with { HostViewOnly = true };
+            if (_backend is { } backend)
+            {
+                // and why there may be no picture yet
+                AwaitPicture(backend);
+            }
         }
 
         if (change.Reason != DeskModeReasons.Start)

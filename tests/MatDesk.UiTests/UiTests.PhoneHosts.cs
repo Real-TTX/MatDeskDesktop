@@ -26,6 +26,10 @@ public sealed partial class UiTests
     private const string WaitingPhoneId = "615204873";
     private const string WaitingTabletId = "700300100";
 
+    // One small piece of the picture, as the host's first one.
+    private static Task SendTile(System.Net.WebSockets.WebSocket far) =>
+        FakeDeskScreenServer.Send(far, ScreenTiles.Op, new() { ["seq"] = 1, ["format"] = ScreenTiles.Format, ["x"] = 0, ["y"] = 0, ["width"] = 2, ["height"] = 1, ["screenWidth"] = 390, ["screenHeight"] = 844 }, ScreenTiles.Pack(new byte[8], 8, 0, 0, 2, 1));
+
     private static FakeDeskServer FakeWithPhone() => new()
     {
         Info = new DeskInfo(1, DeskApi.KindMatDesk, "MatDesk Labor", "0.11.0", true, [.. DeskApi.Features, DeskApi.FeatureQuickDeskUnattended]),
@@ -203,7 +207,14 @@ public sealed partial class UiTests
             // no permanent access for a phone, although the server could
             Assert.False(view.OfferPermanentButton.IsVisible);
             Assert.All(view.GetVisualDescendants().OfType<Button>().Where(button => AutomationText(button) == "Strg+Alt+Entf"), button => Assert.False(button.IsEffectivelyVisible));
+            // allowed, but nothing shared yet: the session says what it waits for instead of staying black
+            Assert.Equal("Warte auf die Freigabe am Handy …", view.PictureHintText);
+            Assert.Equal("", view.OverlayText);
             Save(window, $"session-phone-{theme}");
+
+            // the first picture takes the card away
+            Pump(SendTile(far), window);
+            WaitFor(() => view.PictureHintText.Length == 0, window);
             SessionHub.CloseAll();
             Settle(window);
         }
@@ -238,6 +249,8 @@ public sealed partial class UiTests
         Assert.False(typed.FullRequestControlButton.IsVisible);
         Assert.False(typed.OfferPermanentButton.IsVisible, "a host that can only be watched gets no agent");
         Assert.Equal(("Nur ansehen", DeskModes.View), (typed.BadgeText, typed.Mode));
+        // now it is known why there is no picture yet
+        WaitFor(() => typed.PictureHintText == "Warte auf die Freigabe am anderen Gerät …", window);
         Save(window, "session-phone-unsupported");
         SessionHub.CloseAll();
         Settle(window);
