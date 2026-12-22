@@ -27,4 +27,13 @@ public sealed record DeskTarget(Guid ServerId, string ServerName, string DeskId,
     /// (a new one per connect), runs over the ticket's relay address, always asks the password, and ends after at most 15 minutes. Never to a device of the unattended access.
     /// </summary>
     public bool Anonymous { get; init; }
+
+    /// <summary>
+    /// Step 17: the host can only be watched (<see cref="DeskSessionEntry.ViewOnly"/> of the list - QuickDesk on an iPhone or iPad, or learned in the session when the server answered a request for control
+    /// with "unsupported"): the session is asked for in "view" and offers no "Steuerung anfordern" (<see cref="Business.DeskHosts"/>).
+    /// </summary>
+    public bool HostViewOnly { get; init; }
+
+    /// <summary>Step 17: what the host is, when the list said so - <see cref="DeskDevices.Pc"/>, <see cref="DeskDevices.Phone"/> or <see cref="DeskDevices.Tablet"/>; null when not known (a typed ID).</summary>
+    public string? HostDevice { get; init; }
 }

@@ -108,7 +108,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _overlay.Child = new StackPanel { Spacing = 10, Children = { _overlayIcon, _overlayTitle, _overlayText } };
         _overlay.IsVisible = false;
         _surface.Background = Brushes.Black;
-        _surface.Child = new Panel { Children = { _image, BuildPointer(), _perf, _overlay, _transferBar, BuildSelfHint(), BuildFullBar() } };
+        _surface.Child = new Panel { Children = { _image, BuildPointer(), _perf, BuildPictureHint(), _overlay, _transferBar, BuildSelfHint(), BuildFullBar() } };
 
         var root = new DockPanel();
         _barHost = new Border { Child = bar, BorderThickness = new Thickness(0, 0, 0, 1), ZIndex = 1 }.Use(Border.BackgroundProperty, "Mat.Surface").Use(Border.BorderBrushProperty, "Mat.Border").Use(Border.BoxShadowProperty, Look.DeskLook.ShadowKey(Look.Lift.Card));
@@ -271,6 +271,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
             {
                 AskPassword = AskPasswordAsync,
                 PhaseChanged = phase => Ui.Post(() => ShowPhase(phase)),
+                PictureStarted = () => Ui.Post(HidePictureHint),
                 CapabilitiesChanged = capabilities => Ui.Post(() => ApplyCapabilities(capabilities)),
                 ModeChanged = change => Ui.Post(() => ApplyMode(change)),
                 PermanentChanged = state => Ui.Post(() => ApplyPermanent(state)),
@@ -302,6 +303,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 ShowMonitors(backend.Monitors);
                 ApplySelf(backend.SelfView);
                 UpdateUsb();
+                AwaitPicture(backend);
             });
             var reason = await backend.RunAsync(token);
             if (backend.EndReason == ScreenEnded.TimeLimit)
@@ -480,6 +482,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         if (title is not null)
         {
             _usb.IsVisible = false;
+            HidePictureHint();
         }
     }
 
