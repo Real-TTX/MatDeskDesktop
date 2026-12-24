@@ -16,13 +16,13 @@ namespace MatDesk.Sessions;
 /// <summary>
 /// Step 14 A in the session: the settings of the computer (<see cref="DeskComputerBooks.EffectiveFor"/>: its own over its profile, its group's, the default profile) are the session's
 /// starting values - monitor, resolution, quality, picture (<see cref="DeskScreenOptions"/>), the exchange switches (the host still decides) and full screen (<see cref="SessionHub"/>);
-/// the mode is the page's (<c>StartPage</c>). The bar's "Verbindung" has the picture quality (Automatisch | Hoch | Ausgewogen | Niedrig - <c>screen.config { quality }</c>, as
+/// the mode is the page's (<c>StartPage</c>). The bar's "Anzeige" has the sound, the numbers in the picture, the picture quality (Automatisch | Hoch | Ausgewogen | Niedrig - <c>screen.config { quality }</c>, as
 /// Matgate's browser viewer maps it), and where the server keeps the list "Für diesen Computer merken" (monitor, quality and the exchange of this session into the computer's own
 /// settings) and "Einstellungen …" (the dialog).
 /// </summary>
 public sealed partial class SessionView
 {
-    private readonly Button _connection = new() { Content = new IconLabel { Icon = "settings" } };
+    private readonly Button _connection = Ui.Button("monitor", T("Anzeige", "Display"));
     private readonly ComboBox _qualityChoice = new() { MinWidth = 220, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly Button _rememberSettings = Ui.Button("save", DeskSettingsWords.Say("rememberForComputer"));
     private readonly Button _openSettings = Ui.Button("sliders", DeskSettingsWords.Say("settingsForMenu"));
@@ -34,7 +34,7 @@ public sealed partial class SessionView
     /// <summary>The settings this session started with (tests): the computer's effective settings, empty where the server keeps none.</summary>
     internal DeskConnectionSettings Wish => _wish;
 
-    /// <summary>The bar's "Verbindung", its quality choice, "Für diesen Computer merken", "Einstellungen …" and the line under them (tests).</summary>
+    /// <summary>The bar's "Anzeige", its quality choice, "Für diesen Computer merken", "Einstellungen …" and the line under them (tests).</summary>
     internal (Button Connection, ComboBox Quality, Button Remember, Button Settings, TextBlock Note) ConnectionControls => (_connection, _qualityChoice, _rememberSettings, _openSettings, _connectionNote);
 
     /// <summary>The quality wished now: auto, high, balanced, low.</summary>
@@ -49,8 +49,6 @@ public sealed partial class SessionView
 
     private Button BuildConnection()
     {
-        AutomationProperties.SetName(_connection, DeskSettingsWords.Say("sessionSettings"));
-        ToolTip.SetTip(_connection, DeskSettingsWords.Say("sessionSettingsTip"));
         _qualityChoice.ItemsSource = DeskConnectionChoices.Qualities.Select(quality => DeskSettingsWords.Value("quality", quality)).ToList();
         _qualityChoice.SelectedIndex = Math.Max(0, DeskConnectionChoices.Qualities.ToList().IndexOf(_quality));
         AutomationProperties.SetName(_qualityChoice, DeskSettingsWords.Say("quality"));
@@ -73,13 +71,14 @@ public sealed partial class SessionView
 
         var panel = new StackPanel
         {
-            Spacing = 10,
-            MinWidth = 300,
-            MaxWidth = 360,
+            Spacing = 14,
+            Width = 320,
             Children =
             {
-                new TextBlock { Text = DeskSettingsWords.Say("sessionSettings"), FontWeight = FontWeight.SemiBold }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
-                new StackPanel { Spacing = 4, Children = { new TextBlock { Text = DeskSettingsWords.Say("quality"), FontSize = 12 }.Themed("MatText.Muted"), _qualityChoice } },
+                Look.DeskLook.SectionTitle(T("Anzeige", "Display")),
+                new StackPanel { Spacing = 6, Children = { new TextBlock { Text = DeskSettingsWords.Say("quality"), FontSize = 12 }.Themed("MatText.Muted"), _qualityChoice } },
+                BuildOverlayChoice(),
+                _soundRow,
                 _rememberSettings,
                 _openSettings,
                 _connectionNote,

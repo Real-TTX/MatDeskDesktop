@@ -22,8 +22,8 @@ namespace MatDesk.Sessions;
 
 /// <summary>
 /// What a session exchanges with the other computer besides the picture (docs/matdesk-plan.md, step 9.2 and 9.5): the <b>clipboard</b> (text and
-/// pictures, both ways), the other computer's <b>sound</b> and <b>files</b> that go to the Downloads folder over there. The button "Austausch" in the
-/// bar opens three switches per session - their start values are in the settings (Sitzungen) - and "Datei senden …"; a file can also be dropped on the
+/// pictures, both ways), the other computer's <b>sound</b> and <b>files</b> that go to the Downloads folder over there. The button "Zwischenablage" in the
+/// bar opens the switches for the clipboard and files and "Datei wählen …", "Anzeige" the one for the sound - per session, their start values are in the settings (Sitzungen); a file can also be dropped on the
 /// picture. A switch only works while the other computer allows it (it says so when the picture opens and when its person switches something:
 /// <see cref="DeskCapabilities"/>); otherwise it is off and says why. The person at the other computer sees every use of it.
 /// </summary>
@@ -33,14 +33,15 @@ public sealed partial class SessionView
     private const int MaxClipImageBytes = 3 * 1024 * 1024;
     private const int ClipPiece = 192 * 1024;
 
-    private readonly Button _share = Ui.Button("sliders", T("Austausch", "Exchange"));
+    private readonly Button _share = Ui.Button("clipboard", T("Zwischenablage", "Clipboard"));
     private readonly ToggleSwitch _clipboardSwitch = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _soundSwitch = new() { OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _filesSwitch = new() { OnContent = "", OffContent = "" };
+    private Control _soundRow = new();
     private readonly TextBlock _clipboardWhy = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, IsVisible = false };
     private readonly TextBlock _soundWhy = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, IsVisible = false };
     private readonly TextBlock _filesWhy = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, IsVisible = false };
-    private readonly Button _sendFile = Ui.Button("upload", T("Datei senden …", "Send file…"));
+    private readonly Button _sendFile = Ui.Button("upload", T("Datei wählen …", "Pick a file…"));
     private readonly Border _transferBar = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16), Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), IsVisible = false, MaxWidth = 560 };
     private readonly TextBlock _transferText = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly ProgressBar _transferProgress = new() { Minimum = 0, Maximum = 100, MinWidth = 160, VerticalAlignment = VerticalAlignment.Center };
@@ -72,7 +73,7 @@ public sealed partial class SessionView
 
     internal bool IsSendingFiles => _sending is not null;
 
-    /// <summary>The button "Austausch" and its three switches and the button "Datei senden" (tests).</summary>
+    /// <summary>The button "Zwischenablage", the three switches and the button "Datei wählen" (tests).</summary>
     internal (Button Share, ToggleSwitch Clipboard, ToggleSwitch Sound, ToggleSwitch Files, Button Send) ShareControls => (_share, _clipboardSwitch, _soundSwitch, _filesSwitch, _sendFile);
 
     private Button BuildShare()
@@ -94,26 +95,23 @@ public sealed partial class SessionView
 
         var panel = new StackPanel
         {
-            Spacing = 12,
-            MinWidth = 340,
-            MaxWidth = 380,
+            Spacing = 14,
+            Width = 320,
             Children =
             {
-                new TextBlock { Text = T("Austausch mit dem anderen PC", "Exchange with the other PC"), FontWeight = FontWeight.SemiBold }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
-                Row(T("Zwischenablage", "Clipboard"), T("Text und Bilder – in beide Richtungen.", "Text and pictures – both ways."), _clipboardSwitch, _clipboardWhy),
-                Row(T("Ton", "Sound"), T("Der Ton des anderen PCs läuft hier mit.", "The sound of the other PC plays here too."), _soundSwitch, _soundWhy),
-                Row(T("Dateien senden", "Send files"), T("Sie landen im Ordner Downloads des anderen PCs; die Person dort sieht es.", "They land in the Downloads folder of the other PC; the person there sees it."), _filesSwitch, _filesWhy),
+                Look.DeskLook.SectionTitle(T("Zwischenablage", "Clipboard")),
+                Row(T("Zwischenablage teilen", "Share clipboard"), T("Text und Bilder, in beide Richtungen.", "Text and pictures, both ways."), _clipboardSwitch, _clipboardWhy),
+                Row(T("Dateien senden", "Send files"), T("In den Ordner Downloads des anderen PCs.", "Into the Downloads folder of the other PC."), _filesSwitch, _filesWhy),
                 _sendFile,
             },
         };
+        _soundRow = Row(T("Ton", "Sound"), null, _soundSwitch, _soundWhy);
         foreach (var why in new[] { _clipboardWhy, _soundWhy, _filesWhy })
         {
             why.Use(TextBlock.ForegroundProperty, "Mat.WarningText");
         }
 
         _share.Flyout = new Flyout { Content = panel, Placement = PlacementMode.BottomEdgeAlignedRight };
-        AutomationProperties.SetName(_share, T("Austausch mit dem anderen PC", "Exchange with the other PC"));
-        ToolTip.SetTip(_share, T("Zwischenablage, Ton und Dateien", "Clipboard, sound and files"));
 
         // What shows over the picture while files go.
         _transferText.Use(TextBlock.ForegroundProperty, "Mat.Text");
@@ -143,22 +141,23 @@ public sealed partial class SessionView
         return _share;
     }
 
-    private static Control Row(string title, string description, ToggleSwitch toggle, TextBlock why)
+    private static Control Row(string title, string? description, ToggleSwitch toggle, TextBlock why)
     {
         var text = new StackPanel
         {
             Spacing = 2,
+            VerticalAlignment = VerticalAlignment.Center,
             Children =
             {
                 new TextBlock { Text = title, FontWeight = FontWeight.SemiBold }.Use(TextBlock.ForegroundProperty, "Mat.Text"),
-                new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, FontSize = 12 }.Themed("MatText.Muted"),
+                new TextBlock { Text = description, IsVisible = description is not null, TextWrapping = TextWrapping.Wrap, FontSize = 12 }.Themed("MatText.Muted"),
                 why,
             },
         };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
         grid.Children.Add(text);
         grid.Children.Add(Ui.Cell(toggle, 0, 1));
-        toggle.VerticalAlignment = VerticalAlignment.Top;
+        toggle.VerticalAlignment = description is null ? VerticalAlignment.Center : VerticalAlignment.Top;
         return grid;
     }
 

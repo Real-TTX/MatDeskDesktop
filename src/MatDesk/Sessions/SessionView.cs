@@ -21,13 +21,14 @@ using MatDesk.Dialogs;
 namespace MatDesk.Sessions;
 
 /// <summary>
-/// The session with one other computer, as a tab right of the menu of the main window or in a <see cref="SessionWindow"/> of its own
+/// The session with one other computer, as a tab of the main window or in a <see cref="SessionWindow"/> of its own
 /// (<see cref="SessionHub"/> puts it there and moves it between them; the session goes on). The connection is a <see cref="DeskScreen"/>
 /// (Desk-API v1); this view is its <see cref="IScreenHost"/>: it draws the changed picture straight into a bitmap, shows the remote
 /// pointer, and sends mouse, wheel and keys in the same messages as Matgate's page. Before the picture there is a conversation with the
 /// other computer, shown as states: "Verbinde …", the password (a dialog), "Warte auf Bestätigung am anderen PC …", and - when the person
-/// there says no - "Abgelehnt". A bar at the top: state, name, Strg+Alt+Entf, Vollbild, Abdocken / Andocken, Trennen / Neu verbinden, below
-/// it the status bar (SessionView.Status); in full screen a bar at the top edge instead (SessionView.FullScreen).
+/// there says no - "Abgelehnt". One bar (<see cref="BarHost"/>) stands in the title bar of the window that shows the session - the main window's beside the tabs, or its own: the mode, what is
+/// asked for ("Steuerung anfordern"), the numbers and the tools as icons (SessionView.Bar); what it says shows as a card over the picture. In full screen a bar floats at the top edge instead
+/// (SessionView.FullScreen).
 /// </summary>
 public sealed partial class SessionView : UserControl, IScreenHost
 {
@@ -42,9 +43,9 @@ public sealed partial class SessionView : UserControl, IScreenHost
     private readonly Border _overlay = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(28, 22), CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1), MaxWidth = 540 };
     private readonly Button _reconnect = Ui.Button("refresh", T("Neu verbinden", "Reconnect"), "MatButton.Primary");
     private readonly Button _secureAttention = Ui.Button("keyboard", T("Strg+Alt+Entf", "Ctrl+Alt+Del"));
-    private readonly Button _fullScreen = Ui.Button("zoom-in", T("Vollbild", "Full screen"));
+    private readonly Button _fullScreen = Ui.Button("desk-fullscreen", T("Vollbild", "Full screen"));
     private readonly Button _dock = new();
-    private readonly Button _disconnect = Ui.Button("power", T("Trennen", "Disconnect"), Look.DeskLook.DangerButton);
+    private readonly Button _disconnect = Ui.Button("desk-leave", T("Trennen", "Disconnect"));
     private readonly HashSet<PhysicalKey> _keysDown = [];
     private WriteableBitmap? _bitmap;
     private DeskScreen? _backend;
@@ -57,7 +58,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
     private bool _everConnected;
     private bool _started;
     private bool _isDocked;
-    private Border _barHost = new();
+    private readonly DockPanel _root = new();
 
     public SessionView(DeskTarget target)
     {
@@ -80,45 +81,27 @@ public sealed partial class SessionView : UserControl, IScreenHost
         IsDocked = false;
         AutomationProperties.SetName(_surface, F("Bildschirm von {0}", "Screen of {0}", target.Title));
 
-        // The bar above the session: state, the name of the other computer and the server it goes through; Strg+Alt+Entf, Vollbild,
-        // Abdocken, Trennen. Below it the status bar (SessionView.Status).
-        var (direction, badge, request, modeMessage) = BuildMode();
-        var bar = new DockPanel { Margin = new Thickness(12, 7), LastChildFill = true };
-        var tools = _tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { _reconnect, _controlInstead, request, BuildPermanent(), BuildText(), BuildShare(), BuildUsb(), BuildConnection(), BuildMonitors(), _secureAttention, _fullScreen, _dock, _disconnect } };
-        bar.Children.Add(Ui.Docked(tools, Dock.Right));
-        bar.Children.Add(Ui.Docked(new Border { Margin = new Thickness(0, 0, 12, 0), Child = _pill, VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
-        // The badge and the name of the other computer (it shrinks with an ellipsis when the window is narrow); the direction in words and the way it goes (the server) are in the tip, the status bar below and the tab.
-        var left = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"), ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
-        left.Children.Add(Ui.Cell(badge, 0, 0));
-        // step 13: "Anonym · noch 12:41" beside the badge while a session without a sign-in runs
-        left.Children.Add(Ui.Cell(_limitBadge, 0, 1));
-        left.Children.Add(Ui.Cell(direction, 0, 2));
-        bar.Children.Add(left);
-        // the tools of the bar without lines: ghosts, "Trennen" in the soft tint of danger, the one main action (Neu verbinden, Stattdessen steuern) filled
-        Look.DeskLook.QuietTools(bar);
-        // where the bar is too narrow for every word, the tools show their icons only (the words are their tips) - the state, the mode and the name keep their room, "Trennen" its word
-        // (again when tools come or go: the stack changes its size then)
-        bar.SizeChanged += (_, e) => FitTools(e.NewSize.Width);
-        tools.SizeChanged += (_, _) => FitTools(bar.Bounds.Width);
-
+        var modeMessage = BuildBar();
         _overlayTitle.Use(TextBlock.ForegroundProperty, "Mat.Text");
         _overlayText.Themed("MatText.Muted");
         _overlay.Use(Border.BackgroundProperty, "Mat.Surface");
         _overlay.Use(Border.BorderBrushProperty, "Mat.Border");
-        _overlay.Child = new StackPanel { Spacing = 10, Children = { _overlayIcon, _overlayTitle, _overlayText } };
-        _overlay.IsVisible = false;
-        _surface.Background = Brushes.Black;
-        _surface.Child = new Panel { Children = { _image, BuildPointer(), _perf, BuildPictureHint(), _overlay, _transferBar, BuildSelfHint(), BuildTextPanel(), BuildFullBar() } };
+        _overlay.Child = new StackPanel { Spacing = 10, Children = { _overlayIcon, _overlayTitle, _overlayText, _reconnect, _controlInstead } };
+        foreach (var way in new[] { _reconnect, _controlInstead })
+        {
+            // what can be done now stands where the reason stands
+            way.HorizontalAlignment = HorizontalAlignment.Center;
+            way.Margin = new Thickness(0, 6, 0, 0);
+        }
 
-        var root = new DockPanel();
-        _barHost = new Border { Child = bar, BorderThickness = new Thickness(0, 0, 0, 1), ZIndex = 1 }.Use(Border.BackgroundProperty, "Mat.Surface").Use(Border.BorderBrushProperty, "Mat.Border").Use(Border.BoxShadowProperty, Look.DeskLook.ShadowKey(Look.Lift.Card));
-        root.Children.Add(Ui.Docked(_barHost, Dock.Top));
-        root.Children.Add(Ui.Docked(modeMessage, Dock.Top));
-        root.Children.Add(Ui.Docked(_permanentMessage, Dock.Top));
-        root.Children.Add(Ui.Docked(_usbPause, Dock.Top));
-        root.Children.Add(Ui.Docked(BuildStatusBar(), Dock.Bottom));
-        root.Children.Add(_surface);
-        Content = root;
+        _overlay.IsVisible = false;
+        _surface.Use(Border.BackgroundProperty, "Mat.Bg");
+        var messages = new StackPanel { Spacing = 8, Margin = new Thickness(16), MaxWidth = 620, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Children = { modeMessage, _permanentMessage, _usbPause } };
+        _surface.Child = new Panel { Children = { _image, BuildPointer(), _perf, BuildPictureHint(), _overlay, _transferBar, BuildSelfHint(), messages, BuildTextPanel(), BuildFullBar() } };
+
+        _root.Children.Add(Ui.Docked(_barHost, Dock.Top));
+        _root.Children.Add(_surface);
+        Content = _root;
 
         _surface.SizeChanged += (_, _) => RememberSize();
         _surface.PointerMoved += (_, e) =>
@@ -195,7 +178,9 @@ public sealed partial class SessionView : UserControl, IScreenHost
         set
         {
             _isDocked = value;
-            _dock.Content = new IconLabel { Icon = value ? "external" : "sidebar", Text = value ? T("Abdocken", "Undock") : T("Andocken", "Dock") };
+            _dock.Content = new IconLabel { Icon = value ? "external" : "sidebar", Text = value ? T("Eigenes Fenster", "Own window") : T("Ins Hauptfenster", "To the main window") };
+            // a tab says which computer it is, a window of its own says it in its bar
+            _who.IsVisible = !value;
             ToolTip.SetTip(_dock, value ? T("In einem eigenen Fenster zeigen", "Show in a window of its own") : T("Als Tab ins Hauptfenster", "Move to a tab of the main window"));
         }
     }
@@ -468,6 +453,8 @@ public sealed partial class SessionView : UserControl, IScreenHost
     private void ShowState(string word, string icon, Tone tone, string? title, string? text = null, string? overlayIcon = null)
     {
         _pill.Show(word, icon, tone);
+        // connected is the quiet state: the dot and the numbers say it
+        _pill.IsVisible = title is not null;
         StateChanged?.Invoke(this, EventArgs.Empty);
         _overlay.IsVisible = title is not null;
         _overlayTitle.Text = title ?? "";
@@ -478,7 +465,8 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _image.Opacity = title is null ? 1 : 0.35;
 
         // Strg+Alt+Entf and Vollbild only mean something while the picture runs (the bar has no room for more than the way back otherwise).
-        _fullScreen.IsVisible = _share.IsVisible = _connection.IsVisible = title is null;
+        _fullScreen.IsVisible = _share.IsVisible = _connection.IsVisible = _more.IsVisible = title is null;
+        _whoDot.Use(Avalonia.Controls.Shapes.Shape.FillProperty, !_isConnected ? "Mat.TextFaint" : IsViewOnly ? "Mat.Warning" : "Mat.Success");
         UpdateModeButtons();
         UpdateMonitorBox();
         if (title is not null)
@@ -561,6 +549,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         {
             _bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, AlphaFormat.Opaque);
             _image.Source = _bitmap;
+            _surface.Use(Border.BackgroundProperty, Look.DeskLook.StageBrush);
             PlacePointer();
         }
 
@@ -783,63 +772,5 @@ public sealed partial class SessionView : UserControl, IScreenHost
     {
         _keysDown.Clear();
         Send(new JsonObject { ["t"] = "r" });
-    }
-
-    // ---- a narrow bar ----
-
-    private StackPanel? _tools;
-    private bool _toolsCompact;
-    private double _toolsFullWidth;
-
-    /// <summary>Whether the bar's tools show their icons only because the bar is narrow (tests).</summary>
-    internal bool ToolsCompact => _toolsCompact;
-
-    /// <summary>"Trennen" of the bar (tests).</summary>
-    internal Button DisconnectButton => _disconnect;
-
-    /// <summary>The bar above the session (tests).</summary>
-    internal Border BarHost => _barHost;
-
-    // The labels of the tools' IconLabels (all but "Trennen" and a filled main action): hidden where the words do not fit beside the state, the mode and the name (about 300 DIP).
-    private void FitTools(double width)
-    {
-        if (_tools is null)
-        {
-            return;
-        }
-
-        if (!_toolsCompact)
-        {
-            // the width the tools want with every word: a horizontal stack measures its children without a limit (the bar cuts only the stack)
-            var shown = _tools.Children.Where(child => child.IsVisible).ToList();
-            _toolsFullWidth = shown.Sum(child => child.DesiredSize.Width) + Math.Max(0, shown.Count - 1) * _tools.Spacing;
-        }
-
-        if (width <= 0)
-        {
-            return;
-        }
-
-        var compact = _toolsFullWidth > width - 300;
-        if (compact == _toolsCompact)
-        {
-            return;
-        }
-
-        _toolsCompact = compact;
-        foreach (var button in Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(_tools).OfType<Button>())
-        {
-            // "Trennen" and a filled main action keep their words
-            if (button == _disconnect || button.Classes.Contains(Look.DeskLook.OwnLook) || button.Content is not IconLabel label || label.Text.Length == 0)
-            {
-                continue;
-            }
-
-            label.IsTextVisible = !compact;
-            if (ToolTip.GetTip(button) is null)
-            {
-                ToolTip.SetTip(button, label.Text);
-            }
-        }
     }
 }
