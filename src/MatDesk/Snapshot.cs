@@ -323,6 +323,7 @@ internal static class Snapshot
     private static void RenderSessions(string folder, string theme, SnapshotReport report)
     {
         var (picture, width, height) = Desktop(1600, 900);
+        var before = SettingsService.Get();
         var window = new MainWindow();
         window.ShowFromTray();
         window.Width = 1280;
@@ -350,6 +351,8 @@ internal static class Snapshot
         Save(window, folder, $"session-bar-view-{theme}.png", report);
         window.IsExiting = true;
         window.Close();
+        // the window remembers its size when it closes: the other pictures are drawn in the size they had
+        SettingsService.Remember(current => current with { WindowWidth = before.WindowWidth, WindowHeight = before.WindowHeight });
 
         var own = new Sessions.SessionWindow(Running(DeskModes.Control));
         own.Show();
