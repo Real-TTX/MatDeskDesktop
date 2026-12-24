@@ -84,7 +84,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         // Abdocken, Trennen. Below it the status bar (SessionView.Status).
         var (direction, badge, request, modeMessage) = BuildMode();
         var bar = new DockPanel { Margin = new Thickness(12, 7), LastChildFill = true };
-        var tools = _tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { _reconnect, _controlInstead, request, BuildPermanent(), BuildShare(), BuildUsb(), BuildConnection(), BuildMonitors(), _secureAttention, _fullScreen, _dock, _disconnect } };
+        var tools = _tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { _reconnect, _controlInstead, request, BuildPermanent(), BuildText(), BuildShare(), BuildUsb(), BuildConnection(), BuildMonitors(), _secureAttention, _fullScreen, _dock, _disconnect } };
         bar.Children.Add(Ui.Docked(tools, Dock.Right));
         bar.Children.Add(Ui.Docked(new Border { Margin = new Thickness(0, 0, 12, 0), Child = _pill, VerticalAlignment = VerticalAlignment.Center }, Dock.Left));
         // The badge and the name of the other computer (it shrinks with an ellipsis when the window is narrow); the direction in words and the way it goes (the server) are in the tip, the status bar below and the tab.
@@ -108,7 +108,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         _overlay.Child = new StackPanel { Spacing = 10, Children = { _overlayIcon, _overlayTitle, _overlayText } };
         _overlay.IsVisible = false;
         _surface.Background = Brushes.Black;
-        _surface.Child = new Panel { Children = { _image, BuildPointer(), _perf, BuildPictureHint(), _overlay, _transferBar, BuildSelfHint(), BuildFullBar() } };
+        _surface.Child = new Panel { Children = { _image, BuildPointer(), _perf, BuildPictureHint(), _overlay, _transferBar, BuildSelfHint(), BuildTextPanel(), BuildFullBar() } };
 
         var root = new DockPanel();
         _barHost = new Border { Child = bar, BorderThickness = new Thickness(0, 0, 0, 1), ZIndex = 1 }.Use(Border.BackgroundProperty, "Mat.Surface").Use(Border.BorderBrushProperty, "Mat.Border").Use(Border.BoxShadowProperty, Look.DeskLook.ShadowKey(Look.Lift.Card));
@@ -275,6 +275,8 @@ public sealed partial class SessionView : UserControl, IScreenHost
                 CapabilitiesChanged = capabilities => Ui.Post(() => ApplyCapabilities(capabilities)),
                 ModeChanged = change => Ui.Post(() => ApplyMode(change)),
                 PermanentChanged = state => Ui.Post(() => ApplyPermanent(state)),
+                TextReceived = text => Ui.Post(() => ShowText(text)),
+                TextAnswered = answer => Ui.Post(() => SettleText(answer)),
                 MonitorsChanged = state => Ui.Post(() => ShowMonitors(state)),
                 SelfViewChanged = self => Ui.Post(() => ApplySelf(self)),
                 PointerMoved = pointer => Ui.Post(() => MovePointer(pointer)),
@@ -729,7 +731,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
 
     private void Key(KeyEventArgs e, bool down)
     {
-        if (!_isConnected || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox)
+        if (!_isConnected || _textPanel.IsKeyboardFocusWithin || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox)
         {
             return;
         }
