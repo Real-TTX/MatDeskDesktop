@@ -183,6 +183,7 @@ public sealed partial class SessionView
         Allow(_soundSwitch, _soundWhy, capabilities.Audio, _soundOn);
         Allow(_filesSwitch, _filesWhy, capabilities.Files, _filesOn);
         _sendFile.IsEnabled = _filesOn && capabilities.Files && _sending is null && !IsViewOnly;
+        UpdateTexts();
         if (IsViewOnly)
         {
             // "Nur ansehen": nothing of this computer reaches the other one - the clipboard of the other computer still comes here, files cannot go.
