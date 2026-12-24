@@ -70,6 +70,12 @@ public sealed class DeskScreenCallbacks
     /// <summary>Where an offer of permanent access is (any thread): the question is at the PC, the person said yes or no, the agent is being installed, it is done or failed (step 11 B).</summary>
     public Action<DeskPermanentState>? PermanentChanged { get; init; }
 
+    /// <summary>Step 17 C: the person at the other device sent a text (any thread; the same id again: it is known already).</summary>
+    public Action<DeskText>? TextReceived { get; init; }
+
+    /// <summary>Step 17 C: what became of a text sent with <see cref="DeskScreen.SendText"/> (any thread).</summary>
+    public Action<DeskTextAnswer>? TextAnswered { get; init; }
+
     /// <summary>The monitors of the other computer or the one shown changed (any thread; step 12): <c>screen.ready</c>, <c>screen.monitor</c>, <c>screen.monitors</c>.</summary>
     public Action<DeskMonitorState>? MonitorsChanged { get; init; }
 
@@ -384,7 +390,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         // An anonymous viewer is "Anonym" to the host (the server or the node puts that in anyway - never a name the viewer chose).
         var hello = _target.Anonymous
             ? new DeskHello(_session, Viewer: DeskApi.AnonymousViewer, Mode: HelloMode()) { Anonymous = true }
-            : new DeskHello(_session, Mode: HelloMode());
+            : new DeskHello(_session, Mode: HelloMode()) { Text = true };
         await SendAsync(DeskOps.Hello, ToData(hello));
         using var registration = cancellationToken.Register(() => _ready.TrySetCanceled(cancellationToken));
         await _ready.Task;
@@ -783,6 +789,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     ended:
         EndUsb();
         EndLan();
+        EndTexts();
         _transfer?.Done.TrySetException(new BusinessException(T("Die Sitzung ist beendet – die Dateien sind nicht angekommen.", "The session has ended – the files did not arrive.")));
         _ready.TrySetException(new ScreenException(reason ?? F("„{0}“ hat die Sitzung beendet.", "“{0}” ended the session.", _target.ServerName)));
         _ended.TrySetResult(reason);
@@ -812,6 +819,12 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
                 break;
             case DeskOps.Permanent:
                 ApplyPermanent(data);
+                break;
+            case DeskOps.Text:
+                TextCame(data);
+                break;
+            case DeskOps.TextState:
+                TextAnswered(data);
                 break;
             case DeskOps.Mode:
                 ApplyMode(Text(data, "mode"), Text(data, "reason") ?? "");
@@ -1089,7 +1102,9 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
             features.Files && ServerCarries(DeskApi.FeatureFiles),
             features.Audio && ServerCarries(DeskApi.FeatureAudio),
             Math.Max(0, features.MaxFileBytes),
-            Math.Max(0, features.MaxFiles));
+            Math.Max(0, features.MaxFiles),
+            // an unknown answer of the server is no: an older one passes the host's word on, but no text
+            features.Text && !_target.Anonymous && ServerLists(DeskApi.FeatureText));
         if (capabilities == _capabilities)
         {
             return;
@@ -1424,9 +1439,9 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
 /// <summary>
 /// What a session may do besides the picture: what the other computer allows (it said so) and the server carries. <c>Clipboard</c>: text and pictures
 /// both ways; <c>Files</c>: this computer may send files to the Downloads folder of the other one (at most <c>MaxFiles</c>, <c>MaxFileBytes</c> each);
-/// <c>Audio</c>: the other computer's sound.
+/// <c>Audio</c>: the other computer's sound; <c>Text</c>: a text for the person there and back (step 17 C, a phone).
 /// </summary>
-public sealed record DeskCapabilities(bool Clipboard, bool Files, bool Audio, long MaxFileBytes, int MaxFiles)
+public sealed record DeskCapabilities(bool Clipboard, bool Files, bool Audio, long MaxFileBytes, int MaxFiles, bool Text = false)
 {
     /// <summary>Nothing - until the other computer says.</summary>
     public static readonly DeskCapabilities None = new(false, false, false, 0, 0);

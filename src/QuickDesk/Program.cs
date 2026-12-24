@@ -27,6 +27,9 @@ internal static class Program
             _ = Task.Run(() => ExtractFolder.RemoveStale(unpacked, TimeSpan.FromHours(1)));
         }
 
+        // A Mac opens no window while its display sleeps (Avalonia cannot start): the start waits until somebody wakes it.
+        MatDesktop.MatDisplay.WaitUntilOn(args);
+
         // Step 16: the design of the invitation or link in the name - at most 3 s before the window (else it comes later); kept designs that are stale go first.
         var target = ReadTarget(args);
         var brand = QuickDeskBrand.Begin(target, QuickDeskBrand.StartWait);
