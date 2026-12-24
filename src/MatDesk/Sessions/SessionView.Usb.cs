@@ -29,7 +29,7 @@ public sealed partial class SessionView
     private Button _fullUsb = new();
     private readonly StackPanel _usbList = new() { Spacing = 6 };
     private readonly TextBlock _usbWhy = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, IsVisible = false };
-    private readonly InfoBar _usbPause = new() { Margin = new Thickness(12, 8, 12, 0), IsVisible = false };
+    private readonly InfoBar _usbPause = new() { Margin = default, IsVisible = false, FadesAfter = MessageStays };
     private UsbSessionDevices? _usbSession;
     private IReadOnlyList<UsbDeviceInfo> _usbLocal = [];
     private string? _usbProblem;
@@ -98,7 +98,7 @@ public sealed partial class SessionView
         _usbWhy.IsVisible = !availability.Available && !string.IsNullOrEmpty(availability.Why);
         if (_backend?.UsbQuestionOpen == true)
         {
-            _usbPause.Show(UsbWords.InputPaused, InfoSeverity.Info);
+            _usbPause.Show(UsbWords.InputPaused, InfoSeverity.Info, stays: true);
         }
         else
         {
@@ -294,7 +294,7 @@ public sealed partial class SessionView
         {
             if (device.State == UsbShareState.NotShared)
             {
-                _modeMessage.Show(UsbWords.Binding, InfoSeverity.Info);
+                _modeMessage.Show(UsbWords.Binding, InfoSeverity.Info, stays: true);
             }
 
             await session.AttachAsync(device);

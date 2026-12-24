@@ -203,10 +203,10 @@ public sealed partial class UiTests
             Assert.Equal((DeskModes.View, "Nur ansehen"), (view.Mode, view.BadgeText));
             Assert.False(view.RequestControlButton.IsVisible);
             Assert.False(view.FullRequestControlButton.IsVisible);
-            Assert.Equal(DeskHosts.ViewOnlyTip, ToolTip.GetTip(view.GetVisualDescendants().OfType<StatePill>().First(pill => pill.Text == "Nur ansehen" && pill.IsEffectivelyVisible)));
+            Assert.Equal(DeskHosts.ViewOnlyTip, ToolTip.GetTip(view.BarHost.GetVisualDescendants().OfType<StatePill>().First(pill => pill.Text == "Nur ansehen" && pill.IsEffectivelyVisible)));
             // no permanent access for a phone, although the server could
             Assert.False(view.OfferPermanentButton.IsVisible);
-            Assert.All(view.GetVisualDescendants().OfType<Button>().Where(button => AutomationText(button) == "Strg+Alt+Entf"), button => Assert.False(button.IsEffectivelyVisible));
+            Assert.False(view.SecureAttentionButton.IsVisible);
             // allowed, but nothing shared yet: the session says what it waits for instead of staying black
             Assert.Equal("Warte auf die Freigabe am Handy …", view.PictureHintText);
             Assert.Equal("", view.OverlayText);
@@ -242,8 +242,8 @@ public sealed partial class UiTests
         WaitFor(() => typed.ModeMessage.Text == "Dieses Gerät kann man nur ansehen.", window);
         Settle(window);
         Assert.True(typed.ModeMessage.IsVisible);
-        // a sentence, not a warning or an error: the tint of an information
-        Assert.Equal(Resource(typed.ModeMessage, "Mat.InfoBg.Color"), ((ISolidColorBrush)typed.ModeMessage.Background!).Color);
+        // a sentence, not a warning or an error
+        Assert.Equal(InfoSeverity.Info, typed.ModeMessage.Severity);
         Assert.True(typed.HostViewOnly);
         Assert.False(typed.RequestControlButton.IsVisible);
         Assert.False(typed.FullRequestControlButton.IsVisible);

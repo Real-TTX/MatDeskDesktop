@@ -12,7 +12,7 @@ using MatDesk.Tests;
 
 namespace MatDesk.UiTests;
 
-/// <summary>The session's "Austausch": clipboard, sound and files (docs/matdesk-plan.md, step 9.2 and 9.5) against the fake host.</summary>
+/// <summary>The session's clipboard, sound and files (docs/matdesk-plan.md, step 9.2 and 9.5) against the fake host.</summary>
 public sealed partial class UiTests
 {
     // A session with the picture open; the host has said nothing about what it allows yet.

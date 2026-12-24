@@ -16,7 +16,7 @@ namespace MatDesk.Sessions;
 public sealed partial class SessionView
 {
     private readonly Button _offerPermanent = Ui.Button("shield", DeskPermanentWords.Offer);
-    private readonly InfoBar _permanentMessage = new() { Margin = new Thickness(12, 8, 12, 0) };
+    private readonly InfoBar _permanentMessage = new() { Margin = default, FadesAfter = MessageStays };
     private bool _permanentOpen;
     private bool _permanentDone;
 
@@ -26,7 +26,7 @@ public sealed partial class SessionView
     /// <summary>The line under the bar that says where the offer is (tests).</summary>
     public InfoBar PermanentMessage => _permanentMessage;
 
-    private Control BuildPermanent()
+    private Button BuildPermanent()
     {
         _offerPermanent.IsVisible = false;
         _permanentMessage.IsVisible = false;
@@ -74,7 +74,7 @@ public sealed partial class SessionView
         var words = DeskPermanentWords.Of(state);
         if (words.Length > 0)
         {
-            _permanentMessage.Show(words, state.State == DeskPermanentStates.Done ? InfoSeverity.Success : DeskPermanentWords.IsBad(state.State) ? InfoSeverity.Warning : InfoSeverity.Info);
+            _permanentMessage.Show(words, state.State == DeskPermanentStates.Done ? InfoSeverity.Success : DeskPermanentWords.IsBad(state.State) ? InfoSeverity.Warning : InfoSeverity.Info, stays: _permanentOpen);
         }
 
         UpdatePermanentButton();

@@ -26,6 +26,9 @@ internal static class Snapshot
     /// <summary>"--language en" draws the pictures in English (German without it).</summary>
     public const string LanguageArgument = "--language";
 
+    /// <summary>"--only session" draws only the pictures of a session (a look at a change of the viewer in seconds).</summary>
+    public const string OnlyArgument = "--only";
+
     /// <summary>What every picture shows as version, channel and computer.</summary>
     public const string Version = "1.0.0";
 
@@ -43,6 +46,8 @@ internal static class Snapshot
 
     private static readonly string[] SettingsTabs = [SettingsPage.GeneralTab, SettingsPage.SessionsTab, SettingsPage.ServersTab, SettingsPage.CloudTab, SettingsPage.UpdatesTab, SettingsPage.AdvancedTab];
 
+    private static readonly string[] SessionPictures = ["session-bar", "session-bar-view", "session-bar-clipboard", "session-bar-display", "session-bar-more", "session-window", "session-bar-fullscreen"];
+
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
@@ -50,6 +55,7 @@ internal static class Snapshot
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
         "main-about", "main-folded", "toast",
         "share-question-anonymous", "share-bar-anonymous", "session-anonymous", "session-time-limit",
+        .. SessionPictures,
     ];
 
     /// <summary>Every file a snapshot writes (the tray icons are the same in both themes).</summary>
@@ -85,7 +91,8 @@ internal static class Snapshot
         int exitCode;
         try
         {
-            var report = Render(folder);
+            var only = Array.IndexOf(args, OnlyArgument) is var from and >= 0 && from + 1 < args.Length ? args[from + 1] : null;
+            var report = Render(folder, only);
             foreach (var file in report.Written)
             {
                 Console.WriteLine($"written  {Path.Combine(folder, file)}");
@@ -96,7 +103,7 @@ internal static class Snapshot
                 Console.WriteLine($"skipped  {file}: {reason}");
             }
 
-            exitCode = report.Written.Count + report.Skipped.Count == FileNames.Count ? 0 : 1;
+            exitCode = only is not null || report.Written.Count + report.Skipped.Count == FileNames.Count ? 0 : 1;
         }
         catch (Exception exception)
         {
@@ -121,7 +128,7 @@ internal static class Snapshot
     /// Draws every picture into <paramref name="folder"/> (Avalonia must run headless, the data folder must be a fresh
     /// one: the command and the UI tests take care of both). Existing files of the same names are replaced.
     /// </summary>
-    public static SnapshotReport Render(string folder)
+    public static SnapshotReport Render(string folder, string? only = null)
     {
         Directory.CreateDirectory(folder);
         var report = new SnapshotReport();
@@ -135,13 +142,22 @@ internal static class Snapshot
             foreach (var theme in Themes)
             {
                 Application.Current.RequestedThemeVariant = theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+                RenderSessions(folder, theme, report);
+                if (only == "session")
+                {
+                    continue;
+                }
+
                 RenderSetup(folder, theme, report);
                 RenderMainWindow(folder, theme, report);
                 RenderToast(folder, theme, report);
                 RenderAnonymous(folder, theme, report);
             }
 
-            RenderTrayIcons(folder, report);
+            if (only is null)
+            {
+                RenderTrayIcons(folder, report);
+            }
         }
 
         Application.Current.RequestedThemeVariant = previousTheme;
@@ -301,6 +317,86 @@ internal static class Snapshot
 
         window.IsExiting = true;
         window.Close();
+    }
+
+    /// <summary>A session in the main window (steering, watching, each card of its bar open), in a window of its own and in full screen.</summary>
+    private static void RenderSessions(string folder, string theme, SnapshotReport report)
+    {
+        var (picture, width, height) = Desktop(1600, 900);
+        var window = new MainWindow();
+        window.ShowFromTray();
+        window.Width = 1280;
+        window.Height = 800;
+        var view = Running(DeskModes.Control);
+        view.IsDocked = true;
+        window.AddSessionTab(view);
+        var second = new Sessions.SessionView(new DeskTarget(SampleData.OfficeServerId, "Support Büro", "731640258", "Kasse Hamburg"));
+        second.PrepareSnapshot();
+        second.IsDocked = true;
+        window.AddSessionTab(second);
+        window.ShowSession(view);
+        Settle(window);
+        Save(window, folder, $"session-bar-{theme}.png", report);
+        foreach (var (name, button) in new[] { ("clipboard", view.ShareControls.Share), ("display", view.ConnectionControls.Connection), ("more", view.MoreButton) })
+        {
+            button.Flyout!.ShowAt(button);
+            Settle(window);
+            Save(window, folder, $"session-bar-{name}-{theme}.png", report);
+            button.Flyout.Hide();
+        }
+
+        view.SnapshotRunning(DeskModes.View, picture, width, height);
+        Settle(window);
+        Save(window, folder, $"session-bar-view-{theme}.png", report);
+        window.IsExiting = true;
+        window.Close();
+
+        var own = new Sessions.SessionWindow(Running(DeskModes.Control));
+        own.Show();
+        Settle(own);
+        Save(own, folder, $"session-window-{theme}.png", report);
+        own.WindowState = WindowState.FullScreen;
+        Settle(own);
+        Save(own, folder, $"session-bar-fullscreen-{theme}.png", report);
+        own.CloseNow();
+
+        Sessions.SessionView Running(string mode)
+        {
+            var session = new Sessions.SessionView(new DeskTarget(SampleData.OfficeServerId, "Support Büro", SampleData.MuellerDeskId, "MUELLER-PC"));
+            session.PrepareSnapshot();
+            session.SnapshotRunning(mode, picture, width, height);
+            return session;
+        }
+    }
+
+    /// <summary>A made-up desktop as the picture of the other computer: a wallpaper, a window, a task bar.</summary>
+    private static (byte[] Bgrx, int Width, int Height) Desktop(int width, int height)
+    {
+        var pixels = new byte[width * height * 4];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var at = (y * width + x) * 4;
+                var (blue, green, red) = (170 - y * 60 / height, 110 + x * 50 / width, 60 + y * 50 / height);
+                if (y > height - 44)
+                {
+                    (blue, green, red) = (48, 38, 34);
+                }
+                else if (x > 260 && x < 1080 && y > 130 && y < 640)
+                {
+                    (blue, green, red) = y < 170 ? (232, 228, 224) : (252, 251, 250);
+                    if (y > 200 && y % 36 < 9 && x > 300 && x < 700 + y * 7 % 260)
+                    {
+                        (blue, green, red) = (205, 200, 196);
+                    }
+                }
+
+                (pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]) = ((byte)blue, (byte)green, (byte)red, 255);
+            }
+        }
+
+        return (pixels, width, height);
     }
 
     private static void RenderToast(string folder, string theme, SnapshotReport report)

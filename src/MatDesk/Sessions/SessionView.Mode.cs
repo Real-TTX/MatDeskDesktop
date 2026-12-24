@@ -13,7 +13,7 @@ using MatDesk.Core.Models;
 namespace MatDesk.Sessions;
 
 /// <summary>
-/// The mode of a session (docs/matdesk-plan.md, step 10 B): "Steuern" (the default) or "Nur ansehen". The bar shows a badge ("Nur ansehen" / "Steuern") next to the name, and the words that give the direction ("Sie steuern MUELLER-PC" / "Sie sehen
+/// The mode of a session (docs/matdesk-plan.md, step 10 B): "Steuern" (the default) or "Nur ansehen". The bar shows a badge ("Nur ansehen" / "Steuern"), and the words that give the direction ("Sie steuern MUELLER-PC" / "Sie sehen
 /// MUELLER-PC") stand in the tab, the title of the window and the title bar - and while the session only watches there is "Steuerung anfordern": the person at the other computer is asked again, the answer comes in words (allowed, declined, no
 /// answer in time, not possible) and the badge changes when control is given. The person there can take control back at any time; the session stays and the badge goes back to "Nur ansehen". In
 /// "Nur ansehen" nothing reaches the other computer - the picture does not send the mouse or the keys, no clipboard, no file, no Strg+Alt+Entf: the viewer does not send them (this class) and
@@ -27,7 +27,8 @@ public sealed partial class SessionView
     private readonly Button _requestControl = Ui.Button("key", T("Steuerung anfordern", "Request control"));
     private readonly Button _fullRequestControl = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _controlInstead = Ui.Button("play", T("Stattdessen steuern", "Control instead"), "MatButton.Primary");
-    private readonly InfoBar _modeMessage = new() { Margin = new Thickness(12, 8, 12, 0) };
+    private readonly InfoBar _modeMessage = new() { Margin = default, FadesAfter = MessageStays };
+    private static readonly TimeSpan MessageStays = TimeSpan.FromSeconds(6);
     private readonly DispatcherTimer _requestGiveUp = new() { Interval = TimeSpan.FromSeconds(90) };
     private string _mode = DeskModes.Control;
     private bool _requesting;
@@ -173,7 +174,7 @@ public sealed partial class SessionView
 
     private void ShowRequestState()
     {
-        _requestControl.Content = new IconLabel { Icon = _requesting ? "clock" : "key", Text = _requesting ? T("Warte auf Antwort …", "Waiting for an answer…") : T("Steuerung anfordern", "Request control") };
+        _requestControl.Content = new IconLabel { Icon = _requesting ? "clock" : "key", Text = _requesting ? T("Warte auf Antwort …", "Waiting for an answer…") : T("Steuerung anfordern", "Request control"), IsTextVisible = !_wordsHidden };
         _requestControl.IsEnabled = _fullRequestControl.IsEnabled = !_requesting;
     }
 
@@ -186,7 +187,7 @@ public sealed partial class SessionView
         }
 
         _requesting = true;
-        _modeMessage.Show(F("{0} wird gefragt, ob Sie steuern dürfen. Sie sehen so lange weiter zu.", "Asking {0} whether you may take control. You keep watching meanwhile.", _target.Title), InfoSeverity.Info);
+        _modeMessage.Show(F("{0} wird gefragt, ob Sie steuern dürfen. Sie sehen so lange weiter zu.", "Asking {0} whether you may take control. You keep watching meanwhile.", _target.Title), InfoSeverity.Info, stays: true);
         _requestGiveUp.Stop();
         _requestGiveUp.Start();
         ShowRequestState();

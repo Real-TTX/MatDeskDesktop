@@ -7,7 +7,8 @@
   <!--
     The one window of MatDesk in MatDesktop's chrome: the title bar (DESK-03: logo and word mark, the open sessions in the middle, the
     caption buttons on Windows, the traffic lights on macOS), the menu (MatNav: Start, below a line Einstellungen, at its foot the server
-    state, the version = About and the fold to a rail) and the page. Open sessions are tabs above the page.
+    state, the version = About and the fold to a rail) and the page. Open sessions are tabs in the title bar; while one is shown the title bar
+    is the ONE bar of the window: logo, tabs and the tools of the session (SessionView.BarHost), no menu, nothing below the picture.
   -->
   <Grid RowDefinitions="Auto,*">
     <mat:MatTitleBar x:Name="TitleBar" AppName="MatDesk">
@@ -17,26 +18,29 @@
         </TextBlock>
       </mat:MatTitleBar.WordMark>
       <mat:MatTitleBar.Center>
-        <!-- The open sessions: always in sight (a click brings the first one to the front) -->
-        <Button x:Name="SessionStatus" Theme="{StaticResource MatButton.Ghost}" IsVisible="False" HorizontalAlignment="Center"
-                AutomationProperties.Name="{mat:T 'Offene Sitzungen', 'Open sessions'}">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <mat:MatIcon x:Name="SessionIcon" Icon="monitor" Size="16" VerticalAlignment="Center" />
-            <TextBlock x:Name="SessionText" VerticalAlignment="Center" MaxWidth="460" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Mat.Text}" />
-          </StackPanel>
-        </Button>
+        <Panel>
+          <!-- Sessions in windows of their own: always in sight (a click brings the first one to the front) -->
+          <Button x:Name="SessionStatus" Theme="{StaticResource MatButton.Ghost}" IsVisible="False" HorizontalAlignment="Center"
+                  AutomationProperties.Name="{mat:T 'Offene Sitzungen', 'Open sessions'}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <mat:MatIcon x:Name="SessionIcon" Icon="monitor" Size="16" VerticalAlignment="Center" />
+              <TextBlock x:Name="SessionText" VerticalAlignment="Center" MaxWidth="460" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Mat.Text}" />
+            </StackPanel>
+          </Button>
+          <!-- The docked sessions: the page first, one tab each, then the bar of the session shown -->
+          <Grid x:Name="TabStrip" ColumnDefinitions="Auto,*" IsVisible="False">
+            <ScrollViewer x:Name="TabScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
+              <StackPanel x:Name="Tabs" Orientation="Horizontal" Spacing="4" />
+            </ScrollViewer>
+            <Border Grid.Column="1" x:Name="BarSlot" />
+          </Grid>
+        </Panel>
       </mat:MatTitleBar.Center>
     </mat:MatTitleBar>
 
     <DockPanel Grid.Row="1">
       <mat:MatNav x:Name="Sidebar" DockPanel.Dock="Left" AppName="MatDesk" />
-      <!-- Right of the menu: the tabs of the open sessions above (only while there are some; the first tab is the page) and the page or a session -->
-      <Border DockPanel.Dock="Top" x:Name="TabStrip" IsVisible="False" BorderThickness="0,0,0,1"
-              BorderBrush="{DynamicResource Mat.Border}" Background="{DynamicResource Mat.NavBg}">
-        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-          <StackPanel x:Name="Tabs" Orientation="Horizontal" Spacing="4" Margin="8,6,8,6" />
-        </ScrollViewer>
-      </Border>
+      <!-- The page, or a session over the whole window (the menu goes meanwhile) -->
       <Panel x:Name="Body">
         <ContentControl x:Name="PageHost" />
       </Panel>

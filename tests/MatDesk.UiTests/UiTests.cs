@@ -395,14 +395,18 @@ public sealed partial class UiTests
         Assert.False(keyDown["e"]!.GetValue<bool>()); // flags are JSON booleans, as Matgate's own page sends them
         window.KeyReleaseQwerty(PhysicalKey.A, RawInputModifiers.None);
         Assert.False(NextInput(far, window, "k", down: 0)["e"]!.GetValue<bool>()); // the release, a boolean as the agent reads it
-        var sas = view.GetVisualDescendants().OfType<Button>().First(button => AutomationText(button) == "Strg+Alt+Entf");
-        sas.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal("Strg+Alt+Entf", AutomationText(view.SecureAttentionButton));
+        view.SecureAttentionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal("screen.sas", Pump(FakeDeskScreenServer.Receive(far), window).Op);
 
-        // The status bar below the picture counts frames, latency and data.
+        // One bar: the tools of the session are in the title bar, no menu beside the picture and nothing below it; the numbers count frames, latency and data.
+        var barTop = view.BarHost.TranslatePoint(default, window)!.Value.Y;
+        Assert.InRange(barTop, 0, SessionWindow.BarHeight);
+        Assert.Equal(new Size(window.Bounds.Width, window.Bounds.Height - SessionWindow.BarHeight), view.Bounds.Size);
+        Assert.True(view.DisconnectButton.IsEffectivelyVisible);
         view.MeasureStatus();
         Assert.NotNull(view.LatestStatus);
-        Assert.True(view.StatusBar.IsVisible);
+        Assert.True(view.StatusButton.IsEffectivelyVisible);
         Assert.Equal("Kacheln", view.FormatLabel); // no decoder in the tests (the fetch fails): the picture format is shown
 
         // The host ends the session: "Getrennt", with the reason, and the way to connect again.
