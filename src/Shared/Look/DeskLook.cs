@@ -34,6 +34,15 @@ public static class DeskLook
     /// <summary>An action that ends something ("Trennen") in the soft tint of danger, filled under the pointer.</summary>
     public const string DangerButton = "Desk.Button.Danger";
 
+    /// <summary>The surface of the bar of a session (in the title bar), per mode.</summary>
+    public const string BarBrush = "Desk.Bar";
+
+    /// <summary>The surface of the chosen tab in that bar, per mode.</summary>
+    public const string TabBrush = "Desk.Tab";
+
+    /// <summary>What is around the picture of the other computer.</summary>
+    public const string StageBrush = "Desk.Stage";
+
     /// <summary>A button on the red bar of a session that comes in: the surface with the danger text, no line.</summary>
     public const string OnDangerButton = "Desk.Button.OnDanger";
 
@@ -89,10 +98,19 @@ public static class DeskLook
                 mode[ShadowKey(lift)] = ShadowOf(overlay, lift, dark);
             }
 
+            // the one bar of a session as the browser's viewer has it: a cool grey with a breath of the accent, the chosen tab on a surface that stands out from it
+            mode[StageBrush] = Brushes.Black;
+            mode[BarBrush] = new SolidColorBrush(Mix(dark ? Color.FromRgb(14, 15, 18) : Color.FromRgb(238, 240, 243), ColourOf("Mat.Accent", variant), dark ? 0.07 : 0.06));
+            mode[TabBrush] = new SolidColorBrush(ColourOf(dark ? "Mat.Surface3" : "Mat.Surface", variant));
             modes.ThemeDictionaries[variant] = mode;
         }
 
         app.Resources.MergedDictionaries.Add(modes);
+        foreach (var (name, path) in Icons)
+        {
+            app.Resources["MatIcon." + name] = Geometry.Parse(path);
+        }
+
         var basic = app.TryGetResource(typeof(Button), null, out var found) && found is ControlTheme theme ? theme : throw new InvalidOperationException("DeskLook.Install comes after MatTheme.Install (the button theme of MatDesktop is missing).");
         app.Resources[QuietButton] = ButtonTheme(basic, "Mat.Surface2", "Mat.Text", "Mat.Surface3");
         app.Resources[SoftButton] = ButtonTheme(basic, "Mat.AccentSoft", "Mat.AccentText", "Mat.AccentSoftStrong");
@@ -107,6 +125,28 @@ public static class DeskLook
         card.Setters.Add(new Setter(Decorator.PaddingProperty, new Thickness(20)));
         app.Resources[CardTheme] = card;
         app.Styles.Add(RowStyles());
+    }
+
+    // The icons of a session's bar that MatDesktop's sprite does not have: the same as in the browser's viewer (24 x 24, a line of 2).
+    private static readonly (string Name, string Path)[] Icons =
+    [
+        ("desk-fullscreen", "M4,9 V4 H9 M20,9 V4 H15 M4,15 V20 H9 M20,15 V20 H15"),
+        ("desk-fullscreen-exit", "M9,4 V9 H4 M15,4 V9 H20 M9,20 V15 H4 M15,20 V15 H20"),
+        ("desk-leave", "M3,12 H15 M11,8 L15,12 L11,16 M20,4 V20"),
+        ("desk-monitors", "M8,9 H21 V18 H8 Z M12,21 H17 M16,9 V4 H3 V13 H8"),
+    ];
+
+    private static Color ColourOf(string key, ThemeVariant variant) => Application.Current!.TryGetResource(key, variant, out var value) ? value switch
+    {
+        ISolidColorBrush brush => brush.Color,
+        Color colour => colour,
+        _ => default,
+    } : default;
+
+    private static Color Mix(Color ground, Color colour, double share)
+    {
+        byte Part(byte from, byte to) => (byte)Math.Round(from + (to - from) * share);
+        return Color.FromRgb(Part(ground.R, colour.R), Part(ground.G, colour.G), Part(ground.B, colour.B));
     }
 
     /// <summary>The resource key of the shadow of a lift (one per mode).</summary>

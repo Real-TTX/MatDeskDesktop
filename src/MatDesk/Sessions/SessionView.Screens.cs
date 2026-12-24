@@ -32,7 +32,7 @@ public sealed partial class SessionView
     private readonly Button _monitorNext = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _fullMonitorPicker = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _fullMonitorNext = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly StackPanel _monitorBox = new() { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _monitorBox = new() { Orientation = Orientation.Horizontal, Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _fullMonitorBox = new() { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
     private readonly Border _selfHint = new();
     private readonly TextBlock _selfHintText = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 520 };
@@ -110,7 +110,10 @@ public sealed partial class SessionView
 
     private void Setup(Button picker, Button next)
     {
-        picker.Content = new IconLabel { Icon = "monitor" };
+        picker.Content = new IconLabel { Icon = "desk-monitors" };
+        picker.Padding = new Thickness(9, 8);
+        next.Padding = new Thickness(4, 8);
+        next.MinWidth = 0;
         AutomationProperties.SetName(picker, DeskScreenWords.Monitor);
         ToolTip.SetTip(picker, DeskScreenWords.MonitorTip);
         picker.Flyout = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
@@ -178,7 +181,7 @@ public sealed partial class SessionView
         foreach (var picker in new[] { _monitorPicker, _fullMonitorPicker })
         {
             // Compact in the bar: the monitor icon and "1/2"; the whole names in the tip and the menu.
-            picker.Content = new IconLabel { Icon = "monitor", Text = shown is null ? "" : $"{state.Monitors.ToList().IndexOf(shown) + 1}/{state.Monitors.Count}" };
+            picker.Content = new IconLabel { Icon = "desk-monitors", IconSize = 18, Text = shown is null ? "" : $"{state.Monitors.ToList().IndexOf(shown) + 1}/{state.Monitors.Count}" };
             AutomationProperties.SetName(picker, shown is null ? DeskScreenWords.Monitor : $"{DeskScreenWords.Monitor}: {shown.Label}");
             ToolTip.SetTip(picker, shown is null ? DeskScreenWords.MonitorTip : $"{DeskScreenWords.MonitorTip}: {shown.Label}");
             if (picker.Flyout is MenuFlyout menu && !IsOpen(picker))

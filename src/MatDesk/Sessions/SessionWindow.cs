@@ -9,10 +9,16 @@ namespace MatDesk.Sessions;
 
 /// <summary>
 /// A window of its own around one <see cref="SessionView"/>: when the settings say "Eigenes Fenster" or "Vollbild", when a tab was undocked, or
-/// for full screen. Closing it ends the session (after asking, when the setting says so); "Andocken" gives the session back to the main window.
+/// for full screen. Its title bar is the bar of the session (logo, name, tools; <see cref="SessionView.BarHost"/>) - in full screen it goes and the floating one comes. Closing it ends the session (after asking, when the setting says so); "Andocken" gives the session back to the main window.
 /// </summary>
-public sealed class SessionWindow : Window
+public sealed class SessionWindow : MatWindow
 {
+    /// <summary>The height of the one bar of a session, here and in the main window.</summary>
+    public const double BarHeight = 52;
+
+    private readonly MatTitleBar _titleBar = new() { Height = BarHeight };
+    private readonly Border _barSlot = new();
+    private readonly DockPanel _root = new();
     private bool _closeConfirmed;
     private bool _handedOver;
 
@@ -31,8 +37,27 @@ public sealed class SessionWindow : Window
         this.Use(BackgroundProperty, "Mat.Surface");
         view.IsDocked = false;
         view.MinimizeRequested += Minimize;
-        Content = view;
+        UseOwnTitleBar(BarHeight);
+        _titleBar.Logo = Ui.Logo;
+        _titleBar.AppName = AppInfo.DisplayName;
+        _titleBar.Use(BackgroundProperty, Look.DeskLook.BarBrush);
+        OnlyLogo(_titleBar);
+        _barSlot.Child = view.TakeBar();
+        _titleBar.Center = _barSlot;
+        _root.Children.Add(Ui.Docked(_titleBar, Dock.Top));
+        _root.Children.Add(view);
+        Content = _root;
     }
+
+    /// <summary>A title bar with the logo alone at its left: the tabs or the name of the other computer follow at once.</summary>
+    internal static void OnlyLogo(MatTitleBar bar)
+    {
+        bar.IsNameVisible = false;
+        bar.BrandWidth = OperatingSystem.IsMacOS() ? 40 : 62;
+    }
+
+    /// <summary>The title bar with the bar of the session (tests).</summary>
+    internal MatTitleBar TitleBar => _titleBar;
 
     private void Minimize(object? sender, EventArgs e) => WindowState = WindowState.Minimized;
 
@@ -73,6 +98,7 @@ public sealed class SessionWindow : Window
         if (change.Property == WindowStateProperty)
         {
             View.IsFullScreen = WindowState == WindowState.FullScreen;
+            _titleBar.IsVisible = !View.IsFullScreen;
         }
     }
 
@@ -82,6 +108,8 @@ public sealed class SessionWindow : Window
         _handedOver = true;
         View.MinimizeRequested -= Minimize;
         View.IsFullScreen = false;
+        _barSlot.Child = null;
+        _root.Children.Remove(View);
         Content = null;
         Close();
     }

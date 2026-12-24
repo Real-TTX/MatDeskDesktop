@@ -14,11 +14,9 @@ using MatDesk.Core.Models;
 namespace MatDesk.Sessions;
 
 /// <summary>
-/// Full screen (and a desktop over several monitors): the bars above and below go, and a rounded bar floats at the top of the screen
-/// instead - with the state, the name and the server the session goes through, the numbers and the last minute, and every button (Austausch, USB, Strg+Alt+Entf,
-/// Minimieren, Vollbild beenden, Trennen). As the settings say (<see cref="AppSettings.FullScreenBar"/>) it stays, or it waits
-/// above the edge: a small handle shows where; the pointer at the top edge or on the handle brings it down, and it goes again a moment
-/// after the pointer left it. The pin keeps it.
+/// Full screen: the bar of the window goes and a capsule floats at the top of the screen instead - half transparent until the pointer is on it - with the mode, the name, the numbers and the tools of
+/// the bar as icons. As the settings say (<see cref="AppSettings.FullScreenBar"/>) it stays, or it waits above the edge: a small handle shows where; the pointer at the top edge or on the handle brings
+/// it down, and it goes again a moment after the pointer left it. The pin keeps it.
 /// </summary>
 public sealed partial class SessionView
 {
@@ -26,9 +24,9 @@ public sealed partial class SessionView
     private readonly Border _handle = new();
     private readonly ToggleButton _pin = new() { Padding = new Thickness(6), VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(999) };
     private readonly TextBlock _fullStatus = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
-    private readonly StatusGraph _fullSpark = new() { Width = 56, Height = 16, IsSpark = true, VerticalAlignment = VerticalAlignment.Center };
     private Button _fullSecureAttention = new();
     private readonly DispatcherTimer _hideBar = new() { Interval = TimeSpan.FromSeconds(1.2) };
+    private const double BarAtRest = 0.72;
     private bool _isFullScreen;
 
     /// <summary>Asks the window to go to the task bar / Dock (the bar's "Minimieren").</summary>
@@ -75,16 +73,7 @@ public sealed partial class SessionView
     private Panel BuildFullBar()
     {
         _fullStatus.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
-        foreach (var graph in new[] { _fullSpark })
-        {
-            graph.Use(StatusGraph.FramesBrushProperty, "Mat.Success");
-        }
-
-        StatusMeasured += (_, _) =>
-        {
-            _fullStatus.Text = StatusLine;
-            _fullSpark.Show([.. _samples]);
-        };
+        StatusMeasured += (_, _) => _fullStatus.Text = StatusLine;
 
         _pin.Themed("MatButton.Ghost");
         _pin.Content = new IconLabel { Icon = "pin" };
@@ -112,14 +101,11 @@ public sealed partial class SessionView
 
         var title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold, MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis };
         title.Use(TextBlock.ForegroundProperty, "Mat.Text");
-        title.Text = DirectionText;
-        StateChanged += (_, _) => title.Text = DirectionText;
-        var route = new IconLabel { Icon = "route", Text = F("Über {0}", "Via {0}", _target.ServerName) };
-        route.Use(TemplatedControl.ForegroundProperty, "Mat.TextMuted");
-        ToolTip.SetTip(route, RouteText());
+        title.Text = _target.Title;
+        ToolTip.SetTip(title, RouteText());
         var dot = new Avalonia.Controls.Shapes.Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center };
         dot.Use(Avalonia.Controls.Shapes.Shape.FillProperty, "Mat.Success");
-        StateChanged += (_, _) => dot.Use(Avalonia.Controls.Shapes.Shape.FillProperty, _isConnected ? "Mat.Success" : "Mat.TextFaint");
+        StateChanged += (_, _) => dot.Use(Avalonia.Controls.Shapes.Shape.FillProperty, !_isConnected ? "Mat.TextFaint" : IsViewOnly ? "Mat.Warning" : "Mat.Success");
 
         var secureAttention = BarButton("keyboard", T("Strg+Alt+Entf", "Ctrl+Alt+Del"), () =>
         {
@@ -128,10 +114,12 @@ public sealed partial class SessionView
         }, compact: true);
         _fullSecureAttention = secureAttention;
         Button? shareButton = null;
-        shareButton = BarButton("sliders", T("Austausch: Zwischenablage, Ton, Dateien", "Exchange: clipboard, sound, files"), () => (_share.Flyout as FlyoutBase)?.ShowAt(shareButton!), compact: true);
+        shareButton = BarButton("clipboard", T("Zwischenablage", "Clipboard"), () => (_share.Flyout as FlyoutBase)?.ShowAt(shareButton!), compact: true);
+        Button? displayButton = null;
+        displayButton = BarButton("monitor", T("Anzeige", "Display"), () => _connection.Flyout?.ShowAt(displayButton!), compact: true);
         var minimize = BarButton("minus", T("Minimieren", "Minimize"), () => MinimizeRequested?.Invoke(this, EventArgs.Empty), compact: true);
-        var leave = BarButton("zoom-out", T("Vollbild beenden", "Exit full screen"), ToggleFullScreen);
-        var disconnect = BarButton("power", T("Trennen", "Disconnect"), () => Stop(T("Getrennt.", "Disconnected.")));
+        var leave = BarButton("desk-fullscreen-exit", T("Vollbild beenden", "Exit full screen"), ToggleFullScreen, compact: true);
+        var disconnect = BarButton("desk-leave", T("Trennen", "Disconnect"), () => Stop(T("Getrennt.", "Disconnected.")), compact: true);
         disconnect.Themed(Look.DeskLook.DangerButton);
         disconnect.Classes.Add(Look.DeskLook.OwnLook);
 
@@ -139,14 +127,14 @@ public sealed partial class SessionView
         _fullBar.Child = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 10,
-            Children = { _pin, dot, title, _fullBadge, _fullLimitBadge, route, _fullSpark, _fullStatus, separator, _fullRequestControl, BuildFullMonitors(), BuildFullText(), shareButton, BuildFullUsb(), secureAttention, minimize, leave, disconnect },
+            Spacing = 6,
+            Children = { _pin, dot, title, _fullBadge, _fullLimitBadge, _fullStatus, separator, _fullRequestControl, BuildFullMonitors(), BuildFullText(), shareButton, displayButton, BuildFullUsb(), secureAttention, minimize, leave, disconnect },
         };
         _fullBar.Padding = new Thickness(8, 6, 8, 6);
         _fullBar.Margin = new Thickness(12, 10, 12, 0);
         _fullBar.HorizontalAlignment = HorizontalAlignment.Center;
         _fullBar.VerticalAlignment = VerticalAlignment.Top;
-        _fullBar.CornerRadius = new CornerRadius(Look.DeskLook.CardRadius);
+        _fullBar.CornerRadius = new CornerRadius(999);
         Look.DeskLook.Elevate(_fullBar, Look.Lift.Floating);
         Look.DeskLook.QuietTools(_fullBar);
         _fullBar.Use(Border.BackgroundProperty, "Mat.Surface");
@@ -157,13 +145,22 @@ public sealed partial class SessionView
         _fullBar.PointerPressed += (_, e) => e.Handled = true;
         _fullBar.PointerReleased += (_, e) => e.Handled = true;
         _fullBar.PointerMoved += (_, e) => e.Handled = true;
-        _fullBar.PointerEntered += (_, _) => _hideBar.Stop();
-        _fullBar.PointerExited += (_, _) => HideSoon();
+        _fullBar.Opacity = BarAtRest;
+        _fullBar.PointerEntered += (_, _) =>
+        {
+            _fullBar.Opacity = 1;
+            _hideBar.Stop();
+        };
+        _fullBar.PointerExited += (_, _) =>
+        {
+            _fullBar.Opacity = BarAtRest;
+            HideSoon();
+        };
         _hideBar.Tick += (_, _) =>
         {
             _hideBar.Stop();
             _hideBar.Interval = TimeSpan.FromSeconds(1.2);
-            if (_pin.IsChecked != true && !_fullBar.IsPointerOver && !IsOpen(_fullMonitorPicker) && _usb.Flyout?.IsOpen != true)
+            if (_pin.IsChecked != true && !_fullBar.IsPointerOver && !IsOpen(_fullMonitorPicker) && !new[] { _usb, _share, _connection }.Any(IsOpen))
             {
                 _fullBar.IsVisible = false;
                 _handle.IsVisible = _isFullScreen;

@@ -51,7 +51,7 @@
                   <ComboBoxItem Content="{mat:T 'Immer sichtbar', 'Always visible'}" />
                 </ComboBox>
               </mat:MatSettingRow>
-              <mat:MatSettingRow Title="{mat:T 'Statusleiste zeigen', 'Show status bar'}" Description="{mat:T 'Unter dem Bild des anderen PCs: Bilder pro Sekunde, Latenz und Datenrate mit der letzten Minute als kleinem Graph; ein Klick zeigt alle Werte und den Graph groß.', 'Below the other PC’s picture: frames per second, latency and data rate with the last minute as a small graph; a click shows all values and the graph in large.'}">
+              <mat:MatSettingRow Title="{mat:T 'Zahlen in der Leiste', 'Numbers in the bar'}" Description="{mat:T 'Bilder pro Sekunde und Latenz; ein Klick zeigt alle Werte.', 'Frames per second and latency; a click shows every number.'}">
                 <ToggleSwitch x:Name="StatusSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Status der Verbindung zeigen', 'Show connection status'}" />
               </mat:MatSettingRow>
               <mat:MatSettingRow Title="{mat:T 'Zwischenablage teilen', 'Share clipboard'}" Description="{mat:T 'Neue Sitzungen tauschen Text und Bilder der Zwischenablage mit dem anderen PC aus – in beide Richtungen, solange der andere PC es erlaubt. In der Sitzung lässt es sich jederzeit umschalten.', 'New sessions exchange clipboard text and images with the other PC – in both directions, as long as the other PC allows it. You can switch it at any time in the session.'}">

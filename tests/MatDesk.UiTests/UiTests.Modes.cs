@@ -401,7 +401,7 @@ public sealed partial class UiTests
         Settle(window);
         Assert.Equal((DeskModes.View, "Nur ansehen"), (view.Mode, view.BadgeText));
         Assert.True(view.RequestControlButton.IsEffectivelyVisible);
-        Assert.All(view.GetVisualDescendants().OfType<Button>().Where(button => AutomationText(button) == "Strg+Alt+Entf"), button => Assert.False(button.IsEffectivelyVisible));
+        Assert.False(view.SecureAttentionButton.IsVisible);
         Save(window, "session-view");
 
         // Mouse and keys stay here: the first thing that reaches the host after the handshake is the request.
@@ -437,16 +437,16 @@ public sealed partial class UiTests
         Assert.Equal(("Steuern", "Sie steuern MUELLER-PC"), (view.BadgeText, view.DirectionText));
         Assert.Contains("hat die Steuerung erlaubt", view.ModeMessage.Text);
         Assert.False(view.RequestControlButton.IsEffectivelyVisible);
-        Assert.Contains(view.GetVisualDescendants().OfType<Button>(), button => AutomationText(button) == "Strg+Alt+Entf" && button.IsEffectivelyVisible);
+        Assert.True(view.SecureAttentionButton.IsVisible);
         Assert.Contains("Sie steuern MUELLER-PC", ToolTip.GetTip(window.SessionTabs[1])!.ToString());
         window.MouseMove(centre + new Point(5, 5));
         Assert.Equal("m", NextInput(far, window, "m")["t"]!.GetValue<string>());
         Save(window, "session-control");
 
-        // A session of 1280 px (the menu open) has too little room for every word of the bar: the tools show their icons, the state, the badge and "Trennen" stay whole and inside the bar.
-        Assert.True(view.ToolsCompact);
+        // The tools are icons with their words as tips; the badge and "Trennen" stay whole and inside the bar.
+        Assert.Equal("Trennen", ToolTip.GetTip(view.DisconnectButton));
         var bar = new Rect(view.BarHost.TranslatePoint(default, window)!.Value, view.BarHost.Bounds.Size);
-        foreach (var part in new Control[] { view.DisconnectButton, view.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Steuern" && text.IsEffectivelyVisible) })
+        foreach (var part in new Control[] { view.DisconnectButton, view.BarHost.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Steuern" && text.IsEffectivelyVisible) })
         {
             var bounds = new Rect(part.TranslatePoint(default, window)!.Value, part.Bounds.Size);
             Assert.True(bounds.X >= bar.X && bounds.Right <= bar.Right + 1, $"{part} lies inside the bar: {bounds} in {bar}");

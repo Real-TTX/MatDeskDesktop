@@ -15,10 +15,9 @@ using MatDesk.Core.Models;
 namespace MatDesk.Sessions;
 
 /// <summary>
-/// The status of a session as Matgate's web app shows it: below the session a status bar - its address and the way it goes on the
-/// left, on the right a pill with a dot, the last minute of frames as a small graph and three chips (frames a second, latency coloured
-/// green / amber / red at 60 and 150 ms, data rate). A click opens the details: the minute as a graph (frames, latency, data rate) and
-/// every number. On request the numbers also stand in the picture (small, medium, large with the graph; in a corner). The latency is the
+/// The status of a session as Matgate's web app shows it: a pill in the bar with a dot, the frames a second and the latency coloured green / amber / red at 60 and 150 ms. A click opens the
+/// details: where the session goes, the last minute as a graph (frames, latency, data rate) and
+/// every number. On request the numbers also stand in the picture (small, medium, large with the graph; in a corner - switched in "Anzeige"). The latency is the
 /// TCP round trip the computer measures to the server.
 /// </summary>
 public sealed partial class SessionView
@@ -27,10 +26,8 @@ public sealed partial class SessionView
 
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly List<StatusGraph.StatusPoint> _samples = [];
-    private readonly Border _statusBar = new();
     private readonly Button _status = new() { Padding = new Thickness(8, 2, 4, 2), VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(999), MinHeight = 24 };
     private readonly Avalonia.Controls.Shapes.Ellipse _statusDot = new() { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center };
-    private readonly StatusGraph _spark = new() { Width = 56, Height = 16, IsSpark = true, VerticalAlignment = VerticalAlignment.Center };
     private readonly Chip _framesChip = new();
     private readonly Chip _latencyChip = new();
     private readonly Chip _rateChip = new();
@@ -53,29 +50,24 @@ public sealed partial class SessionView
     /// <summary>The latest second (tests).</summary>
     internal (double? Latency, double Frames, double Kilobits)? LatestStatus => _samples.Count == 0 ? null : (_samples[^1].Latency, _samples[^1].Frames, _samples[^1].Kilobits);
 
-    /// <summary>The chips of the status bar as text (tests).</summary>
-    internal string StatusLine => string.Join(" · ", new[] { _framesChip.Text, _latencyChip.Text, _rateChip.Text }.Where(text => text.Length > 0));
+    /// <summary>The numbers of the last second as text (the bar in full screen, tests).</summary>
+    internal string StatusLine => string.Join(" · ", new[] { _framesChip.Text, _latencyChip.Text }.Where(text => text.Length > 0));
 
-    /// <summary>The picture format the bar shows: "H.264" or "Kacheln" (tests).</summary>
+    /// <summary>The picture format: "H.264" or "Kacheln" (tests).</summary>
     internal string FormatLabel => _formatChip.Text;
 
-    /// <summary>The status bar below the session (tests).</summary>
-    internal Border StatusBar => _statusBar;
+    /// <summary>The numbers in the bar (tests).</summary>
+    internal Button StatusButton => _status;
 
-    /// <summary>A small rounded label with a number, coloured by how good it is.</summary>
+    /// <summary>A number of the bar, coloured by how good it is.</summary>
     private sealed class Chip : Border
     {
-        private readonly TextBlock _text = new() { FontSize = 11.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        private readonly TextBlock _text = new() { FontSize = 12.5, FontWeight = FontWeight.SemiBold, FontFeatures = [new FontFeature { Tag = "tnum", Value = 1 }], VerticalAlignment = VerticalAlignment.Center };
 
         public Chip()
         {
-            CornerRadius = new CornerRadius(999);
-            Padding = new Thickness(8, 1);
-            BorderThickness = new Thickness(0);
             VerticalAlignment = VerticalAlignment.Center;
             Child = _text;
-            this.Use(BackgroundProperty, "Mat.Surface2");
-            this.Use(BorderBrushProperty, "Mat.Border");
             Tone(null);
             IsVisible = false;
         }
@@ -94,14 +86,14 @@ public sealed partial class SessionView
         public void Tone(string? key) => _text.Use(TextBlock.ForegroundProperty, key ?? "Mat.Text");
     }
 
-    private Border BuildStatusBar()
+    private Button BuildStatus()
     {
         _status.Themed("MatButton.Ghost");
-        _status.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _statusDot, _spark, _framesChip, _latencyChip, _rateChip, _formatChip } };
+        _status.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _statusDot, _framesChip, _latencyChip } };
         AutomationProperties.SetName(_status, T("Verbindungsstatus", "Connection status"));
-        ToolTip.SetTip(_status, T("Bilder pro Sekunde, Latenz und Datenrate – klicken für die letzte Minute", "Frames per second, latency and data rate – click for the last minute"));
+        ToolTip.SetTip(_status, T("Bilder pro Sekunde und Latenz – klicken für alle Werte", "Frames per second and latency – click for every number"));
         _statusDot.Use(Avalonia.Controls.Shapes.Shape.FillProperty, "Mat.TextFaint");
-        foreach (var graph in new[] { _spark, _graph, _perfGraph })
+        foreach (var graph in new[] { _graph, _perfGraph })
         {
             graph.Use(StatusGraph.FramesBrushProperty, "Mat.Success");
             graph.Use(StatusGraph.LatencyBrushProperty, "Mat.Warning");
@@ -109,21 +101,10 @@ public sealed partial class SessionView
             graph.Use(StatusGraph.GridBrushProperty, "Mat.Border");
         }
 
-        _status.Flyout = new Flyout { Content = BuildStatusPanel(), Placement = PlacementMode.TopEdgeAlignedRight };
+        _status.Flyout = new Flyout { Content = BuildStatusPanel(), Placement = PlacementMode.BottomEdgeAlignedRight };
         _status.Flyout.Opened += (_, _) => ShowDetails();
         _statusTimer.Tick += (_, _) => Measure();
 
-        _state.FontSize = 12.5;
-        _statusBar.Child = new DockPanel
-        {
-            Margin = new Thickness(12, 2, 8, 2),
-            Children = { Ui.Docked(_status, Dock.Right), _state },
-        };
-        _statusBar.MinHeight = 30;
-        _statusBar.BorderThickness = new Thickness(0, 1, 0, 0);
-        _statusBar.Use(Border.BackgroundProperty, "Mat.Surface");
-        _statusBar.Use(Border.BorderBrushProperty, "Mat.Border");
-        _statusBar.IsVisible = SettingsService.Get().ShowSessionStatus;
         _status.IsVisible = false;
 
         _perf.Child = new StackPanel { Children = { _perfText, _perfGraph } };
@@ -133,7 +114,7 @@ public sealed partial class SessionView
         _perf.Opacity = 0.88;
         _statusBuilt = true;
         ApplyOverlaySettings();
-        return _statusBar;
+        return _status;
     }
 
     private Control BuildStatusPanel()
@@ -147,7 +128,24 @@ public sealed partial class SessionView
         var graphBox = new Border { Padding = new Thickness(8, 6), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = new StackPanel { Spacing = 6, Children = { _graph, legend } } }
             .Use(Border.BackgroundProperty, "Mat.Bg").Use(Border.BorderBrushProperty, "Mat.Border");
 
-        AutomationProperties.SetName(_overlaySwitch, T("Leistungsanzeige im Bild", "Performance numbers in the picture"));
+        return new StackPanel
+        {
+            Spacing = 10,
+            Width = 360,
+            Children =
+            {
+                Ui.Text(T("Verbindung", "Connection"), null, 14, FontWeight.SemiBold),
+                _state,
+                graphBox,
+                _details,
+            },
+        };
+    }
+
+    /// <summary>"Zahlen im Bild" of the card "Anzeige": the switch, and while it is on how big and in which corner.</summary>
+    private Control BuildOverlayChoice()
+    {
+        AutomationProperties.SetName(_overlaySwitch, T("Zahlen im Bild", "Numbers in the picture"));
         _overlaySwitch.IsCheckedChanged += (_, _) =>
         {
             if (SettingsService.Get().PerformanceOverlay != (_overlaySwitch.IsChecked == true))
@@ -157,29 +155,23 @@ public sealed partial class SessionView
         };
         var sizes = Segments(["small", "medium", "large"], [T("Klein", "Small"), T("Mittel", "Medium"), T("Groß", "Large")], () => SettingsService.Get().PerformanceSize,
             value => SaveOverlay(settings => settings with { PerformanceSize = value }));
-        var corners = Segments(["top-left", "top-right", "bottom-left", "bottom-right"], [T("Oben links", "Top left"), T("Oben rechts", "Top right"), T("Unten links", "Bottom left"), T("Unten rechts", "Bottom right")],
-            () => SettingsService.Get().PerformanceCorner, value => SaveOverlay(settings => settings with { PerformanceCorner = value }));
-        _overlayOptions.Children.AddRange([sizes, corners]);
-
+        var corners = Segments(["top-left", "top-right", "bottom-left", "bottom-right"], ["↖", "↗", "↙", "↘"],
+            () => SettingsService.Get().PerformanceCorner, value => SaveOverlay(settings => settings with { PerformanceCorner = value }),
+            [T("Oben links", "Top left"), T("Oben rechts", "Top right"), T("Unten links", "Bottom left"), T("Unten rechts", "Bottom right")]);
+        _overlayOptions.Children.AddRange([sizes, new StackPanel { Spacing = 6, Children = { new TextBlock { Text = T("Ecke", "Corner"), FontSize = 12 }.Themed("MatText.Muted"), corners } }]);
         return new StackPanel
         {
-            Spacing = 10,
-            Width = 360,
+            Spacing = 8,
             Children =
             {
-                Ui.Text(T("Verbindung", "Connection"), null, 14, FontWeight.SemiBold),
-                graphBox,
-                _details,
-                Ui.Line(new Thickness(0, 2)),
-                new DockPanel { Children = { Ui.Docked(_overlaySwitch, Dock.Right), Ui.Text(T("Leistungsanzeige im Bild", "Performance numbers in the picture")) } },
+                new DockPanel { Children = { Ui.Docked(_overlaySwitch, Dock.Right), Ui.Text(T("Zahlen im Bild", "Numbers in the picture"), null, null, FontWeight.SemiBold) } },
                 _overlayOptions,
-                Ui.Colored(T("Die Statusleiste ausblenden: Einstellungen › Sitzungen.", "Hide the status bar: Settings › Sessions."), "Mat.TextMuted", 11.5),
             },
         };
     }
 
     /// <summary>A row of buttons of which one is chosen (sizes, corners).</summary>
-    private static WrapPanel Segments(string[] values, string[] labels, Func<string> current, Action<string> choose)
+    private static WrapPanel Segments(string[] values, string[] labels, Func<string> current, Action<string> choose, string[]? names = null)
     {
         var panel = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
         var buttons = new List<ToggleButton>();
@@ -187,6 +179,12 @@ public sealed partial class SessionView
         {
             var value = values[index];
             var button = new ToggleButton { Content = labels[index], Padding = new Thickness(10, 3), FontSize = 12, CornerRadius = new CornerRadius(999) };
+            if (names is not null)
+            {
+                AutomationProperties.SetName(button, names[index]);
+                ToolTip.SetTip(button, names[index]);
+            }
+
             button.Click += (_, _) =>
             {
                 choose(value);
@@ -241,7 +239,7 @@ public sealed partial class SessionView
         _perfText.FontSize = settings.PerformanceSize switch { "small" => 10, "large" => 12, _ => 11 };
         _perfGraph.IsVisible = settings.PerformanceSize == "large";
         _perfText.TextAlignment = _perf.HorizontalAlignment == HorizontalAlignment.Right ? TextAlignment.Right : TextAlignment.Left;
-        _statusBar.IsVisible = settings.ShowSessionStatus && !_isFullScreen;
+        _status.IsVisible = settings.ShowSessionStatus && _statusTimer.IsEnabled;
     }
 
     /// <summary>The settings changed (here or on the settings page): the bars and the numbers in the picture follow.</summary>
@@ -254,14 +252,13 @@ public sealed partial class SessionView
         _frames = 0;
         _lastFrames = 0;
         _lastBytes = (_backend as IScreenMeter)?.BytesReceived ?? 0;
-        _status.IsVisible = true;
         _framesChip.Text = "";
         _latencyChip.Text = T("Messe …", "Measuring…");
         _latencyChip.Tone(null);
         _rateChip.Text = "";
         _formatChip.Text = (_backend as DeskScreen)?.PictureName ?? "";
-        ApplyOverlaySettings();
         _statusTimer.Start();
+        ApplyOverlaySettings();
     }
 
     private void StopStatus()
@@ -309,7 +306,6 @@ public sealed partial class SessionView
             < 150 => "Mat.Warning",
             _ => "Mat.Danger",
         });
-        _spark.Show([.. _samples]);
         PaintOverlay(shown, latency, kilobits);
         StatusMeasured?.Invoke(this, EventArgs.Empty);
 
@@ -358,7 +354,6 @@ public sealed partial class SessionView
         var rows = new List<(string Label, string Value, string? Tone)>
         {
             (T("Zustand", "State"), _pill.Text, null),
-            (T("Verbindung", "Connection"), _target.FormattedId, null),
             (T("Weg", "Route"), RouteText(), null),
             (T("Bilder/s", "Frames/s"), F("{0} gezeigt", "{0} shown", fps) + (_samples.Count > 1 ? F(" · Mittel {0:0.#}", " · average {0:0.#}", _samples.Average(sample => sample.Frames)) : ""), null),
             (T("Bildzeit", "Frame time"), fps > 0 ? $"{1000 / fps:0} ms" : "–", null),
