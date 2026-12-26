@@ -399,10 +399,18 @@ public sealed partial class UiTests
         view.SecureAttentionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal("screen.sas", Pump(FakeDeskScreenServer.Receive(far), window).Op);
 
-        // One bar: the tools of the session are in the title bar, no menu beside the picture and nothing below it; the numbers count frames, latency and data.
-        var barTop = view.BarHost.TranslatePoint(default, window)!.Value.Y;
-        Assert.InRange(barTop, 0, SessionWindow.BarHeight);
-        Assert.Equal(new Size(window.Bounds.Width, window.Bounds.Height - SessionWindow.BarHeight), view.Bounds.Size);
+        // As in MatGate: the title bar keeps its height, the menu stays at the left, the tabs stand right of it, below them the bar of the session and the picture.
+        var titleBar = window.GetVisualDescendants().OfType<MatTitleBar>().Single();
+        var menu = window.GetVisualDescendants().OfType<MatNav>().Single();
+        Assert.Equal(MatTitleBar.DefaultHeight, titleBar.Bounds.Height);
+        Assert.True(titleBar.IsNameVisible);
+        Assert.True(menu.IsEffectivelyVisible);
+        var tab = window.SessionTabs[1];
+        var tabAt = tab.TranslatePoint(default, window)!.Value;
+        var barAt = view.BarHost.TranslatePoint(default, window)!.Value;
+        Assert.True(tabAt.Y >= titleBar.Bounds.Height && tabAt.X >= menu.Bounds.Width, $"the tab stands under the title bar, right of the menu: {tabAt}");
+        Assert.True(barAt.Y >= tabAt.Y + tab.Bounds.Height, $"the bar stands under the tabs: {barAt}");
+        Assert.Equal(window.Bounds.Width - menu.Bounds.Width, view.Bounds.Width);
         Assert.True(view.DisconnectButton.IsEffectivelyVisible);
         view.MeasureStatus();
         Assert.NotNull(view.LatestStatus);

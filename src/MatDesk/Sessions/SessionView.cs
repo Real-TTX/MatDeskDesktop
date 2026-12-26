@@ -26,7 +26,7 @@ namespace MatDesk.Sessions;
 /// (Desk-API v1); this view is its <see cref="IScreenHost"/>: it draws the changed picture straight into a bitmap, shows the remote
 /// pointer, and sends mouse, wheel and keys in the same messages as Matgate's page. Before the picture there is a conversation with the
 /// other computer, shown as states: "Verbinde …", the password (a dialog), "Warte auf Bestätigung am anderen PC …", and - when the person
-/// there says no - "Abgelehnt". One bar (<see cref="BarHost"/>) stands in the title bar of the window that shows the session - the main window's beside the tabs, or its own: the mode, what is
+/// there says no - "Abgelehnt". One bar (<see cref="BarHost"/>) stands above the picture, under the tabs of the main window or at the top of its own: the mode, what is
 /// asked for ("Steuerung anfordern"), the numbers and the tools as icons (SessionView.Bar); what it says shows as a card over the picture. In full screen a bar floats at the top edge instead
 /// (SessionView.FullScreen).
 /// </summary>
@@ -45,7 +45,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
     private readonly Button _secureAttention = Ui.Button("keyboard", T("Strg+Alt+Entf", "Ctrl+Alt+Del"));
     private readonly Button _fullScreen = Ui.Button("desk-fullscreen", T("Vollbild", "Full screen"));
     private readonly Button _dock = new();
-    private readonly Button _disconnect = Ui.Button("desk-leave", T("Trennen", "Disconnect"));
+    private readonly Button _disconnect = Ui.Button("power", T("Trennen", "Disconnect"));
     private readonly HashSet<PhysicalKey> _keysDown = [];
     private WriteableBitmap? _bitmap;
     private DeskScreen? _backend;
@@ -453,8 +453,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
     private void ShowState(string word, string icon, Tone tone, string? title, string? text = null, string? overlayIcon = null)
     {
         _pill.Show(word, icon, tone);
-        // connected is the quiet state: the dot and the numbers say it
-        _pill.IsVisible = title is not null;
+        ShowStateInBar(isQuiet: title is null);
         StateChanged?.Invoke(this, EventArgs.Empty);
         _overlay.IsVisible = title is not null;
         _overlayTitle.Text = title ?? "";
