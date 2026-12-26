@@ -34,12 +34,6 @@ public static class DeskLook
     /// <summary>An action that ends something ("Trennen") in the soft tint of danger, filled under the pointer.</summary>
     public const string DangerButton = "Desk.Button.Danger";
 
-    /// <summary>The surface of the bar of a session (in the title bar), per mode.</summary>
-    public const string BarBrush = "Desk.Bar";
-
-    /// <summary>The surface of the chosen tab in that bar, per mode.</summary>
-    public const string TabBrush = "Desk.Tab";
-
     /// <summary>What is around the picture of the other computer.</summary>
     public const string StageBrush = "Desk.Stage";
 
@@ -98,10 +92,7 @@ public static class DeskLook
                 mode[ShadowKey(lift)] = ShadowOf(overlay, lift, dark);
             }
 
-            // the one bar of a session as the browser's viewer has it: a cool grey with a breath of the accent, the chosen tab on a surface that stands out from it
             mode[StageBrush] = Brushes.Black;
-            mode[BarBrush] = new SolidColorBrush(Mix(dark ? Color.FromRgb(14, 15, 18) : Color.FromRgb(238, 240, 243), ColourOf("Mat.Accent", variant), dark ? 0.07 : 0.06));
-            mode[TabBrush] = new SolidColorBrush(ColourOf(dark ? "Mat.Surface3" : "Mat.Surface", variant));
             modes.ThemeDictionaries[variant] = mode;
         }
 
@@ -135,19 +126,6 @@ public static class DeskLook
         ("desk-leave", "M3,12 H15 M11,8 L15,12 L11,16 M20,4 V20"),
         ("desk-monitors", "M8,9 H21 V18 H8 Z M12,21 H17 M16,9 V4 H3 V13 H8"),
     ];
-
-    private static Color ColourOf(string key, ThemeVariant variant) => Application.Current!.TryGetResource(key, variant, out var value) ? value switch
-    {
-        ISolidColorBrush brush => brush.Color,
-        Color colour => colour,
-        _ => default,
-    } : default;
-
-    private static Color Mix(Color ground, Color colour, double share)
-    {
-        byte Part(byte from, byte to) => (byte)Math.Round(from + (to - from) * share);
-        return Color.FromRgb(Part(ground.R, colour.R), Part(ground.G, colour.G), Part(ground.B, colour.B));
-    }
 
     /// <summary>The resource key of the shadow of a lift (one per mode).</summary>
     public static string ShadowKey(Lift lift) => $"Desk.Shadow.{lift}";
