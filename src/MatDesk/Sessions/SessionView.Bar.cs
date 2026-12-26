@@ -14,9 +14,9 @@ using Mat.Remote.Contracts.Desk;
 namespace MatDesk.Sessions;
 
 /// <summary>
-/// The one bar of a session, as the browser's viewer has it: at the left the mode ("Nur ansehen" / "Steuern"), an anonymous session's time, the state while it is not connected, and what can be asked
+/// The bar of a session, under the tabs of the main window or at the top of its own: at the left the state ("Verbunden"), the mode ("Nur ansehen" / "Steuern"), an anonymous session's time, and what can be asked
 /// for ("Steuerung anfordern"); at the right the numbers and the tools as icons with their words as tips - monitors, "Zwischenablage", "Anzeige", "Text senden", USB, "Mehr" (Strg+Alt+Entf, permanent access, a
-/// window of its own), "Vollbild", "Trennen". The window that shows the session takes the bar into its title bar (<see cref="TakeBar"/>); without one it stands above the picture. Its buttons
+/// window of its own), "Vollbild", "Trennen". Its buttons
 /// never take the keyboard: whoever types goes on typing on the other computer.
 /// </summary>
 public sealed partial class SessionView
@@ -27,9 +27,11 @@ public sealed partial class SessionView
     private readonly StackPanel _who = new() { Orientation = Orientation.Horizontal, Spacing = 9, Margin = new Thickness(4, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly Ellipse _whoDot = new() { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _more = Ui.Button("more-horizontal", T("Mehr", "More"));
+    private readonly DockPanel _bar = new() { Margin = new Thickness(12, 7), LastChildFill = true };
     private bool _wordsHidden;
+    private bool _stateIsQuiet;
 
-    /// <summary>The bar of the session (tests): in the title bar of its window, or above the picture.</summary>
+    /// <summary>The bar of the session (tests), above the picture.</summary>
     internal Border BarHost => _barHost;
 
     /// <summary>The tools of the bar from left to right (tests).</summary>
@@ -44,24 +46,8 @@ public sealed partial class SessionView
     /// <summary>"Trennen" of the bar (tests).</summary>
     internal Button DisconnectButton => _disconnect;
 
-    /// <summary>The words of the bar ("Steuerung anfordern") are hidden because it is narrow (tests); the tools are icons always.</summary>
+    /// <summary>The words of the bar ("Steuerung anfordern", "Trennen") are hidden because it is narrow (tests); the other tools are icons always.</summary>
     internal bool ToolsCompact => _wordsHidden;
-
-    /// <summary>The room the bar wants with every word: the tabs of the main window leave it.</summary>
-    internal double BarWidthWanted => Math.Ceiling(WidthWithoutWords + WidthOfWords) + 28;
-
-    /// <summary>Something came into the bar or went: the tabs of the main window make room.</summary>
-    internal event EventHandler? BarWidthChanged;
-
-    /// <summary>Gives the bar to the title bar of a window; it stands above the picture no more.</summary>
-    internal Border TakeBar()
-    {
-        _root.Children.Remove(_barHost);
-        _barHost.BorderThickness = default;
-        _barHost.BoxShadow = default;
-        _barHost.Background = null;
-        return _barHost;
-    }
 
     /// <summary>Builds the bar; what comes back is the message about the mode (it shows over the picture).</summary>
     private Control BuildBar()
@@ -70,7 +56,7 @@ public sealed partial class SessionView
         _who.Children.Add(_whoDot);
         _who.Children.Add(direction);
         _direction.MaxWidth = 260;
-        _left.Children.AddRange([_who, badge, _limitBadge, _pill, request]);
+        _left.Children.AddRange([_pill, badge, _limitBadge, _who, request]);
 
         // a session that is over has no mode any more: its card says why and how it goes on
         foreach (var way in new[] { _reconnect, _controlInstead })
@@ -86,22 +72,26 @@ public sealed partial class SessionView
 
         var separator = new Border { Width = 1, Margin = new Thickness(6, 7) }.Use(Border.BackgroundProperty, "Mat.Border");
         _tools.Children.AddRange([BuildStatus(), BuildMonitors(), BuildShare(), BuildConnection(), BuildText(), BuildUsb(), BuildMore(), separator, _fullScreen, _disconnect]);
-        var bar = new DockPanel { Margin = new Thickness(10, 6), LastChildFill = true };
+        var bar = _bar;
         bar.Children.Add(Ui.Docked(_tools, Dock.Right));
         bar.Children.Add(_left);
         _barHost.Child = bar;
         _barHost.BorderThickness = new Thickness(0, 0, 0, 1);
         _barHost.ZIndex = 1;
-        _barHost.Use(Border.BackgroundProperty, Look.DeskLook.BarBrush).Use(Border.BorderBrushProperty, "Mat.Border");
+        _barHost.Use(Border.BackgroundProperty, "Mat.Surface").Use(Border.BorderBrushProperty, "Mat.Border");
 
-        // the tools without lines: ghosts, "Trennen" in the colour of danger
+        // the tools without lines: ghosts, "Trennen" with its word in the soft tint of danger
         Look.DeskLook.QuietTools(bar);
-        foreach (var button in new[] { _share, _connection, _text, _usb, _more, _fullScreen, _disconnect })
+        foreach (var button in new[] { _share, _connection, _text, _usb, _more, _fullScreen })
         {
             IconOnly(button);
         }
 
-        _disconnect.Themed("MatButton.Ghost").Use(TemplatedControl.ForegroundProperty, "Mat.DangerText");
+        _disconnect.Themed(Look.DeskLook.DangerButton);
+        _disconnect.Padding = new Thickness(14, 7);
+        _disconnect.Margin = new Thickness(4, 0, 0, 0);
+        ToolTip.SetTip(_disconnect, T("Trennen", "Disconnect"));
+        AutomationProperties.SetName(_disconnect, T("Trennen", "Disconnect"));
 
         foreach (var button in Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(bar).OfType<Button>())
         {
@@ -121,11 +111,7 @@ public sealed partial class SessionView
         bar.SizeChanged += (_, e) => FitWords(e.NewSize.Width);
         foreach (var side in new[] { _left, _tools })
         {
-            side.SizeChanged += (_, _) =>
-            {
-                FitWords(bar.Bounds.Width);
-                BarWidthChanged?.Invoke(this, EventArgs.Empty);
-            };
+            side.SizeChanged += (_, _) => FitWords(bar.Bounds.Width);
         }
 
         return modeMessage;
@@ -201,43 +187,47 @@ public sealed partial class SessionView
         }
     }
 
-    // "Steuerung anfordern" gives its words up where the bar is too narrow for them. What the bar needs never depends on whether the words show just now: the tabs beside it give way by the same
-    // number, and two controls that answer each other's last size would lay themselves out for ever.
+    /// <summary>The state in the bar: what goes on or went wrong always shows, "Verbunden" only where there is room for it.</summary>
+    private void ShowStateInBar(bool isQuiet)
+    {
+        _stateIsQuiet = isQuiet;
+        _pill.IsVisible = true;
+        FitWords(_bar.Bounds.Width);
+    }
+
+    // A narrow bar first gives up the words of "Steuerung anfordern" and "Trennen" (their icons stay), then "Verbunden". What the parts need is computed, never read from what shows just now: a
+    // part that hides because of the room it took itself would come and go for ever.
     private void FitWords(double width)
     {
-        if (width <= 0 || _requestControl.Content is not IconLabel label)
+        if (width <= 0 || _requestControl.Content is not IconLabel request || _disconnect.Content is not IconLabel leave)
         {
             return;
         }
 
-        _wordsHidden = WidthWithoutWords + WidthOfWords > width;
-        label.IsTextVisible = !_wordsHidden;
+        var least = WidthOf(_left, _requestControl, _pill) + WidthOf(_tools, _disconnect) + IconButton + (_requestControl.IsVisible ? IconButton : 0);
+        var state = PillEdges + WidthOfText(_pill.Text, _requestControl.FontFamily, FontWeight.SemiBold, MatTokens.Type.FsSm);
+        var words = WordsOf(_disconnect, leave) + (_requestControl.IsVisible ? WordsOf(_requestControl, request) : 0);
+        _pill.IsVisible = !_stateIsQuiet || least + state <= width;
+        _wordsHidden = least + state + words > width;
+        request.IsTextVisible = leave.IsTextVisible = !_wordsHidden;
     }
 
-    private double WidthWithoutWords => WidthOf(_left, _requestControl) + (_requestControl.IsVisible ? RequestIcon : 0) + WidthOf(_tools, null);
+    private static double WordsOf(Button button, IconLabel label) => WidthOfText(label.Text, button.FontFamily, button.FontWeight, button.FontSize) + label.Spacing;
 
-    private double WidthOfWords
+    private static double WidthOfText(string text, FontFamily family, FontWeight weight, double size)
     {
-        get
-        {
-            if (!_requestControl.IsVisible || _requestControl.Content is not IconLabel label)
-            {
-                return 0;
-            }
-
-            var typeface = new Typeface(_requestControl.FontFamily, FontStyle.Normal, _requestControl.FontWeight);
-            using var words = new Avalonia.Media.TextFormatting.TextLayout(label.Text, typeface, _requestControl.FontSize, null);
-            return Math.Ceiling(words.Width) + label.Spacing;
-        }
+        using var words = new Avalonia.Media.TextFormatting.TextLayout(text, new Typeface(family, FontStyle.Normal, weight), size, null);
+        return Math.Ceiling(words.Width);
     }
 
     // A horizontal stack measures its children without a limit: what they want, also where the bar is too narrow for them.
-    private static double WidthOf(StackPanel panel, Control? without)
+    private static double WidthOf(StackPanel panel, params Control[] without)
     {
-        var shown = panel.Children.Where(child => child.IsVisible && child != without).ToList();
-        return shown.Sum(child => child.DesiredSize.Width) + shown.Count * panel.Spacing;
+        var shown = panel.Children.Where(child => child.IsVisible && !without.Contains(child)).ToList();
+        return shown.Sum(child => child.DesiredSize.Width) + (shown.Count + without.Length) * panel.Spacing;
     }
 
-    // "Steuerung anfordern" as an icon: the icon and the button's edges.
-    private const double RequestIcon = 52;
+    // A button of the bar with its icon alone, and what a pill has around its word.
+    private const double IconButton = 52;
+    private const double PillEdges = 50;
 }

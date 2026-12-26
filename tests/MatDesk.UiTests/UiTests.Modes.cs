@@ -452,6 +452,19 @@ public sealed partial class UiTests
             Assert.True(bounds.X >= bar.X && bounds.Right <= bar.Right + 1, $"{part} lies inside the bar: {bounds} in {bar}");
         }
 
+        // The narrowest window: words give way, nothing runs over the tools or out of the window.
+        window.Width = window.MinWidth;
+        Settle(window);
+        var tools = new Rect(view.Tools.TranslatePoint(default, window)!.Value, view.Tools.Bounds.Size);
+        Assert.True(tools.Right <= window.Bounds.Width, $"the tools stay in the window: {tools}");
+        foreach (var pill in view.BarHost.GetVisualDescendants().OfType<StatePill>().Where(pill => pill.IsEffectivelyVisible))
+        {
+            Assert.True(pill.TranslatePoint(new Point(pill.Bounds.Width, 0), window)!.Value.X <= tools.X, $"\"{pill.Text}\" ends before the tools");
+        }
+
+        Save(window, "session-control-narrow");
+        window.Width = 1280;
+        Settle(window);
 
         // The person takes the control back: watching again, the session stays - and nothing goes from here.
         Pump(FakeDeskScreenServer.Send(far, DeskOps.Mode, new() { ["session"] = session, ["mode"] = DeskModes.View, ["reason"] = DeskModeReasons.Revoked }), window);
