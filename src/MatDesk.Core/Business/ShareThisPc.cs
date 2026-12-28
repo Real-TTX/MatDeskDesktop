@@ -5,7 +5,7 @@ using MatDesk.Core.Models;
 
 namespace MatDesk.Core.Business;
 
-/// <summary>Where "Diesen PC freigeben" is, for the page, the tray and the windows of the question and the frame.</summary>
+/// <summary>Where "Diesen PC freigeben" is, for the page, the tray and the windows of the question and the bar.</summary>
 public enum SharePhase
 {
     /// <summary>The switch is off: nothing runs, nobody can see anything.</summary>
@@ -20,7 +20,7 @@ public enum SharePhase
     /// <summary>Somebody asks to see the screen: the question is on the screen.</summary>
     Asking,
 
-    /// <summary>The person said yes: somebody sees the screen (red frame and bar).</summary>
+    /// <summary>The person said yes: somebody sees the screen (red bar).</summary>
     Watching,
 
     /// <summary>The connection broke; the ID is kept for two minutes and MatDesk tries again.</summary>
@@ -65,7 +65,7 @@ public sealed record ShareState(SharePhase Phase, Guid? ServerId, string ServerN
     /// <summary>The PC's fixed ID is held right now (another program, another user of this PC, the installed agent): this start got a random ID that is good for this start only (<see cref="IdIsFixed"/> is false).</summary>
     public bool FixedIdBusy { get; init; }
 
-    /// <summary>The monitor the one who watches sees, in physical pixels (the host's <c>DeskHost.ViewedMonitor</c>; step 12): the red frame and the bar go there. Null while nobody watches.</summary>
+    /// <summary>The monitor the one who watches sees, in physical pixels (the host's <c>DeskHost.ViewedMonitor</c>; step 12): the red bar goes there. Null while nobody watches.</summary>
     public Matgate.Agent.Overlay.OverlayRect? ViewedMonitor { get; init; }
 
     /// <summary>
@@ -99,7 +99,7 @@ public sealed record ShareState(SharePhase Phase, Guid? ServerId, string ServerN
 /// "Diesen PC freigeben" - attended (docs/matdesk-plan.md, step 9.3a): MatDesk shows this computer's Desk-ID and a password and lets somebody in only after the person at the
 /// screen said yes to THAT access. It is the host of QuickDesk (<see cref="DeskHost"/> of Mat.Agent; the handshake, the three tries, the lock and the "one viewer at a time"
 /// are its) behind the server of the user's choice, and it exists only while MatDesk runs and the switch is on: closing MatDesk ends it, nothing is installed, no port is opened.
-/// The question is asked through <see cref="Ask"/> (the app's window), and a session in progress shows the red frame and bar (<see cref="State"/> is <see cref="SharePhase.Watching"/>).
+/// The question is asked through <see cref="Ask"/> (the app's window), and a session in progress shows the red bar (<see cref="State"/> is <see cref="SharePhase.Watching"/>).
 /// Who asked, from which server, and how the person answered goes into the log - never the password.
 /// </summary>
 public static class ShareThisPc
@@ -402,7 +402,7 @@ public static class ShareThisPc
         });
     }
 
-    /// <summary>The user switches it off: the host stops (a session in progress ends), the frame goes, and the switch is off for the next start too.</summary>
+    /// <summary>The user switches it off: the host stops (a session in progress ends), the bar goes, and the switch is off for the next start too.</summary>
     public static void Stop()
     {
         SettingsService.UpdateShare(settings => settings with { ShareThisPc = false });

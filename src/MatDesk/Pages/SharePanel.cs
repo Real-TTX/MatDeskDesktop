@@ -735,7 +735,7 @@ public sealed class SharePanel : UserControl
             case SharePhase.Watching:
                 _state.Show(state.IsViewing ? T("Wird angesehen", "Being viewed") : T("Wird gesteuert", "Being controlled"), state.IsViewing ? "eye" : "keyboard", Tone.Danger);
                 ShowWatchingTip(state);
-                _hint.Text = T("Ein roter Rahmen und eine Leiste zeigen das auf jedem Bildschirm. „Beenden“ in der Leiste beendet die Sitzung", "A red frame and a bar show this on every screen. “End” in the bar ends the session") + (state.IsViewing ? "." : T("; „Nur noch ansehen lassen“ nimmt ihm Maus und Tastatur wieder weg.", "; “Allow viewing only” takes mouse and keyboard away from them again."));
+                _hint.Text = T("Eine rote Leiste oben zeigt das an. „Beenden“ in der Leiste beendet die Sitzung", "A red bar at the top shows this. “End” in the bar ends the session") + (state.IsViewing ? "." : T("; „Nur noch ansehen lassen“ nimmt ihm Maus und Tastatur wieder weg.", "; “Allow viewing only” takes mouse and keyboard away from them again."));
                 break;
             case SharePhase.Agent:
                 _state.Show(T("Über den Agent erreichbar", "Reachable through the agent"), "check", Tone.Success);

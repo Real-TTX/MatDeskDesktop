@@ -122,9 +122,9 @@ internal static class SelfTest
             Ensure(window.IdText == "123 456 789" && window.ServerClaimText == "nennt sich „Stand-in“", "the window does not show the state: " + window.IdText);
             fake.Set(QuickDeskPhase.Watching);
             window.Render(fake.State);
-            Ensure(window.Overlay.IsShown && window.Overlay.Windows.Count >= 5, "no frame and bar");
+            Ensure(window.Overlay.IsShown && window.Overlay.Bar is not null, "no bar");
             window.Render(fake.State with { Phase = QuickDeskPhase.Online });
-            Ensure(!window.Overlay.IsShown, "the frame stays");
+            Ensure(!window.Overlay.IsShown, "the bar stays");
             window.Close();
             var asking = new QuickDeskWindow(null, (_, _) => fake);
             Ensure(asking.IsAddressPanelVisible, "no question for the address");

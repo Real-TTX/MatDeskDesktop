@@ -10,8 +10,8 @@ using MatDesk.Share;
 namespace MatDesk.Sharing;
 
 /// <summary>
-/// The windows of "Diesen PC freigeben": the question before an access (<see cref="AccessDialog"/>, always on top, the default is "Ablehnen") and, while somebody watches, the red frame
-/// around the monitor the viewer sees (<see cref="ShareState.ViewedMonitor"/>: DeskHost.Changed comes also when that changes, and <see cref="Update"/> lays the frame out again) with the bar "Name sieht Ihren Bildschirm" / "Name steuert Ihren PC" - Beenden (and "Nur noch ansehen lassen" while he steers) (<see cref="SessionOverlay"/>). <see cref="ShareThisPc"/> is the business; this is its face on the screen,
+/// The windows of "Diesen PC freigeben": the question before an access (<see cref="AccessDialog"/>, always on top, the default is "Ablehnen") and, while somebody watches, the red bar
+/// at the top of the monitor the viewer sees (<see cref="ShareState.ViewedMonitor"/>: DeskHost.Changed comes also when that changes, and <see cref="Update"/> lays it out again): "Name sieht Ihren Bildschirm" / "Name steuert Ihren PC" - Beenden (and "Nur noch ansehen lassen" while he steers) (<see cref="SessionOverlay"/>). <see cref="ShareThisPc"/> is the business; this is its face on the screen,
 /// and it stays whether or not the main window is open - the question must reach a person who has MatDesk only in the tray. "Beenden" ends the session, not MatDesk.
 /// </summary>
 internal static class ShareCoordinator
@@ -22,7 +22,7 @@ internal static class ShareCoordinator
     /// <summary>The question on the screen now (tests answer it); null when none.</summary>
     internal static AccessDialog? Dialog { get; private set; }
 
-    /// <summary>The frame and the bar (tests look at them).</summary>
+    /// <summary>The bar and the hints (tests look at them).</summary>
     internal static SessionOverlay Overlay => _overlay ??= new SessionOverlay(
         CurrentScreens,
         () => _ = ShareThisPc.EndSessionAsync(),
@@ -35,7 +35,7 @@ internal static class ShareCoordinator
     /// <summary>Step 14 B: the USB question on the screen now (tests answer it).</summary>
     internal static UsbDialog? UsbQuestion { get; private set; }
 
-    /// <summary>The app starts: the question and the frame follow the business.</summary>
+    /// <summary>The app starts: the question and the bar follow the business.</summary>
     public static void Install()
     {
         ShareThisPc.Ask = AskAsync;
@@ -85,7 +85,7 @@ internal static class ShareCoordinator
         Ui.Post(() => Overlay.ShowNotice(ShareNotices.Describe(notice, viewer)));
     }
 
-    /// <summary>The frame is up exactly while somebody is let in.</summary>
+    /// <summary>The bar is up exactly while somebody is let in.</summary>
     internal static void Update()
     {
         var state = ShareThisPc.State;
