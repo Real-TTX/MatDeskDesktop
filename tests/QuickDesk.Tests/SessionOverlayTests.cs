@@ -12,7 +12,7 @@ using MatDesk.Share;
 namespace QuickDesk.Tests;
 
 /// <summary>
-/// The red frame and the bar after step 12 (docs/matdesk-plan.md, "Hinweis am PC"): Mat.Agent's <see cref="OverlayLayout"/> places them - the frame and the bar on the monitor the viewer sees
+/// The red bar after step 12 (docs/matdesk-plan.md, "Hinweis am PC"): Mat.Agent's <see cref="OverlayLayout"/> places them - the bar on the monitor the viewer sees
 /// (the host's ViewedMonitor), at most 40 % of its width, a small hint with the same words on every other monitor -, laid out again when the monitors or the monitor that is seen change, not when
 /// only the words change; the bar stays the window "Beenden" is on.
 /// </summary>
@@ -41,20 +41,19 @@ public sealed class SessionOverlayTests
     private static OverlayPiece PieceOf(SessionOverlay overlay, OverlayPart part) => overlay.Pieces.Single(placed => placed.Piece.Part == part).Piece;
 
     [AvaloniaFact]
-    public void TheFrameAndTheBarGoOnTheMonitorTheViewerSeesAndTheOthersGetAHint()
+    public void TheBarGoesOnTheMonitorTheViewerSeesAndTheOthersGetAHint()
     {
         var (overlay, _, ends) = Make();
         overlay.Show("Max Mustermann", DeskModes.View, captured: Right);
         QuickDeskWindowTests.Settle();
 
-        // Four edges and the bar on the right monitor, a hint on the left one; the bar is the last window.
-        Assert.Equal(6, overlay.Windows.Count);
-        Assert.All(new[] { OverlayPart.Top, OverlayPart.Bottom, OverlayPart.Left, OverlayPart.Right, OverlayPart.Bar }, part =>
-            Assert.Equal(PieceOf(overlay, part).Area, PieceOf(overlay, part).Area.Intersect(Right)));
+        // The bar on the right monitor, a hint on the left one, no frame; the bar is the last window.
+        Assert.Equal(2, overlay.Windows.Count);
         var bar = PieceOf(overlay, OverlayPart.Bar);
+        Assert.Equal(bar.Area, bar.Area.Intersect(Right));
+        Assert.Equal(Right.Y, bar.Area.Y);
         Assert.True(bar.Area.Width <= Right.Width * OverlayLayout.BarShare);
         Assert.Equal(1.5, bar.Scaling);
-        Assert.Equal(OverlayLayout.Frame(1.5), PieceOf(overlay, OverlayPart.Top).Area.Height);
         var hint = PieceOf(overlay, OverlayPart.Hint);
         Assert.Equal(hint.Area, hint.Area.Intersect(Left));
         Assert.Same(overlay.Bar, overlay.Windows[^1]);
@@ -94,7 +93,7 @@ public sealed class SessionOverlayTests
         screens.RemoveAt(1);
         overlay.Relayout();
         Assert.Equal(layouts + 2, overlay.Layouts);
-        Assert.Equal(5, overlay.Windows.Count);
+        Assert.Single(overlay.Windows);
         Assert.DoesNotContain(overlay.Pieces, placed => placed.Piece.Part == OverlayPart.Hint);
 
         // Nothing changed: no new layout.
@@ -110,7 +109,7 @@ public sealed class SessionOverlayTests
     }
 
     [AvaloniaFact]
-    public void WithoutAMonitorSeenTheFrameIsOnThePrimaryOne()
+    public void WithoutAMonitorSeenTheBarIsOnThePrimaryOne()
     {
         var (overlay, _, _) = Make();
         overlay.Show("Anna");

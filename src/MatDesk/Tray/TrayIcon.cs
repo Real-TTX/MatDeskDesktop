@@ -50,7 +50,7 @@ internal sealed class TrayIcon : IDisposable
         get
         {
             var share = ShareThisPc.State;
-            // Somebody sees this computer: the one state that must never be missed, red like the frame on the screen.
+            // Somebody sees this computer: the one state that must never be missed, red like the bar on the screen.
             if (share.Phase == SharePhase.Watching)
             {
                 return MatState.Custom(share.IsViewing ? T("Jemand sieht deinen Bildschirm", "Someone is viewing your screen") : T("Jemand steuert deinen PC", "Someone is controlling your PC"), "--mat-danger", MatStateMark.Dot);

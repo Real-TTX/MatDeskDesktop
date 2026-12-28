@@ -272,7 +272,7 @@ public static class DeskLook
     }
 
     /// <summary>
-    /// The looks of the red bar of a session that comes in (the frame's bar, src/Shared/Share): its switches outlined in the colour on danger while off, the surface with the danger text while on;
+    /// The looks of the red bar of a session that comes in (src/Shared/Share): its switches outlined in the colour on danger while off, the surface with the danger text while on;
     /// every colour the theme's.
     /// </summary>
     public static Styles OnDangerStyles()

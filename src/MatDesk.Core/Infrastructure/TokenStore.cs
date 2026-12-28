@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
@@ -19,6 +18,7 @@ internal enum SecretKind
 /// Keeps secrets where only this user can read them: Windows DPAPI (the protected value lives in our files), macOS Keychain
 /// (generic password "info.schmoldt.matdesk.desktop.&lt;kind&gt;", the value in our files stays empty). No secret ever goes into a log
 /// or to the cloud.
+/// No secret stands on a command line either, which every process of the computer may read (<see cref="MacKeychain"/>).
 /// </summary>
 internal static class TokenStore
 {
@@ -41,7 +41,7 @@ internal static class TokenStore
 
         if (OperatingSystem.IsMacOS())
         {
-            RunSecurity("add-generic-password", "-U", "-a", account, "-s", ServiceOf(kind), "-w", secret);
+            MacKeychain.OfThisUser.Save(ServiceOf(kind), account, secret);
             return "";
         }
 
@@ -64,7 +64,7 @@ internal static class TokenStore
 
             if (OperatingSystem.IsMacOS())
             {
-                return ReadKeychain(account, kind);
+                return MacKeychain.OfThisUser.Read(ServiceOf(kind), OldServiceOf(kind), account);
             }
 
             return protectedValue.Length == 0 ? null : Encoding.UTF8.GetString(Convert.FromBase64String(protectedValue));
@@ -91,11 +91,11 @@ internal static class TokenStore
 
         try
         {
-            RunSecurity("delete-generic-password", "-a", account, "-s", ServiceOf(kind));
+            MacKeychain.OfThisUser.Delete(ServiceOf(kind), account);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException exception)
         {
-            // not there
+            Log.Warning($"A secret could not be removed: {exception.Message}");
         }
     }
 
@@ -141,68 +141,4 @@ internal static class TokenStore
     [SupportedOSPlatform("windows")]
     internal static string UnprotectForTests(string protectedValue, SecretKind kind) => Unprotect(Convert.FromBase64String(protectedValue), kind);
 
-    /// <summary>MatDesk's Keychain item, else ThixDesk's: that one is stored again under MatDesk's service and removed.</summary>
-    private static string? ReadKeychain(string account, SecretKind kind)
-    {
-        try
-        {
-            var secret = RunSecurity("find-generic-password", "-a", account, "-s", ServiceOf(kind), "-w").TrimEnd('\n');
-            return secret.Length == 0 ? null : secret;
-        }
-        catch (InvalidOperationException)
-        {
-            string old;
-            try
-            {
-                old = RunSecurity("find-generic-password", "-a", account, "-s", OldServiceOf(kind), "-w").TrimEnd('\n');
-            }
-            catch (InvalidOperationException)
-            {
-                throw new InvalidOperationException("no Keychain item");
-            }
-
-            if (old.Length == 0)
-            {
-                return null;
-            }
-
-            RunSecurity("add-generic-password", "-U", "-a", account, "-s", ServiceOf(kind), "-w", old);
-            try
-            {
-                RunSecurity("delete-generic-password", "-a", account, "-s", OldServiceOf(kind));
-            }
-            catch (InvalidOperationException)
-            {
-                // gone already
-            }
-
-            Log.Info("A secret of ThixDesk's Keychain item was stored under MatDesk's");
-            return old;
-        }
-    }
-
-    private static string RunSecurity(params string[] arguments)
-    {
-        var startInfo = new ProcessStartInfo("/usr/bin/security")
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (var argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("security could not be started");
-        var output = process.StandardOutput.ReadToEnd();
-        process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"security {arguments[0]} failed ({process.ExitCode})");
-        }
-
-        return output;
-    }
 }

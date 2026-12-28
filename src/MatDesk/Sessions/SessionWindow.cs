@@ -101,7 +101,8 @@ public sealed class SessionWindow : Window
             return;
         }
 
-        if (!_closeConfirmed)
+        // the person closes the window; the end of the program and of the computer asks nobody (a window that stays open would refuse it)
+        if (!_closeConfirmed && e.CloseReason is not (WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown))
         {
             e.Cancel = true;
             if (await View.ConfirmCloseAsync())

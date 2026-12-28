@@ -17,7 +17,7 @@ using MatDesk.Tests;
 namespace MatDesk.UiTests;
 
 /// <summary>
-/// "Diesen PC freigeben" on the start page, headless: the switch, ID and password, the question that stands on top of everything, the red frame and the bar while somebody
+/// "Diesen PC freigeben" on the start page, headless: the switch, ID and password, the question that stands on top of everything, the red bar while somebody
 /// watches ("Beenden" ends the session), and "Unbeaufsichtigter Zugriff" with the question for what it does before it does it.
 /// </summary>
 public sealed partial class UiTests
@@ -105,7 +105,7 @@ public sealed partial class UiTests
             Assert.False(ShareCoordinator.Overlay.IsShown);
             Save(dialog, "share-question");
 
-            // "Zulassen": the red frame and the bar say who sees the screen.
+            // "Zulassen": the red bar says who sees the screen.
             Click(dialog.AllowButton);
             WaitFor(() => ShareCoordinator.Overlay.IsShown, window);
             Assert.Equal("Max Mustermann steuert Ihren PC", ShareCoordinator.Overlay.BarText);

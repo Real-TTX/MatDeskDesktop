@@ -14,19 +14,16 @@ using MatDesktop;
 namespace MatDesk.Share;
 
 /// <summary>
-/// What the person sees while somebody watches: a red frame around the monitor the viewer sees and a bar on it - "Name sieht Ihren Bildschirm" with "Beenden" (QuickDesk: the whole
+/// What the person sees while somebody watches: a red bar at the top of the monitor the viewer sees - "Name sieht Ihren Bildschirm" with "Beenden" (QuickDesk: the whole
 /// program; MatDesk: the session) - and a small hint on every other monitor. Where it all goes is Mat.Agent's <see cref="OverlayLayout"/> (docs/matdesk-plan.md, step 12 "Hinweis am PC"),
 /// worked out from the monitors as they are NOW: laid out again whenever the monitors change (Avalonia's screens, Windows' display events, debounced) or the viewer looks at another
 /// monitor (<see cref="Show"/> with another <c>captured</c> - the host's <c>ViewedMonitor</c>). On Windows every window is put exactly onto its physical pixels after it shows and after
 /// every change of scale (<see cref="OverlayWindows.Place"/>: mixed DPI), and left out of screen captures (<see cref="OverlayWindows.ExcludeFromCapture"/>: the viewer must not see the
-/// frame inside the frame - this changes nothing of what a click hits, the bar stays clickable). The frame is four thin windows (one per edge), so nothing but the edges is covered; the bar
+/// bar in the picture - this changes nothing of what a click hits, the bar stays clickable). There is no frame around the screen; the bar
 /// and the hints are one window each. All of them stay on top, out of the task bar, refuse to be closed by the one who watches, and are taken down with the session.
 /// </summary>
 public sealed class SessionOverlay
 {
-    /// <summary>The width of the frame in device-independent pixels (clamped to 2-12 physical pixels by <see cref="OverlayLayout.Frame"/>).</summary>
-    public const double Thickness = OverlayLayout.Thickness;
-
     /// <summary>The bar's wanted size in device-independent pixels; never wider than 40 % of its monitor nor higher than 8 % (<see cref="OverlayLayout.Bar"/>).</summary>
     public const double BarWidth = 900;
 
@@ -116,7 +113,7 @@ public sealed class SessionOverlay
         _countdown.Tick += (_, _) => Tick();
     }
 
-    /// <summary>The windows that are up (tests): the four edges, the hints on the other monitors, the bar last.</summary>
+    /// <summary>The windows that are up (tests): the hints on the other monitors, the bar last.</summary>
     public IReadOnlyList<Window> Windows => _windows;
 
     /// <summary>Every window with the part of the notice it is and the physical pixels it covers (tests).</summary>
@@ -127,7 +124,7 @@ public sealed class SessionOverlay
 
     public bool IsShown => _windows.Count > 0;
 
-    /// <summary>True when every window of the frame and the bar is still up (somebody may have closed one, with Alt+F4 for example: they refuse that, but it is checked, not assumed).</summary>
+    /// <summary>True when every window of the notice is still up (somebody may have closed one, with Alt+F4 for example: they refuse that, but it is checked, not assumed).</summary>
     public bool IsComplete => IsShown && _windows.All(window => window.IsVisible);
 
     /// <summary>How often the windows were put up anew (tests: a change of the monitors or of the monitor that is seen does it, a new text does not).</summary>
@@ -335,7 +332,7 @@ public sealed class SessionOverlay
         }
     }
 
-    /// <summary>Takes the frame and the bar down.</summary>
+    /// <summary>Takes the bar and the hints down.</summary>
     public void Hide()
     {
         _relayout.Stop();
@@ -387,12 +384,7 @@ public sealed class SessionOverlay
         var pieces = OverlayLayout.Plan(screens, _captured, hints: true, BarWidth, BarHeight);
         var text = Describe(_who, _mode, _controlRequested, _anonymous, _until);
 
-        // The edges first, then the hints, the bar last (it is the one on top of everything, and tests find it there).
-        foreach (var piece in pieces.Where(piece => piece.Part is OverlayPart.Top or OverlayPart.Bottom or OverlayPart.Left or OverlayPart.Right))
-        {
-            AddEdge(piece);
-        }
-
+        // The hints first, the bar last (it is the one on top of everything, and tests find it there).
         foreach (var piece in pieces.Where(piece => piece.Part == OverlayPart.Hint))
         {
             AddHint(piece, text);
@@ -400,7 +392,9 @@ public sealed class SessionOverlay
 
         if (pieces.FirstOrDefault(piece => piece.Part == OverlayPart.Bar) is { } bar)
         {
-            AddBar(bar, text);
+            // at the very top of its monitor: there is no frame it would have to keep clear of
+            var top = OverlayLayout.Shown(screens, _captured)?.Bounds.Y ?? bar.Area.Y;
+            AddBar(bar with { Area = bar.Area with { Y = top } }, text);
         }
 
         Layouts++;
@@ -494,11 +488,11 @@ public sealed class SessionOverlay
             WindowStartupLocation = WindowStartupLocation.Manual,
             Title = _product,
         };
-        // the frame, the bar and the hints in the full red of the light theme in both modes (the danger colour of dark mode is a pale pink: a frame that warns must not look soft)
+        // the bar and the hints in the full red of the light theme in both modes (the danger colour of dark mode is a pale pink: a notice that warns must not look soft)
         window.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
         window.Use(Window.BackgroundProperty, "Mat.Danger");
 
-        // Whoever watches steers the mouse and the keys: the frame and the bar must not be closable by them (Alt+F4, the task bar). Only "Beenden" (the whole program) and Hide() take them down.
+        // Whoever watches steers the mouse and the keys: the notice must not be closable by them (Alt+F4, the task bar). Only "Beenden" (the whole program) and Hide() take them down.
         window.Closing += (_, e) =>
         {
             // not on application shutdown or when Windows shuts down: those must go through
@@ -533,8 +527,6 @@ public sealed class SessionOverlay
             OverlayWindows.Place(handle, area);
         }
     }
-
-    private void AddEdge(OverlayPiece piece) => ShowPlaced(NewOverlayWindow(piece), piece.Area);
 
     // A monitor the viewer does not see: a small tag with the same words as the bar, so nobody misses that somebody is in.
     private void AddHint(OverlayPiece piece, string text)
