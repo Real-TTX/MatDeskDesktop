@@ -235,7 +235,7 @@ public sealed class QuickDeskPermanentTests
             Assert.Contains("künftig ohne Nachfrage", dialog.Body, StringComparison.Ordinal);
             Assert.Contains("auch wenn QuickDesk nicht läuft", dialog.Body, StringComparison.Ordinal);
             Assert.Contains("Matgate Agent", dialog.Body, StringComparison.Ordinal);
-            Assert.Contains("roter Rahmen", dialog.Body, StringComparison.Ordinal);
+            Assert.Contains("rote Leiste oben", dialog.Body, StringComparison.Ordinal);
             Assert.Contains("Einstellungen › Apps › „Matgate Agent – Fernwartung durch Anna Schmidt (Support Schmoldt IT)“ deinstallieren", dialog.Body, StringComparison.Ordinal);
             Assert.Contains("„Fernwartung entfernen (Matgate Agent)“ im Ordner Programme", dialog.Body, StringComparison.Ordinal);
             // "Ablehnen" is what Enter and Escape do; "Erlauben" is never the default

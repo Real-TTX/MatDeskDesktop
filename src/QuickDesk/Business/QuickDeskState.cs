@@ -17,7 +17,7 @@ public enum QuickDeskPhase
     /// <summary>A supporter asks to see the screen: the question is on the screen.</summary>
     Asking,
 
-    /// <summary>The person said yes: the supporter sees the screen (red frame and bar).</summary>
+    /// <summary>The person said yes: the supporter sees the screen (red bar).</summary>
     Watching,
 
     /// <summary>The connection broke; the ID is kept for two minutes and QuickDesk tries again.</summary>
@@ -62,7 +62,7 @@ public sealed record QuickDeskState(
     /// <summary>The fixed ID of this computer is held right now (another program, another user, the installed agent): this start got a random ID that is good for this start only.</summary>
     public bool FixedIdBusy { get; init; }
 
-    /// <summary>The monitor the one who watches sees, in physical pixels (Mat.Agent's <c>DeskHost.ViewedMonitor</c>; step 12): the red frame and the bar go there. Null while nobody watches.</summary>
+    /// <summary>The monitor the one who watches sees, in physical pixels (Mat.Agent's <c>DeskHost.ViewedMonitor</c>; step 12): the red bar goes there. Null while nobody watches.</summary>
     public Matgate.Agent.Overlay.OverlayRect? ViewedMonitor { get; init; }
 
     /// <summary>

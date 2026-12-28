@@ -78,7 +78,7 @@ internal sealed class FakeHost : IQuickDeskHost
 
 /// <summary>
 /// The windows of QuickDesk: the address that is asked for when the file's name has none, the ID and the password, the question before an access (it can be answered, and it
-/// closes by itself), the red frame and the bar while somebody watches ("Beenden" closes the program), and that nothing stays when the window goes.
+/// closes by itself), the red bar while somebody watches ("Beenden" closes the program), and that nothing stays when the window goes.
 /// </summary>
 public sealed class QuickDeskWindowTests
 {
@@ -363,7 +363,7 @@ public sealed class QuickDeskWindowTests
     }
 
     [AvaloniaFact]
-    public void WhileSomebodyWatchesTheScreenHasARedFrameAndABarAndItGoesWithTheSession()
+    public void WhileSomebodyWatchesTheScreenHasARedBarAndItGoesWithTheSession()
     {
         foreach (var theme in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark })
         {
@@ -374,8 +374,8 @@ public sealed class QuickDeskWindowTests
 
             window.Render(Online(host, QuickDeskPhase.Watching, "Max Mustermann"));
             Settle();
-            // four edges and the bar (one screen in the headless platform)
-            Assert.True(window.Overlay.Windows.Count >= 5);
+            // the bar alone, no frame (one screen in the headless platform)
+            Assert.Same(window.Overlay.Bar, Assert.Single(window.Overlay.Windows));
             Assert.Equal("Max Mustermann sieht Ihren Bildschirm", window.Overlay.BarText);
             Assert.All(window.Overlay.Windows, overlay => Assert.True(overlay.Topmost && !overlay.ShowInTaskbar));
             Assert.Contains("Max Mustermann sieht gerade Ihren Bildschirm", window.StatusText);
@@ -392,7 +392,7 @@ public sealed class QuickDeskWindowTests
     }
 
     [AvaloniaFact]
-    public void TheFrameAndTheBarCannotBeClosedByWhoWatchesAndAreBuiltAgainWhenOneIsMissing()
+    public void TheBarCannotBeClosedByWhoWatchesAndIsBuiltAgainWhenOneIsMissing()
     {
         var (window, host) = Open(Target);
         window.Render(Online(host, QuickDeskPhase.Watching, "Max Mustermann"));

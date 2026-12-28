@@ -18,8 +18,8 @@ namespace QuickDesk.Windows;
 /// <summary>
 /// The one window of QuickDesk: whom the person is connected to (the server's ADDRESS large - the one thing nobody can choose freely - and what the server or the file name calls itself small under it), the ID and the session password to tell the
 /// supporter, what is going on, and "Beenden". Without a server in the file name it connects to the master server (desk.matcloud.info) at once; "Andere Adresse" asks for "Adresse Ihres Supports" (not remembered).
-/// It also asks the question before an access (<see cref="MatDesk.Share.AccessDialog"/>) and puts up the red frame and the bar while somebody watches
-/// (<see cref="MatDesk.Share.SessionOverlay"/>). Closing the window ends QuickDesk entirely - the host is stopped, the frame is taken down, nothing stays behind.
+/// It also asks the question before an access (<see cref="MatDesk.Share.AccessDialog"/>) and puts up the red bar while somebody watches
+/// (<see cref="MatDesk.Share.SessionOverlay"/>). Closing the window ends QuickDesk entirely - the host is stopped, the bar is taken down, nothing stays behind.
 /// </summary>
 public sealed class QuickDeskWindow : MatWindow
 {
@@ -595,7 +595,7 @@ public sealed class QuickDeskWindow : MatWindow
         Render(_host.State);
     }
 
-    /// <summary>Shows a state: texts, which parts are there, and the frame and the bar while somebody watches.</summary>
+    /// <summary>Shows a state: texts, which parts are there, and the bar while somebody watches.</summary>
     internal void Render(QuickDeskState state)
     {
         _shown = state.Phase;
@@ -934,7 +934,7 @@ public sealed class QuickDeskWindow : MatWindow
                 break;
             case DeskPermanentStep.Done:
                 _permanentTitle.Text = T("Dauerhafter Zugriff ist eingerichtet", "Permanent access is set up");
-                _permanentText.Text = F("{0} kann diesen PC künftig ohne Nachfrage erreichen – auch wenn QuickDesk nicht läuft. Sie sehen jederzeit, wenn jemand zusieht (roter Rahmen). ", "{0} can reach this PC without asking from now on – even when QuickDesk is not running. You always see when someone is watching (red frame). ", who) + RemovalText(who, state.ServerName);
+                _permanentText.Text = F("{0} kann diesen PC künftig ohne Nachfrage erreichen – auch wenn QuickDesk nicht läuft. Sie sehen jederzeit, wenn jemand zusieht (rote Leiste oben). ", "{0} can reach this PC without asking from now on – even when QuickDesk is not running. You always see when someone is watching (red bar at the top). ", who) + RemovalText(who, state.ServerName);
                 break;
             case DeskPermanentStep.Failed:
                 var message = permanent.Result?.Message is { Length: > 0 } said ? said : T("Die Einrichtung ist fehlgeschlagen.", "The setup failed.");

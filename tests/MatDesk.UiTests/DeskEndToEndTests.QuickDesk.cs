@@ -100,16 +100,16 @@ public sealed partial class DeskEndToEndTests
                 Assert.True(window.PictureSize.Width >= 640, $"picture {window.PictureSize}");
                 Screenshot(window, "e2e-quickdesk-picture");
 
-                // Somebody watches: QuickDesk has put up its frame and bar - its own window plus four edges plus the bar.
-                Assert.True(Windows(program) >= 6, $"windows of QuickDesk while watching: {Windows(program)}");
+                // Somebody watches: QuickDesk has put up its bar - its own window plus the bar.
+                Assert.True(Windows(program) >= 2, $"windows of QuickDesk while watching: {Windows(program)}");
             }
             finally
             {
                 window.Close();
             }
 
-            // The session is over: the frame and the bar are gone, QuickDesk waits for the next one.
-            WaitUntil(() => Windows(program) == 1, TimeSpan.FromSeconds(30), $"the frame to go (windows: {Windows(program)})");
+            // The session is over: the bar is gone, QuickDesk waits for the next one.
+            WaitUntil(() => Windows(program) == 1, TimeSpan.FromSeconds(30), $"the bar to go (windows: {Windows(program)})");
             Assert.False(program.HasExited);
 
             // A third session, ended the way the person ends it: "Beenden" in the red bar. The program must end by itself (no Kill) and the ID must leave the list.
@@ -118,7 +118,7 @@ public sealed partial class DeskEndToEndTests
             {
                 Press(program, "Zulassen");
                 WaitUntil(() => last.IsConnected && last.HasPicture, TimeSpan.FromSeconds(90), $"the picture of the third session (state: {last.StateText})");
-                WaitUntil(() => Windows(program) >= 6, TimeSpan.FromSeconds(30), $"the frame of the third session (windows: {Windows(program)})");
+                WaitUntil(() => Windows(program) >= 2, TimeSpan.FromSeconds(30), $"the bar of the third session (windows: {Windows(program)})");
                 Press(program, "Beenden");
                 WaitUntil(() => program.HasExited, TimeSpan.FromSeconds(60), "QuickDesk to end after \"Beenden\"");
             }
