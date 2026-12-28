@@ -114,10 +114,17 @@ public sealed partial class SessionView
         ShowConnectionChoices();
     }
 
+    // All monitors only where the server takes them as a setting; else the monitor saved there stays (the choice is remembered on this computer anyway).
+    private int? MonitorSetting()
+    {
+        var monitor = _backend?.ChosenMonitor ?? _monitorState.Shown;
+        return monitor >= 0 || (monitor == ScreenFrames.AllMonitors && DeskComputerBooks.TakesAllMonitors(_target.ServerId)) ? monitor : null;
+    }
+
     /// <summary>What this session shows now, as settings: the monitor (chosen, else shown), the quality, the three exchange switches.</summary>
     internal DeskConnectionSettings SessionSettings() => new()
     {
-        Monitor = _backend?.ChosenMonitor ?? (_monitorState.Shown >= 0 ? _monitorState.Shown : null),
+        Monitor = MonitorSetting(),
         Quality = _quality,
         Clipboard = _clipboardOn,
         Sound = _soundOn,

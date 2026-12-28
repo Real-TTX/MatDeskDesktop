@@ -53,6 +53,7 @@ public sealed class ComputerSettingsDialog : MatWindow
         _profile.SelectedIndex = Math.Max(0, _profiles.IndexOf(_shape.ProfileId));
         AutomationProperties.SetName(_profile, DeskSettingsWords.Say("profile"));
         _profile.SelectionChanged += (_, _) => _editor.SetBelow(Below());
+        _editor.OffersAllMonitors = DeskComputerBooks.TakesAllMonitors(computer.ServerId);
         _editor.Show(_shape.Settings, Below());
 
         var save = new Button { Content = new IconLabel { Icon = "save", Text = DeskSettingsWords.Say("save") }, IsDefault = true, Theme = Ui.Theme("MatButton.Primary") };

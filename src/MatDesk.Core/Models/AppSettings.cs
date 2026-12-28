@@ -20,7 +20,7 @@ public enum OpenSessionIn
     FullScreen = 2,
 }
 
-/// <summary>The monitor chosen for one computer (server and Desk-ID): its index on that computer (0 = its primary).</summary>
+/// <summary>The monitor chosen for one computer (server and Desk-ID): its index on that computer (0 = its primary, -2 = all of them in one picture).</summary>
 public sealed record DeskMonitorChoice(Guid ServerId, string DeskId, int Monitor);
 
 /// <summary>The settings of this computer (settings.json). Only <see cref="Business.SettingsService"/> writes them.</summary>

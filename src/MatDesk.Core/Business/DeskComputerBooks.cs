@@ -5,8 +5,8 @@ using MatDesk.Core.Models;
 
 namespace MatDesk.Core.Business;
 
-/// <summary>What a server answered last about its saved computers (step 14 A), as kept on this computer: the address it came from, when, and the list.</summary>
-public sealed record ServerComputerList(string ServerUrl, DateTimeOffset Fetched, DeskComputerList List);
+/// <summary>What a server answered last about its saved computers (step 14 A), as kept on this computer: the address it came from, when, the list, and whether it takes "all monitors" as a computer's monitor.</summary>
+public sealed record ServerComputerList(string ServerUrl, DateTimeOffset Fetched, DeskComputerList List, bool AllMonitors = false);
 
 /// <summary>
 /// Step 14 A (docs/thixdesk-plan.md, "Abgleich Browser ↔ Desktop-App (entschieden)"): for every server account whose server lists the feature <c>computers</c>, "Meine Computer"
@@ -54,6 +54,9 @@ public static class DeskComputerBooks
     /// <summary>The account keeps its computers on its server (it listed <c>computers</c> and its list was read at least once).</summary>
     public static bool KeepsList(Guid accountId) => Of(accountId) is not null;
 
+    /// <summary>The account's server takes <see cref="ScreenFrames.AllMonitors"/> as the monitor of a saved computer or a profile (an older one refuses the whole entry).</summary>
+    public static bool TakesAllMonitors(Guid accountId) => Cached(accountId)?.AllMonitors == true;
+
     /// <summary>The saved computer of this Desk-ID in the account's list.</summary>
     public static DeskSavedComputer? Find(Guid accountId, string deskId) => Of(accountId)?.Computers.FirstOrDefault(computer => computer.DeskId == deskId);
 
@@ -95,12 +98,13 @@ public static class DeskComputerBooks
     /// server go up once (<c>POST …/computers/import</c>: name, group, note, mode, the monitor chosen here; an entry the server has already wins), and that it is done is remembered
     /// here. A failure throws (a <see cref="BusinessException"/> in words) and leaves the last list as it was.
     /// </summary>
-    public static async Task<DeskComputerList> RefreshAsync(DeskServerAccount account, CancellationToken cancellationToken = default)
+    public static async Task<DeskComputerList> RefreshAsync(DeskServerAccount account, CancellationToken cancellationToken = default, bool? allMonitors = null)
     {
+        var takesAll = allMonitors ?? TakesAllMonitors(account.Id);
         DeskComputerList list;
         if (!SettingsService.Get().ComputersImported.Contains(account.Id))
         {
-            var import = ImportOf(SettingsService.Get(), account.Id);
+            var import = ImportOf(SettingsService.Get(), account.Id, takesAll);
             list = import.Computers.Count == 0 && import.Groups.Count == 0
                 ? await DeskComputerClient.ListAsync(account.Id, cancellationToken)
                 : await DeskComputerClient.ImportAsync(account.Id, import, cancellationToken);
@@ -112,7 +116,7 @@ public static class DeskComputerBooks
             list = await DeskComputerClient.ListAsync(account.Id, cancellationToken);
         }
 
-        Store(account, list);
+        Store(account, list, takesAll);
         return list;
     }
 
@@ -135,7 +139,7 @@ public static class DeskComputerBooks
 
         try
         {
-            await RefreshAsync(account, cancellationToken);
+            await RefreshAsync(account, cancellationToken, DeskServers.Carries(info, DeskApi.FeatureAllMonitors));
             return null;
         }
         catch (BusinessException exception)
@@ -170,7 +174,7 @@ public static class DeskComputerBooks
     }
 
     /// <summary>The entries this computer had in MatCloud for the server of this account (favourites with their extension and the monitor chosen here) and their groups - what goes up once.</summary>
-    public static DeskComputerImport ImportOf(AppSettings settings, Guid accountId)
+    public static DeskComputerImport ImportOf(AppSettings settings, Guid accountId, bool allMonitors = false)
     {
         var groups = new HashSet<Guid>();
         var computers = new List<DeskSavedComputer>();
@@ -185,7 +189,7 @@ public static class DeskComputerBooks
 
             var monitor = settings.MonitorChoices.FirstOrDefault(choice => choice.ServerId == accountId && choice.DeskId == favorite.DeskId)?.Monitor;
             var mode = extension?.ShownMode;
-            monitor = monitor is >= 0 and <= 32 ? monitor : null;
+            monitor = monitor is >= 0 and <= 32 || (allMonitors && monitor == ScreenFrames.AllMonitors) ? monitor : null;
             var own = mode is null && monitor is null ? null : new DeskConnectionSettings { Mode = mode, Monitor = monitor };
             var name = favorite.Name.Trim().Length > 0 ? favorite.Name.Trim() : DeskApi.FormatId(favorite.DeskId);
             computers.Add(new DeskSavedComputer(favorite.Id, favorite.DeskId, name, group, extension?.ShownNote, null, own, extension?.LastConnected));
@@ -456,11 +460,11 @@ public static class DeskComputerBooks
         Changed?.Invoke();
     }
 
-    private static void Store(DeskServerAccount account, DeskComputerList list)
+    private static void Store(DeskServerAccount account, DeskComputerList list, bool allMonitors)
     {
         lock (Gate)
         {
-            Write(FileOf(account.Id), new ServerComputerList(account.ServerUrl, AppClock.UtcNow, list));
+            Write(FileOf(account.Id), new ServerComputerList(account.ServerUrl, AppClock.UtcNow, list, allMonitors));
         }
 
         Changed?.Invoke();
