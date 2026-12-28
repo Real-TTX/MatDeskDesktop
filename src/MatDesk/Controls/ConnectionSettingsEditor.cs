@@ -69,6 +69,9 @@ public sealed class ConnectionSettingsEditor : UserControl
         Content = grid;
     }
 
+    /// <summary>"Bildschirm" has "Alle Bildschirme" too (the server the settings go to takes it; set before <see cref="Show"/>).</summary>
+    public bool OffersAllMonitors { get; set; }
+
     /// <summary>A row was changed by the person.</summary>
     public event Action? Changed;
 
@@ -154,7 +157,7 @@ public sealed class ConnectionSettingsEditor : UserControl
         try
         {
             Row("mode", own.Mode, _below.Mode, DeskConnectionChoices.Modes);
-            Row("monitor", own.Monitor, _below.Monitor, DeskConnectionChoices.Monitors.Cast<object>());
+            Row("monitor", own.Monitor, _below.Monitor, (OffersAllMonitors ? DeskConnectionChoices.MonitorsAndAll : DeskConnectionChoices.Monitors).Cast<object>());
             Row("resolution", own.Resolution, _below.Resolution, DeskConnectionChoices.Resolutions);
             Row("quality", own.Quality, _below.Quality, DeskConnectionChoices.Qualities);
             Row("picture", own.Picture, _below.Picture, DeskConnectionChoices.Pictures);

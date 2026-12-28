@@ -138,6 +138,10 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     private byte[]? _pixels;
     private int _width;
     private int _height;
+
+    // All monitors in one picture (ScreenFrames.AllMonitors): its size on the other computer. The frame then has the size of the pictures that arrive - a desktop of several monitors can be
+    // larger than any video, and nothing is gained by stretching it here before the window makes it small again.
+    private (int Width, int Height)? _wholeDesktop;
     private bool _askedBefore;
     private string _picture = DeskApi.PictureTiles;
     private string? _pictureNote;
@@ -160,8 +164,8 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     private DeskScreen(string serverUrl, int fitWidth, int fitHeight, string? h264Library, string? token, DeskTarget target, string session, IScreenHost host, DeskScreenCallbacks callbacks, DeskScreenOptions options)
     {
         _selfMark = ScreenFrames.IsMark(options.SelfMark) ? options.SelfMark : null;
-        _chosenMonitor = options.ChosenMonitor is >= 0 ? options.ChosenMonitor : null;
-        _openMonitor = options.ChosenMonitor is >= 0 ? options.ChosenMonitor : options.SelfAwayMonitor is >= 0 ? options.SelfAwayMonitor : null;
+        _chosenMonitor = options.ChosenMonitor is >= 0 or ScreenFrames.AllMonitors ? options.ChosenMonitor : null;
+        _openMonitor = _chosenMonitor is not null ? _chosenMonitor : options.SelfAwayMonitor is >= 0 ? options.SelfAwayMonitor : null;
         _selfTarget = options.SelfAwayMonitor is >= 0 ? options.SelfAwayMonitor : null;
         _selfSeen = options.SelfSeen;
         _selfOverride = options.SelfOverride;
@@ -217,7 +221,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     private static string ScreenQuery(string session, int fitWidth, int fitHeight, string picture, int? monitor, string? selfMark, string resolution, string? quality) =>
         $"session={Uri.EscapeDataString(session)}&picture={picture}&fitWidth={Math.Max(0, fitWidth)}&fitHeight={Math.Max(0, fitHeight)}&resolution={Uri.EscapeDataString(DeskConnectionChoices.SocketResolution(resolution))}"
         + (quality is null ? "" : $"&quality={DeskConnectionChoices.HostQuality(quality)}")
-        + (monitor is >= 0 ? $"&monitor={monitor}" : "")
+        + (monitor is >= 0 or ScreenFrames.AllMonitors ? $"&monitor={monitor}" : "")
         + (ScreenFrames.IsMark(selfMark) ? $"&{ScreenFrames.SelfMark}={Uri.EscapeDataString(selfMark!)}" : "");
 
     /// <summary>Step 14 A: the picture quality wished now (auto/high/balanced/low; the session bar's choice, at the start the computer's setting).</summary>
@@ -830,10 +834,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
                 ApplyMode(Text(data, "mode"), Text(data, "reason") ?? "");
                 break;
             case "screen.ready":
-                lock (_frameGate)
-                {
-                    Allocate(Number(data, "width"), Number(data, "height"));
-                }
+                SizeFrame(data);
 
                 SetPhase(DeskPhase.Open);
                 _ready.TrySetResult();
@@ -842,10 +843,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
                 StartLan();
                 break;
             case "screen.monitor":
-                lock (_frameGate)
-                {
-                    Allocate(Number(data, "width"), Number(data, "height"));
-                }
+                SizeFrame(data);
 
                 ApplyPicture(Text(data, "picture"));
                 MonitorShown(data);
@@ -1268,7 +1266,7 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
     {
         lock (_frameGate)
         {
-            if (_pixels is null)
+            if (_pixels is null || _wholeDesktop is not null)
             {
                 Allocate(decoded.Width, decoded.Height);
             }
@@ -1325,6 +1323,31 @@ public sealed partial class DeskScreen : IScreenBackend, IScreenMeter
         {
             _lastKeyRequest = now;
             Post("screen.key", []);
+        }
+    }
+
+    // screen.ready, screen.monitor: the frame has the size of the monitor shown (the mouse moves in it); with all monitors that of the video the other computer says it makes of them.
+    private void SizeFrame(JsonObject data)
+    {
+        var (width, height) = (Number(data, "width"), Number(data, "height"));
+        lock (_frameGate)
+        {
+            _wholeDesktop = data["monitor"] is JsonValue && Number(data, "monitor") == ScreenFrames.AllMonitors && width > 0 && height > 0 ? (width, height) : null;
+            if (_wholeDesktop is not null && Number(data, "videoWidth") is > 0 and var videoWidth && Number(data, "videoHeight") is > 0 and var videoHeight)
+            {
+                (width, height) = (videoWidth, videoHeight);
+            }
+
+            Allocate(width, height);
+        }
+    }
+
+    // A point the other computer says in its picture, in the frame here: another one only where all monitors arrive smaller than they are.
+    private (int X, int Y) InPicture(int x, int y)
+    {
+        lock (_frameGate)
+        {
+            return _wholeDesktop is { } whole && _pixels is not null ? ((int)((long)x * _width / whole.Width), (int)((long)y * _height / whole.Height)) : (x, y);
         }
     }
 

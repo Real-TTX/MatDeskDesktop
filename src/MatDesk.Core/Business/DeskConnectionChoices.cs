@@ -12,6 +12,9 @@ public static class DeskConnectionChoices
     /// <summary>The monitors offered in the editor (index 0 = the main screen); the contract allows 0-32, a value further up that came from elsewhere is shown as it is.</summary>
     public static readonly IReadOnlyList<int> Monitors = [0, 1, 2, 3, 4, 5];
 
+    /// <summary>The same with "Alle Bildschirme", for a server that takes it (<see cref="DeskComputerBooks.TakesAllMonitors"/>).</summary>
+    public static readonly IReadOnlyList<int> MonitorsAndAll = [.. Monitors, ScreenFrames.AllMonitors];
+
     /// <summary>The resolutions offered: the PC's own, fit to the window, and the common sizes.</summary>
     public static readonly IReadOnlyList<string> Resolutions = ["native", "auto", "1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440", "3840x2160"];
 

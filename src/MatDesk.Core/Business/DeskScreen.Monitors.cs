@@ -25,13 +25,19 @@ public sealed record DeskMonitor(int Index, string Name, int Width, int Height, 
     public string Label => $"{Index + 1}: {Width}×{Height}" + (Primary ? $" · {DeskScreenWords.Primary}" : "");
 }
 
-/// <summary>The monitors of the other computer (by index, the primary first) and the one the picture shows (-1 while it is not known).</summary>
-public sealed record DeskMonitorState(IReadOnlyList<DeskMonitor> Monitors, int Shown)
+/// <summary>
+/// The monitors of the other computer (by index, the primary first) and the one the picture shows (-1 while it is not known, <see cref="ScreenFrames.AllMonitors"/> while it shows all of
+/// them side by side); <paramref name="AllOffered"/> = the other computer can show all in one picture.
+/// </summary>
+public sealed record DeskMonitorState(IReadOnlyList<DeskMonitor> Monitors, int Shown, bool AllOffered = false)
 {
     public static readonly DeskMonitorState None = new([], -1);
 
     /// <summary>There is something to choose: two monitors or more.</summary>
     public bool Several => Monitors.Count > 1;
+
+    /// <summary>The picture shows all monitors.</summary>
+    public bool ShowsAll => Shown == ScreenFrames.AllMonitors;
 }
 
 /// <summary>
@@ -59,6 +65,8 @@ public static class DeskScreenWords
     public static string Primary => T("Hauptbildschirm", "Main screen");
     public static string Monitor => T("Bildschirm", "Screen");
     public static string MonitorTip => T("Welcher Bildschirm des anderen PCs gezeigt wird", "Which screen of the other PC is shown");
+    public static string AllMonitors => T("Alle Bildschirme", "All screens");
+    public static string AllMonitorsShort => T("Alle", "All");
     public static string NextMonitor => T("Nächster Bildschirm", "Next screen");
     public static string NextMonitorTip => T("Nächster Bildschirm (Strg+Alt+Umschalt+→, zurück mit ←)", "Next screen (Ctrl+Alt+Shift+→, back with ←)");
     public static string SessionRdp => T("Remotedesktop-Sitzung", "Remote Desktop session");
@@ -83,6 +91,7 @@ public sealed partial class DeskScreen
     private int _viewerMonitor = -1;
     private IReadOnlyList<DeskMonitor> _monitors = [];
     private int _shownMonitor = -1;
+    private bool _allOffered;
     private long _moveHoldUntil;
     private string _sessionKind = "";
     private bool _resolutionSaid;
@@ -104,7 +113,7 @@ public sealed partial class DeskScreen
         {
             lock (_monitorGate)
             {
-                return new DeskMonitorState(_monitors, _shownMonitor);
+                return new DeskMonitorState(_monitors, _shownMonitor, _allOffered);
             }
         }
     }
@@ -186,7 +195,7 @@ public sealed partial class DeskScreen
     }
 
     /// <summary>
-    /// The person chose a monitor (the picker, "Nächster Bildschirm"): the other computer shows it (<c>screen.config { monitor }</c>), and it counts as their choice from now on. False: the picture does
+    /// The person chose a monitor (the picker, "Nächster Bildschirm") or all of them (<see cref="ScreenFrames.AllMonitors"/>, where the other computer offers it): the other computer shows it (<c>screen.config { monitor }</c>), and it counts as their choice from now on. False: the picture does
     /// not run or there is no such monitor.
     /// </summary>
     public bool ChooseMonitor(int index)
@@ -194,7 +203,7 @@ public sealed partial class DeskScreen
         bool request;
         lock (_monitorGate)
         {
-            if (Phase != DeskPhase.Open || _monitors.All(monitor => monitor.Index != index))
+            if (Phase != DeskPhase.Open || !HasMonitor(index))
             {
                 return false;
             }
@@ -212,7 +221,13 @@ public sealed partial class DeskScreen
         return true;
     }
 
-    /// <summary>"Nächster Bildschirm" (<paramref name="step"/> 1) or the one before (-1), round the list; returns the monitor chosen, null when there is nothing to choose.</summary>
+    // There is such a monitor, or all of them can be shown at once. Under _monitorGate.
+    private bool HasMonitor(int index) => index == ScreenFrames.AllMonitors ? _allOffered : _monitors.Any(monitor => monitor.Index == index);
+
+    /// <summary>
+    /// "Nächster Bildschirm" (<paramref name="step"/> 1) or the one before (-1), round the single monitors (from all of them to the first or the last); returns the monitor chosen, null when
+    /// there is nothing to choose.
+    /// </summary>
     public int? NextMonitor(int step = 1)
     {
         int next;
@@ -223,7 +238,7 @@ public sealed partial class DeskScreen
                 return null;
             }
 
-            var at = Math.Max(0, _monitors.ToList().FindIndex(monitor => monitor.Index == _shownMonitor));
+            var at = _shownMonitor == ScreenFrames.AllMonitors ? (step > 0 ? -1 : 0) : Math.Max(0, _monitors.ToList().FindIndex(monitor => monitor.Index == _shownMonitor));
             next = _monitors[(((at + step) % _monitors.Count) + _monitors.Count) % _monitors.Count].Index;
         }
 
@@ -237,14 +252,10 @@ public sealed partial class DeskScreen
         int? wanted;
         lock (_monitorGate)
         {
-            if (ParseMonitors(data["monitors"]) is { } monitors)
-            {
-                _monitors = monitors;
-            }
-
+            TakeMonitors(data);
             shown = _shownMonitor = data["monitor"] is JsonValue ? Number(data, "monitor") : -1;
             wanted = null;
-            if (_chosenMonitor is { } chosen && _monitors.Any(monitor => monitor.Index == chosen))
+            if (_chosenMonitor is { } chosen && HasMonitor(chosen))
             {
                 wanted = chosen;
             }
@@ -285,18 +296,14 @@ public sealed partial class DeskScreen
         var shown = data["monitor"] is JsonValue ? Number(data, "monitor") : -1;
         lock (_monitorGate)
         {
-            if (ParseMonitors(data["monitors"]) is { } monitors)
-            {
-                _monitors = monitors;
-            }
-            else if (shown >= 0)
+            if (!TakeMonitors(data) && shown >= 0)
             {
                 var width = Number(data, "monitorWidth") is > 0 and var w ? w : Number(data, "width");
                 var height = Number(data, "monitorHeight") is > 0 and var h ? h : Number(data, "height");
                 _monitors = [.. _monitors.Select(monitor => monitor.Index == shown ? monitor with { Width = width, Height = height } : monitor)];
             }
 
-            if (shown >= 0)
+            if (shown is >= 0 or ScreenFrames.AllMonitors)
             {
                 _shownMonitor = shown;
             }
@@ -326,11 +333,7 @@ public sealed partial class DeskScreen
         int shown;
         lock (_monitorGate)
         {
-            if (ParseMonitors(data["monitors"]) is { } monitors)
-            {
-                _monitors = monitors;
-            }
-
+            TakeMonitors(data);
             if (data["monitor"] is JsonValue)
             {
                 _shownMonitor = Number(data, "monitor");
@@ -453,13 +456,27 @@ public sealed partial class DeskScreen
     {
         if (data["x"] is JsonValue && data["y"] is JsonValue)
         {
-            _callbacks.PointerMoved?.Invoke(new DeskPointer(Number(data, "x"), Number(data, "y"), data["visible"] is not JsonValue visible || !visible.TryGetValue<bool>(out var shows) || shows));
+            var (x, y) = InPicture(Number(data, "x"), Number(data, "y"));
+            _callbacks.PointerMoved?.Invoke(new DeskPointer(x, y, data["visible"] is not JsonValue visible || !visible.TryGetValue<bool>(out var shows) || shows));
         }
     }
 
     private void RaiseMonitors() => _callbacks.MonitorsChanged?.Invoke(Monitors);
 
     private void RaiseSelf() => _callbacks.SelfViewChanged?.Invoke(SelfView);
+
+    // The list of a message and whether all of them can be shown at once ("allMonitors" beside the list); false: the message has no list. Under _monitorGate.
+    private bool TakeMonitors(JsonObject data)
+    {
+        if (ParseMonitors(data["monitors"]) is not { } monitors)
+        {
+            return false;
+        }
+
+        _monitors = monitors;
+        _allOffered = monitors.Count > 1 && data[ScreenFrames.AllMonitorsOffered] is JsonValue offered && offered.TryGetValue<bool>(out var can) && can;
+        return true;
+    }
 
     // The list as the host sends it (index, name, width, height, primary, left, top), by index - the primary first; null when the message has none.
     private static List<DeskMonitor>? ParseMonitors(JsonNode? node)

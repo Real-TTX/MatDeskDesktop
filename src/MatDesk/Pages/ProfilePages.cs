@@ -330,6 +330,7 @@ public sealed class ProfileForm : UserControl
         _existing = profileId is { } id ? DeskComputerBooks.Of(accountId)?.Profiles.FirstOrDefault(profile => profile.Id == id) : null;
         _name.Text = _existing?.Name ?? "";
         _isDefault.IsChecked = _existing?.IsDefault == true;
+        _editor.OffersAllMonitors = DeskComputerBooks.TakesAllMonitors(accountId);
         _editor.Show(_existing?.Settings, Below(), InheritKey());
         _layout.SetHead("layers", _existing?.Name ?? DeskSettingsWords.Say("newProfile"), DeskServers.Find(accountId)?.Name ?? "");
         _layout.Delete.IsVisible = _existing is not null;

@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Mat.Remote.Contracts.Desk;
 using MatDesktop;
 using MatDesk.Controls;
 using MatDesk.Core.Business;
@@ -20,7 +21,8 @@ namespace MatDesk.Sessions;
 /// says why (<see cref="DeskScreenWords.SelfView"/>) and offers "Trotzdem steuern"; without a monitor chosen by the person another monitor than the one with the window is shown. Once found it stays
 /// so for the view, also over "Neu verbinden".</item>
 /// <item><b>Mehrere Monitore:</b> from two monitors on, a picker in the bar and in the full-screen bar ("1: 1920×1080 · Hauptbildschirm"), "Nächster Bildschirm" and Strg+Alt+Umschalt+→/←; the choice
-/// is remembered per computer (<see cref="DeskMonitorChoices"/>) and the list follows the host (<c>screen.monitors</c>).</item>
+/// is remembered per computer (<see cref="DeskMonitorChoices"/>) and the list follows the host (<c>screen.monitors</c>). "Alle Bildschirme" shows all of them side by side in one picture where the
+/// host offers it.</item>
 /// <item><b>Auflösung:</b> always the host's own (<see cref="DeskScreen.Resolution"/>); the picture is scaled here. Every move carries the picture size it was computed for (<c>w</c>/<c>h</c>).</item>
 /// <item><b>Zeiger:</b> while nothing goes out (watching, a self view) the host's pointer is drawn into the picture where the host says (its hotspot minus the hotspot of the shape).</item>
 /// </list>
@@ -178,12 +180,14 @@ public sealed partial class SessionView
         }
 
         var shown = state.Monitors.FirstOrDefault(monitor => monitor.Index == state.Shown);
+        var label = state.ShowsAll ? DeskScreenWords.AllMonitors : shown?.Label;
+        var text = state.ShowsAll ? DeskScreenWords.AllMonitorsShort : shown is null ? "" : $"{state.Monitors.ToList().IndexOf(shown) + 1}/{state.Monitors.Count}";
         foreach (var picker in new[] { _monitorPicker, _fullMonitorPicker })
         {
             // Compact in the bar: the monitor icon and "1/2"; the whole names in the tip and the menu.
-            picker.Content = new IconLabel { Icon = "desk-monitors", IconSize = 18, Text = shown is null ? "" : $"{state.Monitors.ToList().IndexOf(shown) + 1}/{state.Monitors.Count}" };
-            AutomationProperties.SetName(picker, shown is null ? DeskScreenWords.Monitor : $"{DeskScreenWords.Monitor}: {shown.Label}");
-            ToolTip.SetTip(picker, shown is null ? DeskScreenWords.MonitorTip : $"{DeskScreenWords.MonitorTip}: {shown.Label}");
+            picker.Content = new IconLabel { Icon = "desk-monitors", IconSize = 18, Text = text };
+            AutomationProperties.SetName(picker, label is null ? DeskScreenWords.Monitor : $"{DeskScreenWords.Monitor}: {label}");
+            ToolTip.SetTip(picker, label is null ? DeskScreenWords.MonitorTip : $"{DeskScreenWords.MonitorTip}: {label}");
             if (picker.Flyout is MenuFlyout menu && !IsOpen(picker))
             {
                 menu.ItemsSource = MenuOf(state);
@@ -193,16 +197,21 @@ public sealed partial class SessionView
         UpdateMonitorBox();
     }
 
-    // The menu of a picker: every monitor (the one shown checked), then "Nächster Bildschirm" with its keys.
+    // The menu of a picker: every monitor (the one shown checked), "Alle Bildschirme" where the host offers it, then "Nächster Bildschirm" with its keys.
     private List<Control> MenuOf(DeskMonitorState state)
     {
         var items = new List<Control>();
-        foreach (var monitor in state.Monitors)
+        var choices = state.Monitors.Select(monitor => (monitor.Index, monitor.Label));
+        if (state.AllOffered || state.ShowsAll)
         {
-            var index = monitor.Index;
+            choices = choices.Append((ScreenFrames.AllMonitors, DeskScreenWords.AllMonitors));
+        }
+
+        foreach (var (index, header) in choices)
+        {
             var item = new MenuItem
             {
-                Header = monitor.Label,
+                Header = header,
                 Tag = index,
                 ToggleType = MenuItemToggleType.Radio,
                 IsChecked = index == state.Shown,

@@ -90,6 +90,32 @@ public sealed class SavedComputersTests : IDisposable
         Assert.True(DeskComputerBooks.KeepsList(account.Id));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task All_monitors_go_only_to_a_server_that_takes_them(bool takes)
+    {
+        var account = SignedIn();
+        if (!takes)
+        {
+            _fake.Info = _fake.Info! with { Features = [.. _fake.Info.Features.Where(feature => feature != DeskApi.FeatureAllMonitors)] };
+        }
+
+        DeskFavorites.Save(account.Id, KasseId, "Kasse");
+        DeskMonitorChoices.Remember(account.Id, KasseId, ScreenFrames.AllMonitors);
+        await MyComputers.LoadAsync();
+
+        Assert.Equal(takes ? ScreenFrames.AllMonitors : null, Assert.Single(_fake.Imports).Computers.Single().Settings?.Monitor);
+        Assert.Equal(takes, DeskComputerBooks.TakesAllMonitors(account.Id));
+        Assert.Null(new DeskConnectionSettings { Monitor = ScreenFrames.AllMonitors }.Problem());
+        Assert.NotNull(new DeskConnectionSettings { Monitor = -1 }.Problem());
+        Assert.Equal("Alle Bildschirme", DeskSettingsWords.Value("monitor", ScreenFrames.AllMonitors));
+
+        // The kept list still knows it when it is only read again.
+        await DeskComputerBooks.RefreshAsync(DeskServers.Find(account.Id)!);
+        Assert.Equal(takes, DeskComputerBooks.TakesAllMonitors(account.Id));
+    }
+
     [Fact]
     public void The_import_takes_the_entries_of_its_server_only()
     {
