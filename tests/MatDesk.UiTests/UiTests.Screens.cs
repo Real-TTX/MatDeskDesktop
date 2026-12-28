@@ -29,7 +29,7 @@ public sealed partial class UiTests
         FakeDeskScreenServer.Monitor(1, 1280, 1024, primary: false, left: -1280));
 
     // A session in a tab, through the handshake (no password, yes), the picture open with the host's monitors and a first tile drawn.
-    private static (SessionView View, WebSocket Far, string Session) OpenWithMonitors(MainWindow window, FakeDeskScreenServer screenServer, JsonArray monitors, string mode = DeskModes.Control)
+    private static (SessionView View, WebSocket Far, string Session) OpenWithMonitors(MainWindow window, FakeDeskScreenServer screenServer, JsonArray monitors, string mode = DeskModes.Control, bool allMonitors = false)
     {
         var target = new DeskTarget(SampleData.OfficeServerId, "Support Büro", SampleData.MuellerDeskId, "MUELLER-PC") { Mode = mode };
         var view = SessionHub.Open(target);
@@ -41,7 +41,7 @@ public sealed partial class UiTests
         var session = hello.Data["session"]!.GetValue<string>();
         Pump(FakeDeskScreenServer.Send(far, DeskOps.Auth, new() { ["session"] = session, ["passwordRequired"] = false }), window);
         Pump(FakeDeskScreenServer.Send(far, DeskOps.Accepted, new() { ["session"] = session, ["mode"] = mode }), window);
-        Pump(FakeDeskScreenServer.Ready(far, 640, 360, 0, monitors), window);
+        Pump(FakeDeskScreenServer.Ready(far, 640, 360, 0, monitors, allMonitors), window);
         WaitFor(() => view.IsConnected, window);
         var pixels = new byte[640 * 360 * 4];
         for (var index = 0; index < pixels.Length; index += 4)
@@ -154,6 +154,35 @@ public sealed partial class UiTests
         }
 
         Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+    }
+
+    [AvaloniaFact]
+    public void All_screens_are_a_choice_of_the_picker_where_the_host_offers_them_and_remembered()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        using var screenServer = FakeDeskScreenServer.Install();
+        SettingsService.Update(settings => settings with { OpenSessionIn = OpenSessionIn.Tab, ConfirmCloseSession = false });
+        var window = Open(1360, 820);
+        var (view, far, _) = OpenWithMonitors(window, screenServer, HostMonitors(), allMonitors: true);
+        Assert.Equal(new[] { "1: 1920×1080 · Hauptbildschirm", "2: 1280×1024", "Alle Bildschirme" }, Labels(view.MonitorPicker));
+
+        Pick(view.MonitorPicker, 2);
+        Assert.Equal(ScreenFrames.AllMonitors, NextMonitorAsked(far, window));
+        Assert.Equal(ScreenFrames.AllMonitors, DeskMonitorChoices.For(SampleData.OfficeServerId, SampleData.MuellerDeskId));
+        Pump(FakeDeskScreenServer.ShownAll(far, 3200, 1080, HostMonitors()), window);
+        WaitFor(() => view.MonitorState.ShowsAll, window);
+        Settle(window);
+        Assert.Equal(2, Checked(view.MonitorPicker));
+        Assert.Equal("Bildschirm: Alle Bildschirme", Avalonia.Automation.AutomationProperties.GetName(view.MonitorPicker));
+        Assert.Equal("Alle", ((MatDesk.Controls.IconLabel)view.MonitorPicker.Content!).Text);
+        Save(window, "session-monitors-all");
+
+        // The next one from here is a single one.
+        view.MonitorNextButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(0, NextMonitorAsked(far, window));
+        SessionHub.CloseAll();
+        window.Close();
     }
 
     [AvaloniaFact]

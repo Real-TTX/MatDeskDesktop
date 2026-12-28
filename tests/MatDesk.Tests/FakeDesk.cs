@@ -514,8 +514,8 @@ internal sealed class FakeDeskScreenServer : IDisposable
     public static JsonArray Monitors(params JsonObject[] monitors) => [.. monitors];
 
     /// <summary><c>screen.ready</c> with the monitor list and the one shown.</summary>
-    public static Task Ready(WebSocket socket, int width, int height, int monitor = 0, JsonArray? monitors = null) =>
-        Send(socket, "screen.ready", new() { ["width"] = width, ["height"] = height, ["monitor"] = monitor, ["monitors"] = monitors ?? [] });
+    public static Task Ready(WebSocket socket, int width, int height, int monitor = 0, JsonArray? monitors = null, bool allMonitors = false) =>
+        Send(socket, "screen.ready", new() { ["width"] = width, ["height"] = height, ["monitor"] = monitor, ["monitors"] = monitors ?? [], [ScreenFrames.AllMonitorsOffered] = allMonitors });
 
     /// <summary><c>screen.monitor</c>: the monitor shown now (with the whole list when given), and whether the viewer's window was found on it.</summary>
     public static Task Shown(WebSocket socket, int monitor, int width, int height, JsonArray? monitors = null, bool selfView = false, string? sessionKind = null)
@@ -533,6 +533,14 @@ internal sealed class FakeDeskScreenServer : IDisposable
 
         return Send(socket, "screen.monitor", data);
     }
+
+    /// <summary><c>screen.monitor</c> of a host that shows all its monitors in one picture; the video can be smaller than they are.</summary>
+    public static Task ShownAll(WebSocket socket, int width, int height, JsonArray monitors, int? videoWidth = null, int? videoHeight = null) =>
+        Send(socket, "screen.monitor", new()
+        {
+            ["monitor"] = ScreenFrames.AllMonitors, ["width"] = width, ["height"] = height, ["monitorWidth"] = width, ["monitorHeight"] = height, ["videoWidth"] = videoWidth ?? width, ["videoHeight"] = videoHeight ?? height,
+            ["monitors"] = monitors, [ScreenFrames.AllMonitorsOffered] = true, [ScreenFrames.SelfView] = false,
+        });
 
     /// <summary><c>screen.monitors</c>: the list changed (a monitor came, went, changed).</summary>
     public static Task MonitorsChanged(WebSocket socket, int monitor, JsonArray monitors) =>

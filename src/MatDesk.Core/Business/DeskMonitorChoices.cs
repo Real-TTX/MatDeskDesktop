@@ -1,3 +1,4 @@
+using Mat.Remote.Contracts.Desk;
 using MatDesk.Core.Models;
 
 namespace MatDesk.Core.Business;
@@ -11,14 +12,15 @@ public static class DeskMonitorChoices
     /// <summary>How many computers are remembered at most (the oldest choice goes first).</summary>
     public const int Limit = 200;
 
-    /// <summary>The monitor chosen for this computer; null when none.</summary>
+    /// <summary>The monitor chosen for this computer (<see cref="ScreenFrames.AllMonitors"/>: all of them in one picture); null when none.</summary>
     public static int? For(Guid serverId, string deskId) =>
         SettingsService.Get().MonitorChoices.FirstOrDefault(choice => choice.ServerId == serverId && choice.DeskId == deskId)?.Monitor;
 
-    /// <summary>Keeps the choice (a negative monitor forgets it).</summary>
+    /// <summary>Keeps the choice (another negative monitor than <see cref="ScreenFrames.AllMonitors"/> forgets it).</summary>
     public static void Remember(Guid serverId, string deskId, int monitor)
     {
-        if (For(serverId, deskId) == monitor || (monitor < 0 && For(serverId, deskId) is null))
+        var forget = monitor is < 0 and not ScreenFrames.AllMonitors;
+        if (For(serverId, deskId) == monitor || (forget && For(serverId, deskId) is null))
         {
             return;
         }
@@ -26,7 +28,7 @@ public static class DeskMonitorChoices
         SettingsService.Remember(settings =>
         {
             var others = settings.MonitorChoices.Where(choice => choice.ServerId != serverId || choice.DeskId != deskId);
-            var choices = monitor < 0 ? others.ToList() : [.. others, new DeskMonitorChoice(serverId, deskId, monitor)];
+            var choices = forget ? others.ToList() : [.. others, new DeskMonitorChoice(serverId, deskId, monitor)];
             return settings with { MonitorChoices = [.. choices.Skip(Math.Max(0, choices.Count - Limit))] };
         });
     }

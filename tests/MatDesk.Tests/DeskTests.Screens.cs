@@ -75,7 +75,7 @@ public sealed partial class DeskTests
         FakeDeskScreenServer.Monitor(1, 1280, 1024, primary: false, left: -1280));
 
     // An open session whose host has the monitors the test gives; the hello is read, the host asks for no password and says yes.
-    private static async Task<ScreenSession> OpenScreensAsync(FakeDeskScreenServer screenServer, DeskScreenOptions? options, JsonArray? monitors, int shown = 0, int width = 1920, int height = 1080, string mode = DeskModes.Control, DeskServerAccount? account = null, string? h264Library = null)
+    private static async Task<ScreenSession> OpenScreensAsync(FakeDeskScreenServer screenServer, DeskScreenOptions? options, JsonArray? monitors, int shown = 0, int width = 1920, int height = 1080, string mode = DeskModes.Control, DeskServerAccount? account = null, string? h264Library = null, bool allMonitors = false)
     {
         account ??= await SignedInAsync(new FakeDeskServer());
         var (callbacks, _, _) = Callbacks(_ => null);
@@ -97,7 +97,7 @@ public sealed partial class DeskTests
         var id = hello.Data["session"]!.GetValue<string>();
         await FakeDeskScreenServer.Send(far, DeskOps.Auth, new() { ["session"] = id, ["passwordRequired"] = false });
         await FakeDeskScreenServer.Send(far, DeskOps.Accepted, new() { ["session"] = id, ["mode"] = mode });
-        await FakeDeskScreenServer.Ready(far, width, height, shown, monitors);
+        await FakeDeskScreenServer.Ready(far, width, height, shown, monitors, allMonitors);
         await connecting.WaitAsync(TimeSpan.FromSeconds(5));
         return new ScreenSession(screen, far, id, states, selves, pointers, host);
     }
@@ -330,6 +330,93 @@ public sealed partial class DeskTests
         Assert.Equal(ScreenFrames.SessionRdp, session.Screen.SessionKind);
     }
 
+    private static async Task<int> AskedMonitorAsync(ScreenSession session) =>
+        (await session.NextOfAsync("screen.config", data => data["monitor"] is JsonValue)).Data["monitor"]!.GetValue<int>();
+
+    [Fact]
+    public async Task AllMonitorsAreChosenLikeOneWhereTheHostOffersThem()
+    {
+        using var data = new TestData();
+        using var screenServer = FakeDeskScreenServer.Install();
+        await using var session = await OpenScreensAsync(screenServer, null, TwoMonitors(), allMonitors: true);
+        await session.WaitForAsync(() => session.Screen.Monitors.AllOffered);
+        Assert.False(session.Screen.Monitors.ShowsAll);
+        Assert.True(session.Screen.ChooseMonitor(ScreenFrames.AllMonitors));
+        Assert.Equal(ScreenFrames.AllMonitors, await AskedMonitorAsync(session));
+        Assert.Equal(ScreenFrames.AllMonitors, session.Screen.ChosenMonitor);
+        await FakeDeskScreenServer.ShownAll(session.Far, 3200, 1080, TwoMonitors());
+        await session.WaitForAsync(() => session.Screen.Monitors.ShowsAll);
+
+        // The mouse moves in the whole picture.
+        session.Screen.Input(MoveAt(3000, 500));
+        var move = (await session.NextOfAsync("screen.input")).Data;
+        Assert.Equal((3000d, 3200d, 1080d), (move["x"]!.GetValue<double>(), move[ScreenFrames.MoveWidth]!.GetValue<double>(), move[ScreenFrames.MoveHeight]!.GetValue<double>()));
+
+        // From all to a single one: the first, or the last.
+        Assert.Equal(1, session.Screen.NextMonitor(-1));
+        Assert.Equal(1, await AskedMonitorAsync(session));
+        await FakeDeskScreenServer.ShownAll(session.Far, 3200, 1080, TwoMonitors());
+        await session.WaitForAsync(() => session.Screen.Monitors.ShowsAll);
+        Assert.Equal(0, session.Screen.NextMonitor(1));
+
+        // One monitor left: nothing to put together.
+        await FakeDeskScreenServer.MonitorsChanged(session.Far, 0, FakeDeskScreenServer.Monitors(FakeDeskScreenServer.Monitor(0, 1920, 1080, primary: true)));
+        await session.WaitForAsync(() => session.Screen.Monitors.Monitors.Count == 1);
+        Assert.False(session.Screen.Monitors.AllOffered);
+        Assert.False(session.Screen.ChooseMonitor(ScreenFrames.AllMonitors));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AllMonitorsRememberedGoWithTheAddressAndAreAskedForAgainOnlyWhereOffered(bool offered)
+    {
+        using var data = new TestData();
+        using var screenServer = FakeDeskScreenServer.Install();
+        // The host shows the primary one: a server between did not pass "all" on, or the host does not know it.
+        await using var session = await OpenScreensAsync(screenServer, new DeskScreenOptions(Mark, ChosenMonitor: ScreenFrames.AllMonitors), TwoMonitors(), allMonitors: offered);
+        Assert.Equal("-2", LoopbackCallback.ParseQuery(screenServer.Asked!.Query.TrimStart('?'))["monitor"]);
+        if (offered)
+        {
+            Assert.Equal(ScreenFrames.AllMonitors, await AskedMonitorAsync(session));
+            return;
+        }
+
+        // Nothing is asked for: the first message that reaches the host after the mark is this move.
+        session.Screen.Input(MoveAt(5, 5));
+        (string Op, JsonObject Data) next;
+        do
+        {
+            next = await session.NextAsync();
+            Assert.Null(next.Data["monitor"]);
+        }
+        while (next.Op != "screen.input");
+        Assert.False(session.Screen.ChooseMonitor(ScreenFrames.AllMonitors));
+    }
+
+    [Fact]
+    public async Task AllMonitorsWiderThanAVideoKeepTheVideosSizeAndThePointerIsInIt()
+    {
+        using var data = new TestData();
+        using var screenServer = FakeDeskScreenServer.Install();
+        var three = FakeDeskScreenServer.Monitors(FakeDeskScreenServer.Monitor(0, 3840, 2160, primary: true), FakeDeskScreenServer.Monitor(1, 3840, 2160, false, 3840), FakeDeskScreenServer.Monitor(2, 3840, 2160, false, -3840));
+        await using var session = await OpenScreensAsync(screenServer, null, three, width: 3840, height: 2160, allMonitors: true);
+        await FakeDeskScreenServer.ShownAll(session.Far, 11520, 2160, (JsonArray)three.DeepClone(), 4096, 768);
+        await session.WaitForAsync(() => session.Screen.Monitors.ShowsAll);
+        Assert.True(session.Screen.WithFrame((_, _, width, height) => Assert.Equal((4096, 768), (width, height))));
+
+        await FakeDeskScreenServer.Send(session.Far, "screen.pointer", new() { ["x"] = 5760, ["y"] = 1080, ["visible"] = true });
+        await session.WaitForAsync(() => session.Pointers.Count == 1);
+        Assert.Equal(new DeskPointer(2048, 384, true), session.Pointers[0]);
+
+        // A single monitor again: its own size, the pointer as it is said.
+        await FakeDeskScreenServer.Shown(session.Far, 0, 3840, 2160, (JsonArray)three.DeepClone());
+        await session.WaitForAsync(() => session.Screen.Monitors.Shown == 0);
+        await FakeDeskScreenServer.Send(session.Far, "screen.pointer", new() { ["x"] = 100, ["y"] = 50, ["visible"] = true });
+        await session.WaitForAsync(() => session.Pointers.Count == 2);
+        Assert.Equal(new DeskPointer(100, 50, true), session.Pointers[1]);
+    }
+
     [Fact]
     public async Task ThePointersPlaceGoesToTheView()
     {
@@ -393,6 +480,8 @@ public sealed partial class DeskTests
         Assert.Equal(0, DeskMonitorChoices.For(server, "111222333"));
         Assert.Null(DeskMonitorChoices.For(Guid.NewGuid(), "482915307"));
         Assert.Equal(2, SettingsService.Get().MonitorChoices.Count);
+        DeskMonitorChoices.Remember(server, "482915307", ScreenFrames.AllMonitors);
+        Assert.Equal(ScreenFrames.AllMonitors, DeskMonitorChoices.For(server, "482915307"));
         DeskMonitorChoices.Remember(server, "111222333", -1);
         Assert.Null(DeskMonitorChoices.For(server, "111222333"));
 
