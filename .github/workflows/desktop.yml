@@ -269,8 +269,83 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  linux:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore
+        run: dotnet restore MatDesk.slnx
+
+      - name: Build
+        run: dotnet build MatDesk.slnx -c Release --no-restore ${{ needs.version.outputs.props }}
+
+      # The same tests as on Windows, here on Linux.
+      # A test that hangs is stopped after 10 minutes with a mini dump of the test host (the step after it prints the tests in the order they ran
+      # and the stacks of every thread: scripts/test-hang-stacks.sh), the whole step after 30.
+      - name: Test
+        timeout-minutes: 30
+        shell: bash
+        run: |
+          # dotnet-dump cannot read a macOS hang dump: a watcher writes the stacks of the test hosts after 4 minutes and every 90 seconds
+          bash scripts/test-watch-stacks.sh TestResults/stacks 240 90 &
+          watcher=$!
+          status=0
+          dotnet test MatDesk.slnx -c Release --no-build --logger GitHubActions --logger "console;verbosity=normal" --blame-hang-timeout 10m --blame-hang-dump-type mini --results-directory TestResults || status=$?
+          kill $watcher 2>/dev/null || true
+          exit $status
+        env:
+          MATDESK_SCREENSHOTS: ${{ github.workspace }}/screenshots
+
+      - name: Stacks of a hanging test
+        if: failure()
+        shell: bash
+        run: |
+          for f in TestResults/stacks/*.txt; do [ -e "$f" ] || continue; echo "== $f"; head -n 3000 "$f"; done
+          bash scripts/test-hang-stacks.sh TestResults
+
+      - name: Publish and package (x64)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish src/MatDesk/MatDesk.csproj -c Release -r linux-x64 --self-contained -o publish/linux-x64 ${{ needs.version.outputs.props }}
+          bash scripts/package-linux.sh publish/linux-x64 linux-x64 "${{ needs.version.outputs.version }}" artifacts
+
+      # installs the package in an empty home folder, starts the app on a virtual screen and removes it again
+      - name: Install, start and remove
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb dbus-x11 x11-utils imagemagick desktop-file-utils libsecret-1-0 libpulse0 > /dev/null
+          bash scripts/smoke-linux.sh "$(ls artifacts/*-linux-x64.tar.gz)" screenshots/start
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: artifacts/
+          retention-days: 2
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-linux
+          path: screenshots/
+          retention-days: 14
+          if-no-files-found: ignore
+
   publish:
-    needs: [version, windows, macos]
+    needs: [version, windows, macos, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write   # the releases of the update channels
@@ -291,6 +366,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: macos
+          path: artifacts
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
           path: artifacts
 
       # The manifest the installed application reads for its update check (UpdateService) and MatLauncher for installing:
@@ -323,6 +403,17 @@ jobs:
           # installation (LegacyInstallation, MatDesktop's MatLegacyInstall).
           cp matdesk-update.json thixdesk-update.json
           ls -l
+
+      - name: Add the Linux package to the manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd artifacts
+          package=$(ls *-linux-x64.tar.gz)
+          for manifest in *-update.json; do
+            jq --arg file "$package" --arg sha "$(sha256sum "$package" | cut -d' ' -f1)" '.packages["linux-x64"] = { file: $file, sha256: $sha }' "$manifest" > manifest.tmp
+            mv manifest.tmp "$manifest"
+          done
 
       # QuickDesk's own feed, read by Matgate (and MatDesk) as it reads the agent's: quickdesk.json with the version and, per system, file, sha256 and size.
       # The server checks every download against it and hands the file out renamed.
@@ -373,7 +464,7 @@ jobs:
             gh release create "$tag" --target "$GITHUB_SHA" --title "$title" $prerelease \
               --notes "Neuester Build des Kanals ${channel}. Windows: MatDeskSetup.exe installiert oder aktualisiert MatDesk. macOS: MatDesk-macOS-arm64.dmg (Apple Silicon) bzw. -x64.dmg (Intel) öffnen und MatDesk in „Programme“ ziehen. Installierte Versionen aktualisieren sich von hier aus selbst."
           fi
-          gh release upload "$tag" artifacts/MatDeskSetup.exe artifacts/MatDesk-macOS-*.zip artifacts/MatDesk-macOS-*.dmg --clobber
+          gh release upload "$tag" artifacts/MatDeskSetup.exe artifacts/MatDesk-macOS-*.zip artifacts/MatDesk-macOS-*.dmg artifacts/*-linux-x64.tar.gz --clobber
           gh release upload "$tag" artifacts/matdesk-update.json artifacts/thixdesk-update.json --clobber
           gh release edit "$tag" --title "$title – $version"
           echo "Published $version to $tag"

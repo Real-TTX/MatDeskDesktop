@@ -6,7 +6,7 @@ namespace MatDesk.Sessions;
 
 /// <summary>
 /// Plays the sound of a remote desktop (16-bit PCM, any rate and channel count as the server sends it) on this computer: Windows through
-/// waveOut, macOS through an AudioQueue - the system's own, no package. Pieces are queued as they come; when more than half a second waits,
+/// waveOut, macOS through an AudioQueue, Linux through PulseAudio (PipeWire answers the same calls) - the system's own, no package. Pieces are queued as they come; when more than half a second waits,
 /// new pieces are dropped, so the sound never lags behind the picture. A new rate or channel count opens the output again.
 /// </summary>
 internal sealed class AudioPlayer : IDisposable
@@ -42,6 +42,7 @@ internal sealed class AudioPlayer : IDisposable
                     _format = (rate, channels);
                     _output = OperatingSystem.IsWindows() ? new WaveOut(rate, channels)
                         : OperatingSystem.IsMacOS() ? new AudioQueue(rate, channels)
+                        : OperatingSystem.IsLinux() ? new PulseStream(rate, channels)
                         : null;
                     if (_output is null)
                     {
@@ -231,6 +232,73 @@ internal sealed class AudioPlayer : IDisposable
 
         [DllImport("winmm.dll")]
         private static extern int waveOutClose(IntPtr device);
+    }
+
+    // ================================================================= Linux: PulseAudio, the simple interface
+
+    private sealed unsafe class PulseStream : IOutput
+    {
+        private const string Library = "libpulse-simple.so.0";
+        private const int Playback = 1;
+        private const int Signed16LittleEndian = 3;
+
+        private readonly IntPtr _stream;
+        private readonly long _bytesPerSecond;
+
+        public PulseStream(int rate, int channels)
+        {
+            _bytesPerSecond = rate * channels * 2L;
+            var format = new SampleFormat { Format = Signed16LittleEndian, Rate = (uint)rate, Channels = (byte)channels };
+            _stream = pa_simple_new(null, AppInfo.DisplayName, Playback, null, AppInfo.DisplayName, ref format, IntPtr.Zero, IntPtr.Zero, out var error);
+            if (_stream == IntPtr.Zero)
+            {
+                throw new InvalidOperationException($"pa_simple_new failed ({error}).");
+            }
+        }
+
+        // The server keeps up to two seconds; the player stops at half a second, so writing never waits.
+        public long QueuedBytes => (long)(pa_simple_get_latency(_stream, out _) / 1_000_000.0 * _bytesPerSecond);
+
+        public void Write(ReadOnlySpan<byte> pcm)
+        {
+            fixed (byte* data = pcm)
+            {
+                if (pa_simple_write(_stream, data, (nuint)pcm.Length, out var error) < 0)
+                {
+                    throw new InvalidOperationException($"pa_simple_write failed ({error}).");
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            pa_simple_flush(_stream, out _);
+            pa_simple_free(_stream);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SampleFormat
+        {
+            public int Format;
+            public uint Rate;
+            public byte Channels;
+        }
+
+        [DllImport(Library)]
+        private static extern IntPtr pa_simple_new([MarshalAs(UnmanagedType.LPUTF8Str)] string? server, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int direction,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string? device, [MarshalAs(UnmanagedType.LPUTF8Str)] string streamName, ref SampleFormat format, IntPtr map, IntPtr attributes, out int error);
+
+        [DllImport(Library)]
+        private static extern ulong pa_simple_get_latency(IntPtr stream, out int error);
+
+        [DllImport(Library)]
+        private static extern int pa_simple_write(IntPtr stream, byte* data, nuint length, out int error);
+
+        [DllImport(Library)]
+        private static extern int pa_simple_flush(IntPtr stream, out int error);
+
+        [DllImport(Library)]
+        private static extern void pa_simple_free(IntPtr stream);
     }
 
     // ================================================================= macOS: AudioQueue (AudioToolbox)

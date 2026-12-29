@@ -55,6 +55,11 @@ internal static class MachineIdentity
             {
                 return ReadMac();
             }
+
+            if (OperatingSystem.IsLinux())
+            {
+                return File.ReadAllText("/etc/machine-id").Trim();
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Security.SecurityException)
         {
