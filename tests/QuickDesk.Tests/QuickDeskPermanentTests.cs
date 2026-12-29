@@ -159,7 +159,7 @@ public sealed class QuickDeskPermanentTests
         }
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task TheDefaultInstallerRunsTheSetupWithThePermitInAFileAndAnsweringNoToTheRightsQuestionLeavesNothing()
     {
         await using var server = await FakeDeskHostServer.StartAsync();

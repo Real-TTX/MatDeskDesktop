@@ -20,7 +20,7 @@ public sealed partial class UnattendedAccessTests
     private static void OwnEarlierDevice(Rig rig, bool online = true) =>
         rig.Server.Devices.Add(new DeviceEntry("111222333", AppInfo.MachineName, Os, online, DeviceAssignment.User, null, MachineIdentity.InstallId));
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task AnAgentFrom020OnIsToldWhoTheDeviceIsForAndWhichServerAndThatMatDeskMadeIt()
     {
         using var data = new TestData();
@@ -39,7 +39,7 @@ public sealed partial class UnattendedAccessTests
         Assert.DoesNotContain(rig.Server.LastAgentToken, string.Join(' ', arguments), StringComparison.Ordinal);
     }
 
-    [Theory]
+    [TheoryNotOnLinux("there is no unattended access on Linux")]
     [InlineData("0.18.0.57")]
     [InlineData("0.19.9.1")]
     public async Task AnOlderAgentGetsNoneOfTheNewArgumentsBecauseItDoesNotKnowThemAndMustStayUsable(string version)
@@ -68,7 +68,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Equal("", cleaned.Value.Server);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task AnAccountWithoutAServerNameSendsOnlyTheSupporterAndTheOrigin()
     {
         using var data = new TestData();
@@ -84,7 +84,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Contains("--origin", arguments);
     }
 
-    [Theory]
+    [TheoryNotOnLinux("there is no unattended access on Linux")]
     [InlineData(null)] // an agent before 0.20 does not answer as a desk device on the status pipe
     [InlineData("eine bestehende Fernwartung")] // an agent that answers, but names nobody
     public async Task TheOwnEarlierAccessThatNamedNobodyIsSetUpAgainWithTheNameAndWithoutTheQuestion(string? pipe)
@@ -104,7 +104,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Equal("111222333", UnattendedAccess.Current!.DeskId); // the same device, renewed
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task AnAccessThatNamesSomebodyElseOrIsNotKnownToBeThisComputersOwnStaysAQuestion()
     {
         using var data = new TestData();
@@ -142,7 +142,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Null(UnattendedAccess.Current);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task WithAnOlderAgentThatCannotNameTheDeviceNothingIsReplacedEither()
     {
         using var data = new TestData();

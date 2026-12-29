@@ -241,6 +241,11 @@ public sealed partial class UiTests
     [AvaloniaFact]
     public void Without_a_server_or_with_the_policy_the_switches_are_off_and_say_why()
     {
+        if (OperatingSystem.IsLinux())
+        {
+            return; // there is no unattended access on Linux
+        }
+
         using var data = new TestData();
         var window = Open();
         var panel = window.StartPage.Share;
@@ -384,6 +389,11 @@ public sealed partial class UiTests
     [AvaloniaFact]
     public void An_agent_that_fails_to_install_shows_why_and_the_switch_goes_back()
     {
+        if (OperatingSystem.IsLinux())
+        {
+            return; // there is no unattended access on Linux
+        }
+
         using var data = new TestData();
         var fake = new FakeDeskServer { Info = new DeskInfo(1, DeskApi.KindMatgate, "Matgate Labor", "0.68.0", true, FakeDeskServer.UnattendedFeatures) };
         SignedInFake(fake);

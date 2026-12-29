@@ -112,7 +112,7 @@ public sealed partial class UnattendedAccessTests
         return new Rig(server, release, elevation, account, program);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task SwitchingItOnRegistersTheDeviceLoadsTheCheckedAgentAndSetsItUpWithTheTokenFromAFile()
     {
         using var data = new TestData();
@@ -143,7 +143,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Contains("Administratorrechte", steps[2], StringComparison.Ordinal);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task AGroupMayBeChosenAndTheServerSaysWhichOne()
     {
         using var data = new TestData();
@@ -165,7 +165,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Empty(rig.Elevation.Runs);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task ADeviceOfThisComputerKeepsItsIdAlsoWhenTheNameChangedOrTheAgentIsStillOnline()
     {
         using var data = new TestData();
@@ -181,7 +181,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Equal("111222333", UnattendedAccess.Current!.DeskId);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task ADeviceASupporterMadeThroughQuickDeskIsNotThisSwitchesAndIsNotRenewedByIt()
     {
         using var data = new TestData();
@@ -195,7 +195,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Null(Assert.Single(rig.Server.DeviceRequests).ReplaceDeskId);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task AnotherComputerOfTheSameNameIsNotTakenOver()
     {
         using var data = new TestData();
@@ -210,7 +210,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Equal("246813579", UnattendedAccess.Current!.DeskId);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task WithoutAMachineIdNothingIsReusedAndNoneIsSent()
     {
         using var data = new TestData();
@@ -238,7 +238,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Null(MachineIdentity.ParseIoreg("nothing"));
     }
 
-    [Theory]
+    [TheoryNotOnLinux("there is no unattended access on Linux")]
     [InlineData(1, "fehlgeschlagen")]
     [InlineData(4, "von Hand installiert")]
     public async Task AnAgentThatDoesNotInstallTakesTheDeviceAwayAgainAndLeavesNoState(int exit, string said)
@@ -255,7 +255,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Empty(rig.Server.Devices);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task AnAgentOfSomebodyElseSaysExitNineAndNothingIsChangedUntilTheUserSaysYes()
     {
         using var data = new TestData();
@@ -276,7 +276,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Contains("--replace", rig.Elevation.Runs.Last().Arguments);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task AnAgentThatIsInstalledButDoesNotAnswerStaysAndSaysSo()
     {
         using var data = new TestData();
@@ -292,7 +292,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Empty(rig.Server.RemovedDevices);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task TheQuestionForAdministratorRightsAnsweredWithNoLeavesNothingBehind()
     {
         using var data = new TestData();
@@ -307,7 +307,7 @@ public sealed partial class UnattendedAccessTests
         Assert.False(Directory.Exists(Path.Combine(AppPaths.DataDirectory, "tmp")) && Directory.GetFiles(Path.Combine(AppPaths.DataDirectory, "tmp")).Length > 0, "no token file stays");
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task AnAgentThatDoesNotMatchItsChecksumOrIsTooOldIsNeverRun()
     {
         using var data = new TestData();
@@ -329,7 +329,7 @@ public sealed partial class UnattendedAccessTests
             "a program that did not pass is not kept");
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task ALoadedAgentIsKeptAndNotLoadedAgain()
     {
         using var data = new TestData();
@@ -344,7 +344,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Single(rig.Release.Asked);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task ServerThatCannotDoItOrAnAccountThatIsNotSignedInStopsBeforeAnythingHappens()
     {
         using var data = new TestData();
@@ -362,7 +362,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Empty(rig.Elevation.Runs);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task ServerThatRefusesTheDeviceSaysWhy()
     {
         using var data = new TestData();
@@ -376,7 +376,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Null(UnattendedAccess.Current);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task PoliciesAndTheConfigurationLockHoldItBackAndItCannotBeSwitchedOnTwice()
     {
         using var data = new TestData();
@@ -397,7 +397,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Single(rig.Server.DeviceRequests);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task SwitchingItOffRemovesTheAgentWithTheInstalledProgramAndTheDeviceOnTheServer()
     {
         using var data = new TestData();
@@ -417,7 +417,7 @@ public sealed partial class UnattendedAccessTests
         await Assert.ThrowsAsync<BusinessException>(() => UnattendedAccess.DisableAsync());
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task AnAgentThatSomebodySetUpByHandStaysWhenSwitchingOff()
     {
         using var data = new TestData();
@@ -431,7 +431,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Equal(["246813579"], rig.Server.RemovedDevices);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task AnAgentThatCannotBeRemovedKeepsTheStateSoThatNothingIsForgotten()
     {
         using var data = new TestData();
@@ -446,7 +446,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Empty(rig.Server.RemovedDevices);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task WhenTheServerCannotBeReachedTheAgentIsGoneAndTheDeviceIsTakenAwayAtTheNextStart()
     {
         using var data = new TestData();
@@ -472,7 +472,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Empty(rig.Elevation.Runs);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task TheStatusShowsWhetherTheServerSeesTheAgentAndWhenTheDeviceWasRemovedThere()
     {
         using var data = new TestData();

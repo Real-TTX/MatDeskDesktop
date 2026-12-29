@@ -123,6 +123,11 @@ public sealed partial class UiTests
     [AvaloniaFact]
     public void An_agent_that_matdesk_knows_nothing_of_is_said_and_can_be_removed()
     {
+        if (OperatingSystem.IsLinux())
+        {
+            return; // there is no unattended access on Linux
+        }
+
         using var data = new TestData();
         var elevated = new List<string[]>();
         var installed = Path.Combine(data.Folder, "installed", "matgate-agent.exe");

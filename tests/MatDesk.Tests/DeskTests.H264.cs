@@ -56,7 +56,7 @@ public sealed partial class DeskTests
     private static JsonObject Video(long sequence, bool key, int width, int height) =>
         new() { ["seq"] = sequence, ["key"] = key, ["width"] = width, ["height"] = height };
 
-    [Fact]
+    [FactNotOnLinux("Cisco's H.264 library is not loaded on Linux yet: the picture comes as tiles")]
     public async Task WithTheDecoderAndAServerThatCarriesItTheSessionAsksForH264AndShowsTheVideo()
     {
         var library = await DecoderAsync();
@@ -100,7 +100,7 @@ public sealed partial class DeskTests
         Assert.Equal(DeskApi.PictureH264, session.Screen.PictureFormat);
     }
 
-    [Fact]
+    [FactNotOnLinux("Cisco's H.264 library is not loaded on Linux yet: the picture comes as tiles")]
     public async Task AVideoThatTheHostMadeSmallerIsStretchedToTheScreenTheMouseMovesIn()
     {
         var library = await DecoderAsync();
@@ -191,7 +191,7 @@ public sealed partial class DeskTests
         Assert.Equal("Kacheln (verlustfrei)", session.Screen.PictureText);
     }
 
-    [Fact]
+    [FactNotOnLinux("Cisco's H.264 library is not loaded on Linux yet: the picture comes as tiles")]
     public async Task AHostWithoutAnH264EncoderSaysTilesAndTheDecoderIsLetGo()
     {
         var library = await DecoderAsync();
@@ -215,7 +215,7 @@ public sealed partial class DeskTests
         Assert.Equal((1, 1, 2, 1), session.Host.Dirty.Single());
     }
 
-    [Fact]
+    [FactNotOnLinux("Cisco's H.264 library is not loaded on Linux yet: the picture comes as tiles")]
     public async Task PicturesThatCannotBeDecodedAskForAKeyFrameAndThenGoBackToTiles()
     {
         var library = await DecoderAsync();

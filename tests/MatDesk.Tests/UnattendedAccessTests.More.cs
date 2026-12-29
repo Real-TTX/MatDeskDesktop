@@ -37,7 +37,7 @@ public sealed partial class UnattendedAccessTests
         new FileStream(blocked[0], FileMode.Open, FileAccess.Write, FileShare.None).Dispose();
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task AProgramFileThatWasChangedAfterTheCheckIsNotTrustedButLoadedAgain()
     {
         using var data = new TestData();
@@ -109,7 +109,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Equal(ElevatedAgent.PackageCheckFailed, await ElevatedAgent.RunMacAsync(script, [], new string('A', 64), administrator: false, CancellationToken.None));
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task AnAgentThatMatDeskKnowsNothingOfCanBeRemovedAndAHandMadeOneStays()
     {
         using var data = new TestData();
@@ -133,7 +133,7 @@ public sealed partial class UnattendedAccessTests
         Assert.False(UnattendedAccess.HasUnknownAgent);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task AnOrdinaryMatgateAgentIsNotUnknownButADeskOneOrOneThatDoesNotAnswerIs()
     {
         using var data = new TestData();
@@ -150,7 +150,7 @@ public sealed partial class UnattendedAccessTests
         Assert.True(UnattendedAccess.HasUnknownAgent);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task UninstallingMatDeskRemovesTheAgentAndTheDeviceAndSaysWhatIsLeftWhenItCannot()
     {
         using var data = new TestData();
@@ -175,7 +175,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Null(UnattendedAccess.Current);
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task TheAccountTheUnattendedAccessHangsOnCannotBeSignedOutOrRemovedUntilItIsSwitchedOff()
     {
         using var data = new TestData();
@@ -196,7 +196,7 @@ public sealed partial class UnattendedAccessTests
         Assert.Null(DeskServers.Find(rig.Account.Id));
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task ADeviceThatIsOnlyWaitingToBeTakenAwayDoesNotHoldTheAccount()
     {
         using var data = new TestData();
@@ -208,7 +208,7 @@ public sealed partial class UnattendedAccessTests
         Assert.False(DeskServers.IsUnattendedThrough(rig.Account.Id));
     }
 
-    [Fact]
+    [FactNotOnLinux("there is no unattended access on Linux")]
     public async Task AServerThatDoesNotLetThePersonMakeSuchAConnectionSaysSo()
     {
         using var data = new TestData();
