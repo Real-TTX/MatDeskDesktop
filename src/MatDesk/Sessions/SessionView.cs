@@ -46,7 +46,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
     private readonly Button _fullScreen = Ui.Button("desk-fullscreen", T("Vollbild", "Full screen"));
     private readonly Button _dock = new();
     private readonly Button _disconnect = Ui.Button("power", T("Trennen", "Disconnect"));
-    private readonly HashSet<PhysicalKey> _keysDown = [];
+    private readonly Dictionary<PhysicalKey, uint> _keysDown = []; // with the sign (keysym) each went there with
     private WriteableBitmap? _bitmap;
     private DeskScreen? _backend;
     private CancellationTokenSource? _run;
@@ -130,6 +130,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
         };
         AddHandler(KeyDownEvent, (_, e) => Key(e, down: true), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, (_, e) => Key(e, down: false), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(TextInputEvent, (_, e) => TypeText(e), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _surface.LostFocus += (_, _) => ReleaseAll();
         _surface.GotFocus += (_, _) => _ = SyncClipboardAsync();
         DetachedFromVisualTree += (_, e) =>
@@ -738,8 +739,32 @@ public sealed partial class SessionView : UserControl, IScreenHost
             return;
         }
 
-        var (scancode, extended) = KeyMap.ScancodeOf(e.PhysicalKey);
-        var keysym = KeyMap.KeysymOf(e.PhysicalKey, e.KeySymbol);
+        if (KeyMap.ScancodeOf(e.PhysicalKey).Scancode == 0 && KeyMap.KeysymOf(e.PhysicalKey, e.KeySymbol) == 0)
+        {
+            return;
+        }
+
+        if (down && WaitsForText(e))
+        {
+            return; // not taken: text follows only a key that nobody took
+        }
+
+        e.Handled = true;
+        SendKey(e.PhysicalKey, e.KeySymbol, down);
+    }
+
+    /// <summary>One key down or up, in the message of the agent: the scancode, and the keysym for a key without one.</summary>
+    private void SendKey(PhysicalKey key, string? symbol, bool down)
+    {
+        var (scancode, extended) = KeyMap.ScancodeOf(key);
+        var isDown = _keysDown.TryGetValue(key, out var pressed);
+        if (!down && !isDown && TextFollowsKeys)
+        {
+            return; // the end of an accent and its letter: they went as text
+        }
+
+        // A repeat and the release go with the sign of the press: Shift or AltGr may be up by then, and Linux names no sign at a release.
+        var keysym = pressed != 0 ? pressed : KeyMap.KeysymOf(key, symbol);
         if (scancode == 0 && keysym == 0)
         {
             return;
@@ -747,14 +772,13 @@ public sealed partial class SessionView : UserControl, IScreenHost
 
         if (down)
         {
-            _keysDown.Add(e.PhysicalKey);
+            _keysDown[key] = keysym;
         }
         else
         {
-            _keysDown.Remove(e.PhysicalKey);
+            _keysDown.Remove(key);
         }
 
-        e.Handled = true;
         Send(new JsonObject
         {
             ["t"] = "k",
@@ -762,7 +786,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
             ["e"] = extended,
             ["d"] = down,
             ["ks"] = keysym,
-            ["ag"] = down && e.PhysicalKey == PhysicalKey.AltRight,
+            ["ag"] = down && key == PhysicalKey.AltRight,
         });
     }
 
@@ -770,6 +794,7 @@ public sealed partial class SessionView : UserControl, IScreenHost
     private void ReleaseAll()
     {
         _keysDown.Clear();
+        _waitingKey = null;
         Send(new JsonObject { ["t"] = "r" });
     }
 }

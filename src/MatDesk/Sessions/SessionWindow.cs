@@ -32,6 +32,7 @@ public sealed class SessionWindow : Window
         view.IsDocked = false;
         view.MinimizeRequested += Minimize;
         Content = view;
+        MatFileDrop.Take(this); // no MatWindow, which does it by itself: files out of the file manager of Linux
     }
 
     private void Minimize(object? sender, EventArgs e) => WindowState = WindowState.Minimized;
