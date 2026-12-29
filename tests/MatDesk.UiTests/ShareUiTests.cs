@@ -78,7 +78,7 @@ public sealed partial class UiTests
             Assert.False(panel.ServerChoice.IsEnabled, "the server cannot be changed while it is shared through it");
             Assert.True(panel.NewPasswordButton.IsEnabled);
             Assert.Contains("Erlaubt:", panel.FactsText);
-            Assert.Contains("Unbeaufsichtigt: aus", panel.FactsText);
+            Assert.Contains(OperatingSystem.IsLinux() ? "Unbeaufsichtigt: " : "Unbeaufsichtigt: aus", panel.FactsText); // not to be had on Linux, and the tile says so
             Save(window, "share-on");
 
             // "Kopieren": ID and password at once (to hand them on), or one of them.
@@ -269,6 +269,11 @@ public sealed partial class UiTests
     [AvaloniaFact]
     public void Unattended_access_says_what_it_does_asks_and_then_installs_and_switching_off_removes_it()
     {
+        if (OperatingSystem.IsLinux())
+        {
+            return; // there is no unattended access on Linux
+        }
+
         using var data = new TestData();
         var fake = new FakeDeskServer { Info = new DeskInfo(1, DeskApi.KindMatgate, "Matgate Labor", "0.68.0", true, FakeDeskServer.UnattendedFeatures) };
         var account = SignedInFake(fake);
@@ -336,6 +341,11 @@ public sealed partial class UiTests
     [AvaloniaFact]
     public void An_agent_of_somebody_else_says_exit_nine_and_only_the_yes_to_the_replacement_repeats_the_setup()
     {
+        if (OperatingSystem.IsLinux())
+        {
+            return; // there is no unattended access on Linux
+        }
+
         using var data = new TestData();
         var fake = new FakeDeskServer { Info = new DeskInfo(1, DeskApi.KindMatgate, "Matgate Labor", "0.68.0", true, FakeDeskServer.UnattendedFeatures) };
         SignedInFake(fake);

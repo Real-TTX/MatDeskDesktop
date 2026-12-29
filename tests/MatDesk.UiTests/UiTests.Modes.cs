@@ -231,7 +231,7 @@ public sealed partial class UiTests
             Assert.Contains("bei jedem Start dieselbe", panel.FixedIdNote);
             Assert.Empty(panel.ProblemLines);
             Assert.Contains("Zwischenablage", panel.FactsText);
-            Assert.Contains("Unbeaufsichtigt: aus", panel.FactsText);
+            Assert.Contains(OperatingSystem.IsLinux() ? "Unbeaufsichtigt: " : "Unbeaufsichtigt: aus", panel.FactsText); // not to be had on Linux, and the tile says so
 
             Click(panel.OptionsButton);
             Settle(window);
