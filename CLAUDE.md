@@ -4,7 +4,7 @@ Guidance for working in this repository. Keep it in sync with the code: update i
 
 ## What MatDesk is
 
-**Remote support like TeamViewer** for **Windows and macOS**, in the line of the Thix apps: see and steer another computer by its **Desk-ID** and
+**Remote support like TeamViewer** for **Windows, macOS and Linux**, in the line of the Thix apps: see and steer another computer by its **Desk-ID** and
 its **session password**; later share this computer (`Diesen PC freigeben`), and **QuickDesk** - a program without installation for the one you
 support. A session always goes through a **server** that speaks the **Desk-API v1**: Matgate or MatDesk (there are only these two; the plan, with the API, the
 handshake and the nine steps, is `docs/matdesk-plan.md` in Real-TTX/Matgate). The server is an **account** in the settings (several, one is the
@@ -209,6 +209,11 @@ session view cut down to what the "tiles" picture needs.
   shell, not Edge: every Edge start with a fresh profile counts as a failed Windows logon).
 - `MATDESK_DATA_DIR=<folder>` runs an own instance with its own data.
 - `scripts/package-macos.sh` builds `MatDesk.app`, the update zip and the dmg.
+- **Linux** (x86-64): `scripts/package-linux.sh` builds `MatDesk-linux-x64.tar.gz` with its `install.sh` (no root,
+  `~/.local/opt/MatDesk`; the app's own values in `scripts/linux-app.conf`), `scripts/smoke-linux.sh` installs and starts it on an
+  empty desktop in the CI job `linux`. Not there: QuickDesk, the unattended access of the agent, H.264. The three scripts and
+  `LinuxApp.cs` are COPIES from MatLauncher (`tools/linux`; package, places and limits: its docs/LINUX.md): never edit them here,
+  change them there and run `node tools/linux/copy.mjs ../MatDeskDesktop`.
 
 ## Map
 
@@ -286,8 +291,8 @@ tests/QuickDesk.Tests   QuickDesk: the host against a fake server, the windows h
 - `.github/workflows/desktop.yml` runs **only by hand (`workflow_dispatch`) or by a tag `v*`** (the repository is private): checkout with submodules;
   Windows (`dotnet test`, publish win-x64 single file, self test, `MatDeskSetup.exe`; **QuickDesk**: publish win-x64, self test as it is and renamed, `QuickDesk.exe`), macOS (test, publish osx-arm64/osx-x64,
   `scripts/package-macos.sh`; **QuickDesk**: `scripts/package-quickdesk-macos.sh` = `QuickDesk.app` in a zip, then the check of the plan: rename the .app, `codesign --verify --deep --strict`, `spctl -a -vv`,
-  start the renamed program), publish (manifest `matdesk-update.json`, rolling releases `release-channel` / `nightly-channel`; release also `v<version>`; **`quickdesk-latest`** from the release channel only:
-  `QuickDesk.exe`, `QuickDesk-macOS-<arm64|x64>.zip`, `quickdesk.json` with version, sha256 and size per system - what Matgate and MatDesk hand out). `publish` needs a green Windows and a green macOS job (no release without the macOS packages).
+  start the renamed program), Linux (test, publish linux-x64, `package-linux.sh` → tar.gz, `smoke-linux.sh`), publish (manifest `matdesk-update.json`, rolling releases `release-channel` / `nightly-channel`; release also `v<version>`; **`quickdesk-latest`** from the release channel only:
+  `QuickDesk.exe`, `QuickDesk-macOS-<arm64|x64>.zip`, `quickdesk.json` with version, sha256 and size per system - what Matgate and MatDesk hand out). `publish` needs a green Windows, macOS and Linux job (no release without the packages of every system).
   **Signing (OPEN):** ad hoc on the Mac (like Matgate's agent), nothing on Windows - there is no Authenticode or Developer ID certificate yet (`QUICKDESK_SIGN_IDENTITY` takes one on the Mac; then `spctl` must accept
   the renamed app). Without them anybody can patch the published file and hand it on, and Gatekeeper/SmartScreen warn the customer: QuickDesk is not to go to real customers before this is done.
   **Where servers load it from:** the repository is private, so the release step ALSO puts `quickdesk-latest` into the public `Real-TTX/Matgate` (the default feed of Matgate) - that needs the secret
