@@ -333,8 +333,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb openbox dbus-x11 x11-utils imagemagick desktop-file-utils libsecret-1-0 libpulse0 > /dev/null
+          . scripts/ci-retry.sh   # install_packages
+          install_packages xvfb openbox dbus-x11 x11-utils imagemagick desktop-file-utils libsecret-1-0 libpulse0
           bash scripts/smoke-linux.sh "$(ls artifacts/*-linux-x64.tar.gz)" screenshots/start
 
       - uses: actions/upload-artifact@v4
@@ -361,7 +361,9 @@ jobs:
         with:
           persist-credentials: false
           path: source
-          sparse-checkout: src/MatDesk.Core/installer.json
+          sparse-checkout: |
+            src/MatDesk.Core/installer.json
+            scripts/ci-retry.sh
           sparse-checkout-cone-mode: false
 
       - uses: actions/download-artifact@v4
@@ -456,33 +458,35 @@ jobs:
       # so an installation never reads a manifest whose package is not there yet.
       - name: Publish to the update channel
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.version.outputs.channel != 'local'
+        timeout-minutes: 30
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          . source/scripts/ci-retry.sh   # create_release, retry
           channel="${{ needs.version.outputs.channel }}"
           version="${{ needs.version.outputs.version }}"
           tag="${channel}-channel"
           if [ "$channel" = "release" ]; then prerelease=""; title="MatDesk (Release-Kanal)"; else prerelease="--prerelease"; title="MatDesk (Nightly-Kanal)"; fi
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --title "$title" $prerelease \
-              --notes "Neuester Build des Kanals ${channel}. Windows: MatDeskSetup.exe installiert oder aktualisiert MatDesk. macOS: MatDesk-macOS-arm64.dmg (Apple Silicon) bzw. -x64.dmg (Intel) öffnen und MatDesk in „Programme“ ziehen. Installierte Versionen aktualisieren sich von hier aus selbst."
-          fi
-          gh release upload "$tag" artifacts/MatDeskSetup.exe artifacts/MatDesk-macOS-*.zip artifacts/MatDesk-macOS-*.dmg artifacts/*-linux-x64.tar.gz --clobber
-          gh release upload "$tag" artifacts/matdesk-update.json artifacts/thixdesk-update.json --clobber
-          gh release edit "$tag" --title "$title – $version"
+          create_release "$tag" --target "$GITHUB_SHA" --title "$title" $prerelease \
+            --notes "Neuester Build des Kanals ${channel}. Windows: MatDeskSetup.exe installiert oder aktualisiert MatDesk. macOS: MatDesk-macOS-arm64.dmg (Apple Silicon) bzw. -x64.dmg (Intel) öffnen und MatDesk in „Programme“ ziehen. Installierte Versionen aktualisieren sich von hier aus selbst."
+          retry 120 gh release upload "$tag" artifacts/MatDeskSetup.exe artifacts/MatDesk-macOS-*.zip artifacts/MatDesk-macOS-*.dmg artifacts/*-linux-x64.tar.gz --clobber
+          retry 120 gh release upload "$tag" artifacts/matdesk-update.json artifacts/thixdesk-update.json --clobber
+          retry 60 gh release edit "$tag" --title "$title – $version"
           echo "Published $version to $tag"
 
       - name: Versioned release
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.version.outputs.channel == 'release'
+        timeout-minutes: 30
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          . source/scripts/ci-retry.sh   # create_release, retry
           version="${{ needs.version.outputs.version }}"
           cd artifacts
           files=("MatDeskSetup-${version}.exe")
@@ -491,27 +495,29 @@ jobs:
             cp "MatDesk-macOS-${arch}.dmg" "MatDesk-${version}-macOS-${arch}.dmg"
             files+=("MatDesk-${version}-macOS-${arch}.dmg")
           done
-          gh release create "v${version}" --target "$GITHUB_SHA" --title "MatDesk ${version}" --generate-notes "${files[@]}"
-          gh release upload "v${version}" *-linux-x64.tar.gz
+          # a draft until all files are there, so that nobody sees a release half done
+          create_release "v${version}" --draft --target "$GITHUB_SHA" --title "MatDesk ${version}" --generate-notes
+          retry 120 gh release upload "v${version}" "${files[@]}" *-linux-x64.tar.gz --clobber
+          retry 60 gh release edit "v${version}" --draft=false
 
       # The rolling release the servers load QuickDesk from - only builds of the release channel (main,
       # a tag): a nightly is for testing, not for the people who are supported. The files go up BEFORE the manifest, so no server reads a manifest whose file is not there.
       - name: Rolling release quickdesk-latest
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.version.outputs.channel == 'release'
+        timeout-minutes: 30
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          . source/scripts/ci-retry.sh   # create_release, retry
           version="${{ needs.version.outputs.version }}"
-          if ! gh release view quickdesk-latest >/dev/null 2>&1; then
-            gh release create quickdesk-latest --target "$GITHUB_SHA" --prerelease --title "QuickDesk (latest)" \
-              --notes "QuickDesk ${version}: das Programm ohne Installation. MatGate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
-          fi
-          gh release upload quickdesk-latest artifacts/QuickDesk.exe artifacts/QuickDesk-macOS-*.zip --clobber
-          gh release upload quickdesk-latest artifacts/quickdesk.json --clobber
-          gh release edit quickdesk-latest --notes "QuickDesk ${version}: das Programm ohne Installation. MatGate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
+          create_release quickdesk-latest --target "$GITHUB_SHA" --prerelease --title "QuickDesk (latest)" \
+            --notes "QuickDesk ${version}: das Programm ohne Installation. MatGate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
+          retry 120 gh release upload quickdesk-latest artifacts/QuickDesk.exe artifacts/QuickDesk-macOS-*.zip --clobber
+          retry 120 gh release upload quickdesk-latest artifacts/quickdesk.json --clobber
+          retry 60 gh release edit quickdesk-latest --notes "QuickDesk ${version}: das Programm ohne Installation. MatGate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
           echo "Published QuickDesk $version to quickdesk-latest"
 
       # The same files into the PUBLIC repository of Matgate, where Matgate looks by default (https://github.com/Real-TTX/Matgate/releases/download/quickdesk-latest/, like agent-latest):
@@ -520,22 +526,22 @@ jobs:
       # (or MATGATE_QUICKDESK_URL of the server points to another place). Files first, manifest last, as above.
       - name: Rolling release quickdesk-latest in Matgate's public repository
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.version.outputs.channel == 'release'
+        timeout-minutes: 30
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.MATGATE_RELEASES_TOKEN }}
           GH_REPO: Real-TTX/Matgate
         run: |
           set -euo pipefail
+          . source/scripts/ci-retry.sh   # create_release, retry
           if [ -z "${GH_TOKEN}" ]; then
             echo "::warning title=QuickDesk not public::The secret MATGATE_RELEASES_TOKEN is not set: QuickDesk is only in this private repository's release, which no server can load. See docs/matdesk-plan.md, step 6."
             exit 0
           fi
           version="${{ needs.version.outputs.version }}"
           notes="QuickDesk ${version}: das Programm ohne Installation (MatDesk, Schritt 6 des Plans). MatGate und MatDesk laden es von hier und geben es umbenannt heraus (QuickDesk_<code>.exe, QuickDesk_<code>.zip) - die Adresse des Servers und die Einladung stecken im Namen. Nicht von Hand herunterladen und weitergeben."
-          if ! gh release view quickdesk-latest >/dev/null 2>&1; then
-            gh release create quickdesk-latest --target main --prerelease --title "QuickDesk (latest)" --notes "$notes"
-          fi
-          gh release upload quickdesk-latest artifacts/QuickDesk.exe artifacts/QuickDesk-macOS-*.zip --clobber
-          gh release upload quickdesk-latest artifacts/quickdesk.json --clobber
-          gh release edit quickdesk-latest --notes "$notes"
+          create_release quickdesk-latest --target main --prerelease --title "QuickDesk (latest)" --notes "$notes"
+          retry 120 gh release upload quickdesk-latest artifacts/QuickDesk.exe artifacts/QuickDesk-macOS-*.zip --clobber
+          retry 120 gh release upload quickdesk-latest artifacts/quickdesk.json --clobber
+          retry 60 gh release edit quickdesk-latest --notes "$notes"
           echo "Published QuickDesk $version to Real-TTX/Matgate quickdesk-latest"
