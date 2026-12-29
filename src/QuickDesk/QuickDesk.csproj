@@ -6,7 +6,7 @@
     No installation, no registry, no autostart, no service, no administrator rights; closing it ends everything.
 
     One signed program serves every server: it reads the server's address and the invitation from its own file name (MatDesk.Core/Business/
-    QuickDeskName.cs, compiled in here - no other part of MatDesk.Core, which QuickDesk does not need).
+    QuickDeskName.cs, compiled in here with HostScreen and MacAccess - no other part of MatDesk.Core, which QuickDesk does not need).
     The host itself is Mat.Agent's DeskHost (external/Matgate/agent/Mat.Agent). The look is MatDesktop's, the same files as MatDesk's copy (linked, not copied again).
     Windows: published self-contained as one file (QuickDesk.exe); macOS: published self-contained and packed into QuickDesk.app (scripts/package-quickdesk-macos.sh).
   -->
@@ -77,6 +77,9 @@
   <ItemGroup>
     <!-- The name of the file is read by the one class of MatDesk.Core that has no dependencies. -->
     <Compile Include="..\MatDesk.Core\Business\QuickDeskName.cs" Link="Business\QuickDeskName.cs" />
+    <!-- So have these two: the screen of a host on macOS and Linux, and what macOS allows it. -->
+    <Compile Include="..\MatDesk.Core\Business\HostScreen.cs" Link="Business\HostScreen.cs" />
+    <Compile Include="..\MatDesk.Core\Platform\MacAccess.cs" Link="Platform\MacAccess.cs" />
     <!-- The question before an access and the red bar: the same windows MatDesk shows for "Diesen PC freigeben" (src/Shared/Share). -->
     <Compile Include="..\Shared\Share\*.cs" Link="Share\%(Filename)%(Extension)" />
     <Compile Include="..\Shared\Look\*.cs" Link="Look\%(Filename)%(Extension)" />
