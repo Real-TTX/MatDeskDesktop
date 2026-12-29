@@ -1,6 +1,6 @@
 # MatDesk
 
-Fernwartung wie TeamViewer für **Windows und macOS** aus der Reihe der Thix-Apps: einen anderen PC über ID und Kennwort sehen und steuern, den eigenen PC freigeben, **QuickDesk** für Kunden ohne Installation.
+Fernwartung wie TeamViewer für **Windows, macOS und Linux** aus der Reihe der Thix-Apps: einen anderen PC über ID und Kennwort sehen und steuern, den eigenen PC freigeben, **QuickDesk** für Kunden ohne Installation.
 
 Verbunden wird immer über einen Server, der die **Desk-API v1** spricht: [Matgate](https://github.com/Real-TTX/Matgate), [MatDesk](https://github.com/Real-TTX/MatDesk). Es gibt nur diese zwei Server. Der **Hauptserver `https://desk.matcloud.info`** (ein MatDesk; bis Schritt 13 hieß er `desk.thixapps.de` – diese Adresse bleibt eine zweite Adresse derselben Instanz) ist in MatDesk und QuickDesk **immer** angegeben: MatDesk hat ihn als festes Konto, ein QuickDesk ohne Adresse im Dateinamen verbindet sich mit ihm.
 
@@ -26,6 +26,10 @@ Die Startseite ist kompakt: oben zwei **flache Kacheln** für die beiden Richtun
 
 ![Optionen von „Zugriff auf diesen PC“](docs/images/main-start-options-light.png)
 
+
+## Installieren
+
+- **Linux** (x64): `MatDesk-linux-x64.tar.gz` entpacken und `./install.sh` starten – ohne Root-Rechte; `./install.sh --remove` entfernt es wieder. Ohne unbeaufsichtigten Zugriff.
 
 ## Was geht
 
