@@ -492,6 +492,7 @@ jobs:
             files+=("MatDesk-${version}-macOS-${arch}.dmg")
           done
           gh release create "v${version}" --target "$GITHUB_SHA" --title "MatDesk ${version}" --generate-notes "${files[@]}"
+          gh release upload "v${version}" *-linux-x64.tar.gz
 
       # The rolling release the servers load QuickDesk from - only builds of the release channel (main,
       # a tag): a nightly is for testing, not for the people who are supported. The files go up BEFORE the manifest, so no server reads a manifest whose file is not there.
