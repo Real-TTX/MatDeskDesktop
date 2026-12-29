@@ -16,7 +16,7 @@
                 <TextBlock FontSize="{DynamicResource Mat.FontSize2xl}" FontWeight="SemiBold">
                   <Run Text="Mat" /><Run Text="Desk" Foreground="{DynamicResource Mat.AccentText}" />
                 </TextBlock>
-                <TextBlock Text="{mat:T 'MatDesk Desktop – für Windows und macOS', 'MatDesk Desktop – for Windows and macOS'}" FontWeight="SemiBold" />
+                <TextBlock Text="{mat:T 'MatDesk Desktop – für Windows, macOS und Linux', 'MatDesk Desktop – for Windows, macOS and Linux'}" FontWeight="SemiBold" />
                 <TextBlock Text="{mat:T 'Fernwartung wie TeamViewer', 'Remote support like TeamViewer'}" Theme="{StaticResource MatText.Muted}" />
                 <SelectableTextBlock x:Name="VersionText" FontSize="{DynamicResource Mat.FontSizeSm}" />
               </StackPanel>
@@ -35,7 +35,7 @@
               </Grid>
             </Border>
             <TextBlock TextWrapping="Wrap" LineHeight="21"
-                       Text="{mat:T 'MatDesk Desktop ist MatDesk für Windows und macOS: Es zeigt (nur ansehen) oder steuert einen anderen PC über seine Desk-ID und sein Kennwort – die Person dort muss jeden Zugriff erlauben und entscheidet, ob man nur zusehen oder auch steuern darf. Der eigene PC hat eine feste Desk-ID, die der Server vergibt. Verbunden wird immer über einen Server, der die Desk-API spricht: MatGate oder ein MatDesk-Server; QuickDesk ist das Programm ohne Installation für den, den du unterstützt. Das Bild kommt als verlustfreie Kacheln, Maus und Tastatur gehen mit Scancodes zurück.', 'MatDesk Desktop is MatDesk for Windows and macOS: it shows (view only) or controls another PC by its Desk ID and its password – the person there must allow every access and decides whether you may only watch or also control. Your own PC has a fixed Desk ID that the server assigns. You always connect through a server that speaks the Desk API: MatGate or a MatDesk server; QuickDesk is the program without installation for the person you support. The picture comes as lossless tiles, mouse and keyboard go back as scancodes.'}" />
+                       Text="{mat:T 'MatDesk Desktop ist MatDesk für Windows, macOS und Linux: Es zeigt (nur ansehen) oder steuert einen anderen PC über seine Desk-ID und sein Kennwort – die Person dort muss jeden Zugriff erlauben und entscheidet, ob man nur zusehen oder auch steuern darf. Der eigene PC hat eine feste Desk-ID, die der Server vergibt. Verbunden wird immer über einen Server, der die Desk-API spricht: MatGate oder ein MatDesk-Server; QuickDesk ist das Programm ohne Installation für den, den du unterstützt. Das Bild kommt als verlustfreie Kacheln, Maus und Tastatur gehen mit Scancodes zurück.', 'MatDesk Desktop is MatDesk for Windows, macOS and Linux: it shows (view only) or controls another PC by its Desk ID and its password – the person there must allow every access and decides whether you may only watch or also control. Your own PC has a fixed Desk ID that the server assigns. You always connect through a server that speaks the Desk API: MatGate or a MatDesk server; QuickDesk is the program without installation for the person you support. The picture comes as lossless tiles, mouse and keyboard go back as scancodes.'}" />
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
               <TextBlock Text="{mat:T 'Kanal', 'Channel'}" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Column="1" x:Name="ChannelText" Margin="0,3" />
