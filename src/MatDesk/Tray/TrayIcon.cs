@@ -39,6 +39,7 @@ internal sealed class TrayIcon : IDisposable
         _tray.MenuOpening += (_, _) => Update();
         SettingsService.Changed += OnChanged;
         ShareThisPc.Changed += OnShareChanged;
+        MatDesk.Core.Platform.MacAccess.Changed += OnShareChanged;
     }
 
     /// <summary>The model of the menu (MatTray builds the menu from it).</summary>
@@ -58,6 +59,11 @@ internal sealed class TrayIcon : IDisposable
 
             if (share.IsOn)
             {
+                if (MatDesk.Core.Platform.MacAccess.State is { IsComplete: false })
+                {
+                    return MatState.Custom(T("Freigabe von macOS fehlt", "macOS permission missing"), "--mat-warning", MatStateMark.Ring);
+                }
+
                 return MatState.Custom(T("Dieser PC ist freigegeben", "This PC is shared"), "--mat-accent", MatStateMark.Dot);
             }
 
@@ -102,6 +108,7 @@ internal sealed class TrayIcon : IDisposable
         _countdown.Stop();
         SettingsService.Changed -= OnChanged;
         ShareThisPc.Changed -= OnShareChanged;
+        MatDesk.Core.Platform.MacAccess.Changed -= OnShareChanged;
         _tray.Dispose();
     }
 
@@ -150,6 +157,11 @@ internal sealed class TrayIcon : IDisposable
         _menu.AddOwn(server is null ? T("Noch kein Server", "No server yet") : F("Server: {0} ({1})", "Server: {0} ({1})", MenuName(server.Name), server.IsSignedIn ? T("angemeldet", "signed in") : T("nicht angemeldet", "not signed in")), null, enabled: false);
         _menu.AddOwn(T("Anderen PC fernsteuern …", "Control another PC …"), () => _app.ShowMainWindow(window => window.ShowStart()));
         _menu.AddOwn(ShareLine(), null, enabled: false);
+        if (MatDesk.Core.Platform.MacAccess.State is { IsComplete: false })
+        {
+            _menu.AddOwn(MatDesk.Share.MacAccessCard.Heading + " …", () => _app.ShowMainWindow(window => window.ShowStart()));
+        }
+
         if (UnattendedAccess.Current is { ServerRemovalPending: false } unattended)
         {
             _menu.AddOwn(F("Unbeaufsichtigter Zugriff: an ({0})", "Unattended access: on ({0})", Mat.Remote.Contracts.Desk.DeskApi.FormatId(unattended.DeskId)), null, enabled: false);

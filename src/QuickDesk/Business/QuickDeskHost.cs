@@ -75,6 +75,7 @@ public sealed class QuickDeskHost : IQuickDeskHost
             Invite = target.Code,
             HttpHandler = target.Link is { } link ? _linkHandler = new QuickLinkHandler(link) : null,
             Name = machineName ?? Environment.MachineName,
+            Screen = HostScreen.For(machineName ?? Environment.MachineName),
             Version = version ?? QuickDeskInfo.Version,
             Confirm = ConfirmAsync,
             Log = text => System.Diagnostics.Debug.WriteLine("QuickDesk: " + text),

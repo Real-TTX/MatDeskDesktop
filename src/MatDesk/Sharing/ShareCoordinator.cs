@@ -5,6 +5,7 @@ using Mat.Remote.Contracts.Desk;
 using Matgate.Agent.Desk;
 using MatDesk.Core.Business;
 using MatDesk.Core.Infrastructure;
+using MatDesk.Core.Platform;
 using MatDesk.Share;
 
 namespace MatDesk.Sharing;
@@ -50,6 +51,7 @@ internal static class ShareCoordinator
         ShareThisPc.Notice -= OnNotice;
         ShareThisPc.Ask = null;
         ShareThisPc.AskUsb = null;
+        MacAccess.Watch(false);
         Ui.Post(() => _overlay?.Hide());
     }
 
@@ -89,6 +91,8 @@ internal static class ShareCoordinator
     internal static void Update()
     {
         var state = ShareThisPc.State;
+        // the unattended access is the agent's, with permissions of its own
+        MacAccess.Watch(state.Phase is not (SharePhase.Off or SharePhase.Agent or SharePhase.Failed));
         Overlay.UsbOffered = state.UsbOffered;
         Overlay.ShowShare(new ShareSwitches(state.Allowed.Clipboard, state.Allowed.Files, state.Allowed.Audio, state.Allowed.Usb));
         Overlay.ShowUsb(state.UsbDevices);

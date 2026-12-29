@@ -13,6 +13,12 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // macOS: only says what it is allowed, for the running app (MacAccess) - no window, no data folder.
+        if (args is [MatDesk.Core.Platform.MacAccess.Argument])
+        {
+            return MatDesk.Core.Platform.MacAccess.Answer();
+        }
+
         // A restart (the language of the settings): wait until the old process has ended, so this one is the first instance.
         args = MatDesktop.MatRestart.WaitForPrevious(args);
 
