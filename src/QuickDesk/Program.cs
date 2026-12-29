@@ -15,6 +15,12 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // macOS: only says what it is allowed, for the running QuickDesk (MacAccess) - no window, and nothing is tidied up.
+        if (args is [MatDesk.Core.Platform.MacAccess.Argument])
+        {
+            return MatDesk.Core.Platform.MacAccess.Answer();
+        }
+
         if (args.Length >= 1 && args[0] == SelfTest.Argument)
         {
             return BuildAvaloniaApp(selfTestReport: args.Length > 1 ? args[1] : "self-test.txt").StartWithClassicDesktopLifetime([], ShutdownMode.OnExplicitShutdown);

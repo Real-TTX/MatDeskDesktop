@@ -729,6 +729,7 @@ public static class ShareThisPc
                 Server = new Uri(account.ServerUrl),
                 Invite = invite,
                 Name = AppInfo.MachineName,
+                Screen = HostScreen.For(AppInfo.MachineName),
                 Version = AppInfo.Version,
                 Confirm = ConfirmAsync,
                 Log = text => System.Diagnostics.Debug.WriteLine("Share this PC: " + text),

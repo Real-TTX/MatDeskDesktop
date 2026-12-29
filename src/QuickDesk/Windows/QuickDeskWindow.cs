@@ -10,6 +10,7 @@ using MatDesktop;
 using Matgate.Agent.Desk;
 using QuickDesk.Business;
 using MatDesk.Core.Business;
+using MatDesk.Core.Platform;
 using MatDesk.Share;
 using MatDesk.Look;
 
@@ -303,7 +304,7 @@ public sealed class QuickDeskWindow : MatWindow
             },
         }.Use(Border.BackgroundProperty, "Mat.Surface").Elevate(Lift.Raised);
         _invitedNote.Margin = new Thickness(0, 6, 0, 0);
-        _connectionPanel = new StackPanel { Margin = new Thickness(0, 16, 0, 0), Children = { codes, _brandCard, _permanentCard, _sharePanel, _hint } };
+        _connectionPanel = new StackPanel { Margin = new Thickness(0, 16, 0, 0), Children = { new MacAccessCard("QuickDesk", MacAccess.Bundle(Environment.ProcessPath)) { Margin = new Thickness(0, 0, 0, 12) }, codes, _brandCard, _permanentCard, _sharePanel, _hint } };
 
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 18, 0, 0), Children = { _quit, _otherAddress } };
         // In a scroll viewer, as high as the content but never higher than the screen (an RDP window of 812 px cut "Beenden" off).
@@ -639,6 +640,7 @@ public sealed class QuickDeskWindow : MatWindow
         _problem.IsVisible = !string.IsNullOrEmpty(state.Problem);
         _problem.Margin = new Thickness(0, 6, 0, 0);
 
+        MacAccess.Watch(state.Phase is QuickDeskPhase.Online or QuickDeskPhase.Asking or QuickDeskPhase.Watching or QuickDeskPhase.Reconnecting);
         _sharePanel.IsVisible = state.Phase is QuickDeskPhase.Online or QuickDeskPhase.Asking or QuickDeskPhase.Watching or QuickDeskPhase.Reconnecting;
         _settingShare = true;
         _shareClipboard.IsChecked = state.Share.Clipboard;
@@ -959,7 +961,7 @@ public sealed class QuickDeskWindow : MatWindow
         _invitedNote.Text = InvitedText;
         _invitedNote.IsVisible = state.Invited && state.Phase is QuickDeskPhase.Online or QuickDeskPhase.Reconnecting;
         _platformHint.Text = OperatingSystem.IsMacOS()
-            ? T("Beim ersten Zugriff fragt macOS nach „Bildschirmaufnahme“ und „Bedienungshilfen“: Erlauben Sie beides unter Systemeinstellungen › Datenschutz & Sicherheit, sonst sieht Ihr Support nur einen leeren Bildschirm und kann nichts bedienen.", "At the first access macOS asks for “Screen Recording” and “Accessibility”: allow both under System Settings › Privacy & Security, otherwise your support only sees an empty screen and can’t operate anything.")
+            ? T("macOS zeigt Ihrem Support den Bildschirm erst, wenn Sie es in den Systemeinstellungen erlaubt haben.", "macOS shows your support the screen only after you allowed it in System Settings.")
             : T("Fenster, die mit Administratorrechten laufen (zum Beispiel die Windows-Abfrage „Benutzerkontensteuerung“), bleiben für Ihren Support schwarz.", "Windows that run with administrator rights (for example the Windows “User Account Control” prompt) stay black for your support.");
     }
 
@@ -991,6 +993,7 @@ public sealed class QuickDeskWindow : MatWindow
         _overlay.Hide();
         Dialog?.Close();
         PermanentQuestion?.Close();
+        MacAccess.Watch(false);
         _host?.Stop();
     }
 }

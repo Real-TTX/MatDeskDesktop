@@ -152,6 +152,7 @@ public sealed class StartPage : UserControl
         var page = new StackPanel();
         page.Children.Add(new TextBlock { Text = AppInfo.DisplayName, Margin = new Thickness(0, 0, 0, 14) }.Themed("MatText.PageTitle"));
         page.Children.Add(_tiles);
+        page.Children.Add(new MatDesk.Share.MacAccessCard(AppInfo.DisplayName, MatDesk.Core.Platform.MacAccess.Bundle(Environment.ProcessPath)) { Margin = new Thickness(0, 12, 0, 0) });
         page.Children.Add(_share.IncomingBox);
         page.Children.Add(_share.OptionsArea);
         page.Children.Add(_message);
