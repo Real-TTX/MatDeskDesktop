@@ -488,6 +488,7 @@ public sealed class SessionOverlay
             WindowStartupLocation = WindowStartupLocation.Manual,
             Title = _product,
         };
+        MatWindow.TakeNoFocus(window); // Linux
         // the bar and the hints in the full red of the light theme in both modes (the danger colour of dark mode is a pale pink: a notice that warns must not look soft)
         window.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
         window.Use(Window.BackgroundProperty, "Mat.Danger");
