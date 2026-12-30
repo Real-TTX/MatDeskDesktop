@@ -192,6 +192,11 @@ session view cut down to what the "tiles" picture needs.
     other computer, so `Press-Button.ps1` presses QuickDesk's buttons through UI Automation.
   - In `DeskEndToEndTests` (test mode host, `MATDESK_E2E_SEND_INPUT=1`) the host's capabilities, the sound wish and a file into the host's TEST Downloads folder (`%TEMP%Matgate AgentDownloads (Test)`) are checked too.
   Tests never touch real data, the Keychain, the registry or LaunchAgents (`TestData`; the Downloads folder is a test folder, `DeskClient.DownloadsFolderForTests`).
+- **UI tests** (`[AvaloniaFact]`) run on the UI thread, so the app goes on only when the test lets it: through `Settle`, `WaitUntil` and `RunFor` of `UiLoop`
+  (there in every file of the project), never through a pump of their own. `Dispatcher.RunJobs` looks at the timers only after a job it ran: in a window at
+  rest no `DispatcherTimer` fired. `TestData` begins and ends every test: it waits until the app of the UI test before is gone, and closes the windows a test
+  left (`UiTestApp`; `UiTestAppTests` holds both). Every step that runs tests has `timeout-minutes` and `--blame-hang-timeout` (`WorkflowTests`): a test that
+  hangs is named and ends the job.
 - **Snapshots:** `dotnet run --project src/MatDesk -- --snapshot docs/images [--language en]` draws every window headless (light, dark, 1x) from `SampleData`
   (Core: two servers - a Matgate this computer is signed in to, a MatDesk it is not - plus the built-in master as the third (`EnsureMaster`; `Snapshot.Isolate` sets `MasterAddress` to the real address, `SampleData.Server` answers its info, so nothing goes to the network; tests leave it out and have two; `main-server-form-master` is its form) - and three waiting hosts, served by `SampleData.Server`, an HTTP
   stand-in) with pinned clock 12.11.2026 14:32, version 1.0.0, computer ANNA-PC. A new page: add it to `Snapshot.cs` (and `FileNames`). Step 13 added `RenderAnonymous` (de-DE and `AnonymousWords.Clock` pinned for it): `share-question-anonymous`, `share-bar-anonymous`, `session-anonymous` (`SessionView.PrepareSnapshot`/`SnapshotAnonymous`: a view that never connects), `session-time-limit`.

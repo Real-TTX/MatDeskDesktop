@@ -4,7 +4,6 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MatDesktop;
 using Mat.Remote.Contracts.Desk;
@@ -17,18 +16,7 @@ using MatDesk.Pages;
 using MatDesk.Sessions;
 using MatDesk.Tests;
 
-[assembly: AvaloniaTestApplication(typeof(MatDesk.UiTests.UiTestApp))]
-
 namespace MatDesk.UiTests;
-
-/// <summary>The real app (App.axaml, themes, pages) rendered headless with Skia: real pixels, no screen needed.</summary>
-public static class UiTestApp
-{
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>()
-            .UseSkia()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
-}
 
 /// <summary>
 /// The main window driven like a user would (the sections, the start page, the server forms, connecting) and screenshots of every page in
@@ -752,19 +740,6 @@ public sealed partial class UiTests
         }
 
         Assert.True(condition(), "what the test waited for did not happen in 10 seconds");
-    }
-
-    private static void Settle(Window? window = null)
-    {
-        for (var round = 0; round < 8; round++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            Thread.Sleep(15);
-        }
-
-        Dispatcher.UIThread.RunJobs();
-        window?.UpdateLayout();
     }
 
     private static void Save(Window window, string name)
