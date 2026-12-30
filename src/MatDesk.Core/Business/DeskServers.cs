@@ -610,6 +610,7 @@ public static class DeskServers
     {
         var account = Require(id);
         EnsureNotUnattendedThrough(account, T("abmelden", "sign out"));
+        await TokenStore.UnlockAsync(id.ToString("D")).WaitAsync(cancellationToken);
         if (ReadToken(account) is { } token)
         {
             try
@@ -664,8 +665,17 @@ public static class DeskServers
     internal static (DeskServerAccount Account, string Token) RequireSignedIn(Guid id)
     {
         var account = Require(id);
-        var token = ReadToken(account) ?? throw new BusinessException(F("Dieser Computer ist bei „{0}“ nicht angemeldet (Einstellungen › Server › Anmelden).", "This computer isn’t signed in to “{0}” (Settings › Server › Sign in).", account.Name));
+        var token = ReadToken(account) ?? throw new BusinessException(account.IsSignedIn && TokenStore.IsLocked(id.ToString("D"))
+            ? T("Der Schlüsselbund ist gesperrt. Bitte MatDesk neu starten und sein Kennwort eingeben.", "The keyring is locked. Please restart MatDesk and enter its password.")
+            : F("Dieser Computer ist bei „{0}“ nicht angemeldet (Einstellungen › Server › Anmelden).", "This computer isn’t signed in to “{0}” (Settings › Server › Sign in).", account.Name));
         return (account, token);
+    }
+
+    /// <summary>The same for a call of the window: on Linux a closed keyring asks for its password first, and the window goes on meanwhile.</summary>
+    internal static async Task<(DeskServerAccount Account, string Token)> RequireSignedInAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await TokenStore.UnlockAsync(id.ToString("D")).WaitAsync(cancellationToken);
+        return RequireSignedIn(id);
     }
 
     internal static HttpClient CreateHttp(string? token = null)

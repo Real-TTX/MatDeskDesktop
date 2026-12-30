@@ -78,7 +78,7 @@ public static class DeskComputerClient
     private static async Task<T?> SendAsync<T>(Guid serverId, HttpMethod method, string path, object? body, CancellationToken cancellationToken, bool notFoundIsFine = false)
         where T : class
     {
-        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var (account, token) = await DeskServers.RequireSignedInAsync(serverId, cancellationToken);
         HttpResponseMessage response;
         try
         {

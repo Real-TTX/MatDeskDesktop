@@ -87,6 +87,13 @@ internal static class TokenStore
         }
     }
 
+    /// <summary>Linux: the secret is there, but its keyring is closed (a computer that signs in without a password). Never asks.</summary>
+    public static bool IsLocked(string account, SecretKind kind = SecretKind.Server) => OperatingSystem.IsLinux() && !_useTestStore && Business.LinuxApp.IsSecretLocked(ServiceOf(kind), account);
+
+    /// <summary>Linux: a closed keyring asks for its password beside the thread of the window, which does not wait in <see cref="Read"/> after that.</summary>
+    public static Task UnlockAsync(string account, SecretKind kind = SecretKind.Server) =>
+        OperatingSystem.IsLinux() && !_useTestStore ? Business.LinuxApp.UnlockAsync(ServiceOf(kind), account) : Task.CompletedTask;
+
     public static void Delete(string account, SecretKind kind = SecretKind.Server)
     {
         if (_useTestStore)
