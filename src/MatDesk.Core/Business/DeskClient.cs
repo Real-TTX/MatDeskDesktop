@@ -16,7 +16,7 @@ public static class DeskClient
     /// <summary>The hosts the signed-in user may see on a server, newest first.</summary>
     public static async Task<IReadOnlyList<DeskSessionEntry>> SessionsAsync(Guid serverId, CancellationToken cancellationToken = default)
     {
-        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var (account, token) = await DeskServers.RequireSignedInAsync(serverId, cancellationToken);
         var entries = await CallAsync(account, token, http => http.GetFromJsonAsync<List<DeskSessionEntry>>(account.ServerUrl + DeskApi.SessionsPath, DeskApi.Json, cancellationToken), cancellationToken);
         return [.. (entries ?? []).OrderByDescending(entry => entry.Since)];
     }
@@ -28,7 +28,7 @@ public static class DeskClient
     /// </summary>
     public static async Task<InviteResponse> CreateInviteAsync(Guid serverId, string? note, CancellationToken cancellationToken = default, string? designId = null)
     {
-        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var (account, token) = await DeskServers.RequireSignedInAsync(serverId, cancellationToken);
         note = note?.Trim();
         if (note is { Length: > 80 })
         {
@@ -54,7 +54,7 @@ public static class DeskClient
     /// </summary>
     public static async Task<IReadOnlyList<InviteResponse>> InvitesAsync(Guid serverId, CancellationToken cancellationToken = default)
     {
-        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var (account, token) = await DeskServers.RequireSignedInAsync(serverId, cancellationToken);
         if (!DeskServers.Carries(await DeskServers.InfoAsync(account, cancellationToken), DeskApi.FeatureInvites))
         {
             return [];
@@ -70,7 +70,7 @@ public static class DeskClient
     /// </summary>
     public static async Task<bool> DeleteInviteAsync(Guid serverId, string code, CancellationToken cancellationToken = default)
     {
-        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var (account, token) = await DeskServers.RequireSignedInAsync(serverId, cancellationToken);
         var clean = new string(code.Where(char.IsAsciiLetterOrDigit).ToArray());
         if (clean.Length == 0)
         {
@@ -96,7 +96,7 @@ public static class DeskClient
     /// </summary>
     public static async Task<IReadOnlyList<DeskDesignChoice>> DesignsAsync(Guid serverId, CancellationToken cancellationToken = default)
     {
-        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var (account, token) = await DeskServers.RequireSignedInAsync(serverId, cancellationToken);
         var designs = await CallAsync(account, token, http => http.GetFromJsonAsync<List<DeskDesignChoice>>(account.ServerUrl + DeskApi.DesignsPath, DeskApi.Json, cancellationToken), cancellationToken);
         var clean = new List<DeskDesignChoice>();
         foreach (var design in designs ?? [])
@@ -225,14 +225,14 @@ public static class DeskClient
     /// <summary>The groups the signed-in user belongs to on a server (for "dieses Gerät gehört der Gruppe ...").</summary>
     public static async Task<IReadOnlyList<DeskGroupEntry>> GroupsAsync(Guid serverId, CancellationToken cancellationToken = default)
     {
-        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var (account, token) = await DeskServers.RequireSignedInAsync(serverId, cancellationToken);
         return await CallAsync(account, token, http => http.GetFromJsonAsync<List<DeskGroupEntry>>(account.ServerUrl + DeskApi.GroupsPath, DeskApi.Json, cancellationToken), cancellationToken) ?? [];
     }
 
     /// <summary>The devices this user registered on a server (online or not).</summary>
     public static async Task<IReadOnlyList<DeviceEntry>> DevicesAsync(Guid serverId, CancellationToken cancellationToken = default)
     {
-        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var (account, token) = await DeskServers.RequireSignedInAsync(serverId, cancellationToken);
         return await CallAsync(account, token, http => http.GetFromJsonAsync<List<DeviceEntry>>(account.ServerUrl + DeskApi.DevicesPath, DeskApi.Json, cancellationToken), cancellationToken) ?? [];
     }
 
@@ -242,7 +242,7 @@ public static class DeskClient
     /// </summary>
     public static async Task<DeviceResponse> RegisterDeviceAsync(Guid serverId, string name, string os, Guid? groupId, string? replaceDeskId, string? installId = null, CancellationToken cancellationToken = default)
     {
-        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var (account, token) = await DeskServers.RequireSignedInAsync(serverId, cancellationToken);
         var pcKey = PcKeyOf(account);
         var answer = await CallAsync(account, token, async http =>
         {
@@ -268,7 +268,7 @@ public static class DeskClient
     /// <summary>Takes a device away on the server (its token stops working). False: the server did not know it (any more) - which is what was wanted.</summary>
     public static async Task<bool> RemoveDeviceAsync(Guid serverId, string deskId, CancellationToken cancellationToken = default)
     {
-        var (account, token) = DeskServers.RequireSignedIn(serverId);
+        var (account, token) = await DeskServers.RequireSignedInAsync(serverId, cancellationToken);
         return await CallAsync(account, token, async http =>
         {
             using var response = await http.DeleteAsync(account.ServerUrl + DeskApi.DevicePath(deskId), cancellationToken);
