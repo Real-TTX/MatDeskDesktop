@@ -217,7 +217,7 @@ public sealed partial class DeskEndToEndTests
     {
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        Thread.Sleep(50);
+        RunFor(TimeSpan.FromMilliseconds(50));
     }
 
     [GeneratedRegex("""<input type="hidden" name="([^"]+)" value="([^"]*)">""")]

@@ -13,13 +13,19 @@ using MatDesk.Core.Business;
 
 namespace QuickDesk.Tests;
 
-/// <summary>The real app (theme, windows) rendered headless with Skia.</summary>
+/// <summary>
+/// The real app (theme, windows) rendered headless with Skia. Avalonia.Headless makes one per test and takes it down after it: the fonts first, then what still
+/// waits on the dispatcher. An error of that late work ended the take-down halfway, and every UI test after it got the disposed fonts ("fonts:SystemFonts") or
+/// waited forever for a dispatcher that runs nothing any more. So such an error ends there; while the test runs it comes out and fails it, as ever.
+/// </summary>
 public static class QuickDeskTestApp
 {
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
             .UseSkia()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            .AfterPlatformServicesSetup(_ => SynchronizationContext.SetSynchronizationContext(null)) // never the one of a test before
+            .AfterSetup(_ => Dispatcher.UIThread.UnhandledException += (_, args) => args.Handled |= !args.Dispatcher.SupportsRunLoops); // taken down: it has no loop any more
 }
 
 internal sealed class FakeHost : IQuickDeskHost

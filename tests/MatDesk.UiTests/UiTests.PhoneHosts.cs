@@ -240,8 +240,8 @@ public sealed partial class UiTests
 
         Pump(FakeDeskScreenServer.Send(socket, DeskOps.Mode, new() { ["session"] = id, ["mode"] = DeskModes.View, ["reason"] = DeskModeReasons.Unsupported }), window);
         WaitFor(() => typed.ModeMessage.Text == "Dieses Gerät kann man nur ansehen.", window);
+        Assert.True(typed.ModeMessage.IsVisible); // before the rest settles: it goes by itself after 6 seconds
         Settle(window);
-        Assert.True(typed.ModeMessage.IsVisible);
         // a sentence, not a warning or an error
         Assert.Equal(InfoSeverity.Info, typed.ModeMessage.Severity);
         Assert.True(typed.HostViewOnly);

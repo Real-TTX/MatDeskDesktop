@@ -1,10 +1,8 @@
 using System.Text.RegularExpressions;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MatDesktop;
 using MatDesk.Core.Business;
@@ -142,19 +140,6 @@ public sealed partial class LanguageTests : IDisposable
                 Collect(property.GetValue(item), texts, depth + 1, seen);
             }
         }
-    }
-
-    private static void Settle(Window window)
-    {
-        for (var round = 0; round < 8; round++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            Thread.Sleep(15);
-        }
-
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
     }
 
     /// <summary>What a person reads or hears in a window, as it is drawn now.</summary>
